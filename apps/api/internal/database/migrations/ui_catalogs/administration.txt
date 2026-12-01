@@ -1,0 +1,143 @@
+admin.name
+Administration
+Administracja
+Администрирование
+Әкімшілендіру
+
+admin.verify
+Verify
+Zweryfikuj
+Подтвердить
+Растау
+
+admin.checking
+Checking your session…
+Sprawdzanie sesji…
+Проверяем сессию…
+Сессия тексеріліп жатыр…
+
+admin.working
+Working…
+Przetwarzanie…
+Выполняем запрос…
+Сұрау орындалып жатыр…
+
+admin.retry
+Retry
+Spróbuj ponownie
+Повторить
+Қайталап көру
+
+admin.invalid_credentials
+We could not verify your credentials. Check your entries and try again.
+Nie udało się zweryfikować danych logowania. Sprawdź je i spróbuj ponownie.
+Не удалось проверить данные для входа. Проверьте их и повторите попытку.
+Кіру деректері расталмады. Деректерді тексеріп, қайталап көріңіз.
+
+admin.unavailable
+Administration is temporarily unavailable. Try again.
+Panel administracyjny jest chwilowo niedostępny. Spróbuj ponownie.
+Администрирование временно недоступно. Повторите попытку.
+Әкімшілендіру уақытша қолжетімсіз. Қайталап көріңіз.
+
+admin.limited
+Too many attempts. Try again when the button is available.
+Zbyt wiele prób. Spróbuj ponownie, gdy przycisk będzie dostępny.
+Слишком много попыток. Повторите, когда кнопка станет доступна.
+Әрекет тым көп болды. Түйме қайта қолжетімді болғанда қайталап көріңіз.
+
+admin.changed
+Your session changed. Check your session to continue.
+Sesja się zmieniła. Sprawdź sesję, aby kontynuować.
+Сессия изменилась. Проверьте её, чтобы продолжить.
+Сессия өзгерді. Жалғастыру үшін сессияны тексеріңіз.
+
+admin.localization
+Languages and translations
+Języki i tłumaczenia
+Языки и переводы
+Тілдер мен аудармалар
+
+admin.save_draft
+Save draft
+Zapisz szkic
+Сохранить черновик
+Нобайды сақтау
+
+admin.publish_draft
+Publish settings
+Opublikuj ustawienia
+Опубликовать настройки
+Параметрлерді жариялау
+
+admin.confirm_publish
+Publish the saved settings and interface texts?
+Opublikować zapisane ustawienia i teksty interfejsu?
+Опубликовать сохранённые настройки и тексты интерфейса?
+Сақталған параметрлер мен интерфейс мәтіндерін жариялау керек пе?
+
+admin.published
+Settings published.
+Ustawienia opublikowane.
+Настройки опубликованы.
+Параметрлер жарияланды.
+
+admin.reload_settings
+Discard local edits and reload
+Odrzuć lokalne zmiany i wczytaj ponownie
+Отбросить локальные правки и загрузить заново
+Жергілікті өзгерістерді алып тастап, қайта жүктеу
+
+admin.cancel
+Cancel
+Anuluj
+Отмена
+Бас тарту
+
+admin.close
+Close
+Zamknij
+Закрыть
+Жабу
+
+admin.add_catalog
+Add interface language
+Dodaj język interfejsu
+Добавить язык интерфейса
+Интерфейс тілін қосу
+
+admin.remove_catalog
+Discard unpublished interface translations
+Odrzuć nieopublikowane tłumaczenia interfejsu
+Отбросить неопубликованные переводы интерфейса
+Жарияланбаған интерфейс аудармаларын алып тастау
+
+admin.leave_unsaved
+Leave this section without saving your changes?
+Opuścić sekcję bez zapisania zmian?
+Покинуть раздел без сохранения изменений?
+Өзгерістерді сақтамай бөлімнен шығу керек пе?
+
+admin.stay_editing
+Keep editing
+Wróć do edycji
+Продолжить редактирование
+Өңдеуді жалғастыру
+
+admin.discard_changes
+Discard changes
+Odrzuć zmiany
+Отменить изменения
+Өзгерістерден бас тарту
+
+admin.svg_preview_unavailable
+This SVG could not be previewed.
+Nie można wyświetlić podglądu tego SVG.
+Не удалось показать предпросмотр SVG.
+SVG алдын ала көрінісін көрсету мүмкін болмады.
+
+admin.navigation_labels
+Sections
+Sekcje
+Разделы
+Бөлімдер

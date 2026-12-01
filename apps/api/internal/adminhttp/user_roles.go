@@ -28,7 +28,7 @@ type replaceUserRolesInput struct {
 var replaceUserRolesRoute = route{
 	kind: fullKind, fields: requestFields(replaceUserRolesInput{}), method: http.MethodPut,
 	operationID: replaceUserRolesOperation, summary: "Replace an account's role memberships", response: safeUserSchema,
-	description: "Requires current roles.assign permission, a full session, CSRF and strong authentication no older than five minutes. The server checks account visibility, current and requested role policies, and effective and latent access under the shared security mutex. Superior targets are hidden. Pending accounts cannot receive roles before enrollment. The replacement preserves lifecycle states, prevents self-escalation and preserves a recoverable access administrator. Memberships, account version and audit commit atomically.",
+	description: "Requires current roles.assign permission, a full session, CSRF and password authentication no older than five minutes. The server checks account visibility, current and requested role policies, and effective and latent access under the shared security mutex. Superior targets are hidden. An account must have initialized credentials to receive roles. The replacement preserves lifecycle states, prevents self-escalation and preserves a effective access administrator. Memberships, account version and audit commit atomically.",
 }
 
 func (h *handler) serveUserRoles(w http.ResponseWriter, r *http.Request, rt route, id, ip string) {

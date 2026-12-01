@@ -4,13 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/pquerna/otp/totp"
 	"net/netip"
 	"stepolonia/apps/api/internal/identity"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 )
 
 const fullSessionFixtureKind = "full"
@@ -18,20 +16,20 @@ const fullSessionFixtureKind = "full"
 func TestAuthLoginSessionRotationIntegration(t *testing.T) {
 	f := authFixture(t)
 	ctx := context.Background()
-	login := authLogin(t, f)
-	authDenied(t, f.service.WithSession(ctx, authReq(login), true, authAllow))
-	bad := authReq(login)
+	pre, err := f.service.NewPreauth(ctx)
+	requireNoError(t, err)
+	authDenied(t, f.service.WithSession(ctx, authReq(pre), true, authAllow))
+	bad := authReq(pre)
 	bad.CSRF = "forged"
-	_, err := f.service.VerifyMFA(ctx, bad, bootstrapCode(t, f.db, f.secret))
-	if !errors.Is(err, identity.ErrCSRF) {
+	if _, err := f.service.Login(ctx, bad, bootstrapTestLogin, bootstrapTestPassphrase); !errors.Is(err, identity.ErrCSRF) {
 		t.Fatalf("CSRF: %v", err)
 	}
-	full, err := f.service.VerifyMFA(ctx, authReq(login), bootstrapCode(t, f.db, f.secret))
+	full, err := f.service.Login(ctx, authReq(pre), bootstrapTestLogin, bootstrapTestPassphrase)
 	requireNoError(t, err)
-	if full.Token == login.Token || full.CSRF == login.CSRF {
-		t.Fatal("login fixation")
+	if full.Kind != "full" || full.Token == pre.Token || full.CSRF == pre.CSRF {
+		t.Fatal("successful password must replace preauth with a fresh full session")
 	}
-	_, err = f.service.VerifyMFA(ctx, authReq(login), bootstrapCode(t, f.db, f.secret))
+	_, err = f.service.Login(ctx, authReq(pre), bootstrapTestLogin, bootstrapTestPassphrase)
 	authDenied(t, err)
 	requireNoError(t, f.service.WithSession(ctx, authReq(full), true, func(ctx context.Context, tx *sql.Tx, x identity.Session) error {
 		if x.UserID() != f.user || !x.FreshStepUp() {
@@ -39,15 +37,10 @@ func TestAuthLoginSessionRotationIntegration(t *testing.T) {
 		}
 		return nil
 	}))
-	_, err = f.service.StepUp(ctx, authReq(full), bootstrapTestPassphrase, bootstrapCode(t, f.db, f.secret))
-	if !errors.Is(err, identity.ErrInvalidCredentials) {
-		t.Fatalf("TOTP replay: %v", err)
+	if _, err := f.service.StepUp(ctx, authReq(full), invalidTestPassword); !errors.Is(err, identity.ErrInvalidCredentials) {
+		t.Fatalf("wrong password during reauthentication: %v", err)
 	}
-	var now time.Time
-	requireNoError(t, f.db.QueryRow(`SELECT clock_timestamp()`).Scan(&now))
-	code, err := totp.GenerateCode(f.secret, now.Add(30*time.Second))
-	requireNoError(t, err)
-	stepped, err := f.service.StepUp(ctx, authReq(full), bootstrapTestPassphrase, code)
+	stepped, err := f.service.StepUp(ctx, authReq(full), bootstrapTestPassphrase)
 	requireNoError(t, err)
 	authDenied(t, f.service.WithSession(ctx, authReq(full), false, authAllow))
 	if stepped.Token == full.Token || stepped.CSRF == full.CSRF {
@@ -56,7 +49,7 @@ func TestAuthLoginSessionRotationIntegration(t *testing.T) {
 	requireNoError(t, f.service.Logout(ctx, authReq(stepped), fullSessionFixtureKind))
 	authDenied(t, f.service.WithSession(ctx, authReq(stepped), false, authAllow))
 	var text string
-	requireNoError(t, f.db.QueryRow(`SELECT string_agg(row_to_json(a)::text,' ') FROM public.security_audit a`).Scan(&text))
+	requireNoError(t, f.db.QueryRow(securityAuditFixtureTextSQL).Scan(&text))
 	for _, secret := range []string{full.Token, full.CSRF, bootstrapTestPassphrase, f.secret, f.codes[0]} {
 		if strings.Contains(text, secret) {
 			t.Fatal("audit secret leak")
@@ -72,7 +65,7 @@ func TestAuthRecoveryAtomicIntegration(t *testing.T) {
 	recovery, err := f.service.Recover(ctx, authReq(pre), bootstrapTestLogin, bootstrapTestPassphrase, f.codes[0])
 	requireNoError(t, err)
 	authDenied(t, f.service.WithSession(ctx, authReq(recovery.SessionTokens), false, authAllow))
-	_, err = f.service.StepUp(ctx, authReq(recovery.SessionTokens), bootstrapTestPassphrase, bootstrapCode(t, f.db, recovery.Secret))
+	_, err = f.service.StepUp(ctx, authReq(recovery.SessionTokens), bootstrapTestPassphrase)
 	authDenied(t, err)
 	var unused bool
 	requireNoError(t, f.db.QueryRow(`SELECT consumed_at IS NULL FROM public.recovery_codes WHERE digest=$1`, authDigest(f.codes[0])).Scan(&unused))
@@ -126,13 +119,13 @@ func TestAuthRecoveryAtomicIntegration(t *testing.T) {
 	}
 }
 
-func TestAuthPersistentLimitsAndKeyIntegration(t *testing.T) {
+func TestAuthPersistentLimitsAndInstallationBindingIntegration(t *testing.T) {
 	f := authFixture(t)
 	ctx := context.Background()
 	pre, err := f.service.NewPreauth(ctx)
 	requireNoError(t, err)
 	for i := 0; i < 5; i++ {
-		_, err = f.service.Login(ctx, authReq(pre), bootstrapTestLogin, "incorrect password")
+		_, err = f.service.Login(ctx, authReq(pre), bootstrapTestLogin, invalidTestPassword)
 		if !errors.Is(err, identity.ErrInvalidCredentials) {
 			t.Fatalf("attempt %d: %v", i, err)
 		}
@@ -144,37 +137,16 @@ func TestAuthPersistentLimitsAndKeyIntegration(t *testing.T) {
 		t.Fatalf("persistent budget bypass: %v", err)
 	}
 	bad := f.config
-	bad.EncryptionKey = make([]byte, 32)
-	wrong, err := identity.NewAuthService(f.db, bad)
-	requireNoError(t, err)
-	if !errors.Is(wrong.CheckReady(ctx), identity.ErrSecurityUnavailable) {
-		t.Fatal("wrong key did not fail startup")
-	}
-	bad = f.config
 	bad.Site = "other.test"
-	wrong, err = identity.NewAuthService(f.db, bad)
+	wrong, err := identity.NewAuthService(f.db, bad)
 	requireNoError(t, err)
 	if !errors.Is(wrong.CheckReady(ctx), identity.ErrSecurityUnavailable) {
 		t.Fatal("wrong installation did not fail startup")
 	}
 }
-func TestAuthChallengeAndExpiryIntegration(t *testing.T) {
+func TestAuthSessionIdleExpiryIntegration(t *testing.T) {
 	f := authFixture(t)
 	ctx := context.Background()
-	login := authLogin(t, f)
-	for i := 0; i < 5; i++ {
-		_, err := f.service.VerifyMFA(ctx, authReq(login), "invalid")
-		if !errors.Is(err, identity.ErrInvalidCredentials) {
-			t.Fatalf("MFA attempt %d: %v", i, err)
-		}
-	}
-	_, err := f.service.VerifyMFA(ctx, authReq(login), bootstrapCode(t, f.db, f.secret))
-	authDenied(t, err)
-	// Clear only this fixture's budgets to exercise independently expired full sessions.
-	requireNoError(t, identity.WithWriteMutex(ctx, f.db, func(ctx context.Context, tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `DELETE FROM public.auth_attempt_buckets`)
-		return err
-	}))
 	full := authFull(t, f)
 	requireNoError(t, identity.WithWriteMutex(ctx, f.db, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `UPDATE public.sessions SET expires_at=expires_at-interval '31 minutes',created_at=created_at-interval '31 minutes',last_seen=last_seen-interval '31 minutes',step_up_at=step_up_at-interval '31 minutes' WHERE token_digest=$1`, authDigest(full.Token))
@@ -213,37 +185,34 @@ func TestAuthRecoveryReservationCancelExpiryIntegration(t *testing.T) {
 	}
 }
 
-func TestAuthConcurrentMFAReplayIntegration(t *testing.T) {
+func TestAuthConcurrentLoginWithSamePreauthIntegration(t *testing.T) {
 	f := authFixture(t)
 	ctx := context.Background()
-	a, b := authLogin(t, f), authLogin(t, f)
-	code := bootstrapCode(t, f.db, f.secret)
-	var wg sync.WaitGroup
+	preauth, err := f.service.NewPreauth(ctx)
+	requireNoError(t, err)
+	var group sync.WaitGroup
 	results := make(chan error, 2)
-	for _, challenge := range []identity.SessionTokens{a, b} {
-		wg.Add(1)
-		go func(token identity.SessionTokens) {
-			defer wg.Done()
-			_, err := f.service.VerifyMFA(ctx, authReq(token), code)
+	for range 2 {
+		group.Go(func() {
+			_, err := f.service.Login(ctx, authReq(preauth), bootstrapTestLogin, bootstrapTestPassphrase)
 			results <- err
-		}(challenge)
+		})
 	}
-	wg.Wait()
+	group.Wait()
 	close(results)
-	success, denied := 0, 0
+	successes := 0
 	for err := range results {
 		if err == nil {
-			success++
-		} else if errors.Is(err, identity.ErrInvalidCredentials) {
-			denied++
-		} else {
-			t.Fatal(err)
+			successes++
+		} else if !errors.Is(err, identity.ErrAuthenticationRequired) {
+			t.Fatalf("unexpected concurrent login outcome: %v", err)
 		}
 	}
-	if success != 1 || denied != 1 {
-		t.Fatalf("MFA race success=%d denied=%d", success, denied)
+	if successes != 1 {
+		t.Fatalf("one preauth issued %d full sessions", successes)
 	}
 }
+
 func TestAuthPreauthIssuanceIntegration(t *testing.T) {
 	f := authFixture(t)
 	ctx := context.Background()

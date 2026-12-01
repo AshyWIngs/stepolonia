@@ -13,25 +13,16 @@ import (
 	"golang.org/x/sys/unix"
 	"golang.org/x/term"
 
-	"stepolonia/apps/api/internal/config"
 	"stepolonia/apps/api/internal/database"
 	"stepolonia/apps/api/internal/identity"
 )
 
-const totpKeyFileEnv = "ADMIN_TOTP_KEY_FILE"
-
-// Enrollment secrets are written only to the controlling terminal, never to a
-// pipe or a log. Password input bypasses the line reader and disables echo.
+// Password input bypasses the line reader and disables echo.
 func runBootstrap(ctx context.Context) error {
 	if !term.IsTerminal(int(os.Stdin.Fd())) || !term.IsTerminal(int(os.Stdout.Fd())) || !term.IsTerminal(int(os.Stderr.Fd())) {
 		return inputError{"bootstrap-admin requires a local interactive terminal without redirection"}
 	}
 	site := os.Getenv("SITE")
-	key, version, err := bootstrapKey()
-	if err != nil {
-		return err
-	}
-	defer clear(key)
 	cfg, err := toolConfig()
 	if err != nil {
 		return err
@@ -41,7 +32,7 @@ func runBootstrap(ctx context.Context) error {
 	if err := database.CheckSchema(ctx, db); err != nil {
 		return err
 	}
-	service, err := identity.NewBootstrapService(db, identity.BootstrapConfig{Site: site, KeyVersion: version, EncryptionKey: key})
+	service, err := identity.NewBootstrapService(db, identity.BootstrapConfig{Site: site})
 	if err != nil {
 		return err
 	}
@@ -66,10 +57,10 @@ func runBootstrap(ctx context.Context) error {
 	if confirm != site+"/"+cfg.Database {
 		return inputError{"installation confirmation did not match"}
 	}
-	return ui.enroll(ctx, service)
+	return ui.activate(ctx, service)
 }
 
-func (t *bootstrapTerminal) enroll(ctx context.Context, service *identity.BootstrapService) error {
+func (t *bootstrapTerminal) activate(ctx context.Context, service *identity.BootstrapService) error {
 	login, err := t.line(ctx, "Login identifier: ")
 	if err != nil {
 		return err
@@ -79,31 +70,11 @@ func (t *bootstrapTerminal) enroll(ctx context.Context, service *identity.Bootst
 		return err
 	}
 	defer clear(password)
-	enrollment, err := service.Start(ctx, login, string(password))
-	if err != nil {
+	if err := service.Bootstrap(ctx, login, string(password)); err != nil {
 		return err
 	}
-	if _, err := fmt.Fprintf(t.file, "Save this TOTP enrollment in your authenticator. It will not be shown again.\n%s\nSecret: %s\n", enrollment.ProvisioningURI, enrollment.Secret); err != nil {
-		return err
-	}
-	code, err := t.password(ctx, "Current six-digit TOTP: ")
-	if err != nil {
-		return err
-	}
-	defer clear(code)
-	codes, err := service.Complete(ctx, login, string(password), string(code))
-	if err != nil {
-		return err
-	}
-	if _, err := fmt.Fprintln(t.file, "Administrator activated. Store these recovery codes securely; each is shown only once:"); err != nil {
-		return err
-	}
-	for _, code := range codes {
-		if _, err := fmt.Fprintln(t.file, code); err != nil {
-			return err
-		}
-	}
-	return nil
+	_, err = fmt.Fprintln(t.file, "Administrator activated.")
+	return err
 }
 
 func (t *bootstrapTerminal) confirmPassword(ctx context.Context) ([]byte, error) {
@@ -203,14 +174,4 @@ func (t *bootstrapTerminal) password(ctx context.Context, prompt string) ([]byte
 	terminal := term.NewTerminal(&contextTerminal{ctx: ctx, file: t.file}, "")
 	password, err := terminal.ReadPassword(prompt)
 	return []byte(password), err
-}
-
-// The key is provisioned by the operator outside PostgreSQL. Reject symlinks,
-// group-readable files and wrong ownership before reading any key bytes.
-func bootstrapKey() ([]byte, int, error) {
-	key, version, err := config.InstallationKey()
-	if err != nil {
-		return nil, 0, inputError{err.Error()}
-	}
-	return key, version, nil
 }

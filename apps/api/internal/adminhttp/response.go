@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 
 	"stepolonia/apps/api/internal/identity"
 )
@@ -42,13 +43,6 @@ type csrfSessionResponse struct {
 	SessionKind string `json:"session_kind"`
 }
 
-type recoveryEnrollmentResponse struct {
-	CSRFToken string `json:"csrf_token"`
-	Secret    string `json:"secret"`
-}
-type recoveryCodesResponse struct {
-	RecoveryCodes []string `json:"recovery_codes"`
-}
 type authProblem struct {
 	Status int    `json:"status" doc:"HTTP response status." example:"401"`
 	Code   string `json:"code" doc:"Stable machine-readable failure reason; each status response constrains the supported codes." example:"authentication_required"`
@@ -96,7 +90,7 @@ func writeError(w http.ResponseWriter, err error) {
 		status, code = http.StatusBadRequest, validationCode
 	case errors.Is(err, identity.ErrRateLimited):
 		status, code = http.StatusTooManyRequests, rateLimitedCode
-		w.Header().Set("Retry-After", "900")
+		w.Header().Set("Retry-After", strconv.Itoa(identity.RateRetryAfter(err)))
 	}
 	problem(w, status, code)
 }

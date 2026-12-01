@@ -76,7 +76,7 @@ func TestContentAssigneesRejectsOutOfContractRequests(t *testing.T) {
 		method, path, kind, body string
 		status                   int
 	}{
-		{http.MethodPut, assigneesTestPath, loginKind, clearAssigneesBody, http.StatusUnauthorized},
+		{http.MethodPut, assigneesTestPath, preauthKind, clearAssigneesBody, http.StatusUnauthorized},
 		{http.MethodPatch, assigneesTestPath, fullKind, clearAssigneesBody, http.StatusMethodNotAllowed},
 		{http.MethodPut, assigneesTestPath + "?page=1", fullKind, clearAssigneesBody, http.StatusBadRequest},
 		{http.MethodPut, assigneesTestPath, fullKind, strings.Repeat(" ", maxCredentialBodyBytes+1), http.StatusRequestEntityTooLarge},

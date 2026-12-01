@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/content-images/{image_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get an inline content image
+         * @description Serves PNG or JPEG from a current published public field in an active language. A same-origin administration session with current draft field read permission may preview unpublished images at the same URL. Unavailable or unauthorized images return 404. Responses are never cached.
+         */
+        get: operations["getContentImage"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/content/{type_key}": {
         parameters: {
             query?: never;
@@ -33,7 +53,7 @@ export interface paths {
         };
         /**
          * Get published content or its canonical address
-         * @description Resolves the current public translation for type_key, slug and required language. There is no language fallback. Current slugs return a published item with public scalar fields and resolvable same-language relations. Historical slugs return 301 with a direct canonical API Location and JSON null body. Unpublished or unavailable translations return 404. Unknown, repeated and empty query parameters return 400. No session is required.
+         * @description Resolves the current public translation for type_key, slug and required language. There is no language fallback. Current slugs return public scalar fields, resolvable same-language relations and their available labels from the sealed publication. Historical slugs return 301 with a direct canonical API Location and JSON null body. Unpublished or unavailable translations return 404. Unknown, repeated and empty query parameters return 400. No session is required.
          */
         get: operations["getContent"];
         put?: never;
@@ -72,8 +92,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Read published site settings and one complete UI catalog
-         * @description One atomic publication supplies settings, UI languages and messages. Omitted lang uses the configured UI fallback. No publication or disabled default/fallback returns 503. Drafts and historical versions are private. The requested language is normalized and matched by exact code. An unavailable catalog uses fallback_language, and language.code identifies the actual catalog. messages contains a complete catalog from the same version. version is an optional consistency check, not a historical selector. Empty, repeated and unknown query parameters return 400. No session is required.
+         * Read published site settings and visitor messages
+         * @description One atomic publication supplies visitor-facing settings, UI languages and translations. Omitted lang uses the configured UI fallback. No publication or disabled default/fallback returns 503. The requested language is normalized and matched by exact code. An unavailable catalog uses fallback_language, and language.code identifies the actual catalog. version checks that the current publication matches a previously read version. Empty, repeated and unknown query parameters return 400. No session is required.
          */
         get: operations["getSite"];
         put?: never;
@@ -233,7 +253,7 @@ export interface components {
             native_name: string;
         };
         /**
-         * @description A published content snapshot for one exact language and pinned Registry schema. Only public fields and publicly resolvable relations are returned. Optional absent scalar values are omitted from maps, and values never use JSON null.
+         * @description A published content snapshot for one exact language and pinned Registry schema. Only public fields and publicly resolvable relations are returned. Detail responses may include their sealed display labels. Optional absent scalar values are omitted from maps, and values never use JSON null.
          * @example {
          *       "item_id": "11111111-1111-4111-8111-111111111111",
          *       "type_key": "article",
@@ -253,7 +273,7 @@ export interface components {
          *       "localized": {
          *         "body": {
          *           "kind": "markdown",
-         *           "value": "Historie naszej społeczności i zapowiedzi **wydarzeń**."
+         *           "value": "Historie polskiej społeczności i zapowiedzi **wydarzeń**."
          *         },
          *         "slug": {
          *           "kind": "string",
@@ -261,7 +281,7 @@ export interface components {
          *         },
          *         "title": {
          *           "kind": "string",
-         *           "value": "Witaj w Stepolonii"
+         *           "value": "Polska społeczność w Kazachstanie"
          *         }
          *       },
          *       "relations": []
@@ -270,6 +290,10 @@ export interface components {
         PublicItem: {
             /** @description Relative public website path, including language and route namespace. */
             canonical_url: string;
+            /** @description Detail only. Nonblank labels copied from the sealed publication for returned public values and relations in this exact language. */
+            field_labels?: {
+                [key: string]: string;
+            };
             /**
              * Format: uuid
              * @description Stable item UUID shared by all translations.
@@ -477,7 +501,7 @@ export interface components {
          *           "localized": {
          *             "body": {
          *               "kind": "markdown",
-         *               "value": "Historie naszej społeczności i zapowiedzi **wydarzeń**."
+         *               "value": "Historie polskiej społeczności i zapowiedzi **wydarzeń**."
          *             },
          *             "slug": {
          *               "kind": "string",
@@ -485,7 +509,7 @@ export interface components {
          *             },
          *             "title": {
          *               "kind": "string",
-         *               "value": "Witaj w Stepolonii"
+         *               "value": "Polska społeczność w Kazachstanie"
          *             }
          *           },
          *           "relations": []
@@ -588,13 +612,17 @@ export interface components {
             /** @description Current canonical slug in this language. */
             slug: string;
         };
-        /** @description One atomic site publication containing settings, available UI languages and one complete catalog. requested_language records the normalized request or an empty string. language identifies the actual catalog after fallback. No draft or historical revision is exposed. */
+        /** @description One atomic site publication containing visitor-facing settings, available UI languages and the visitor catalog. requested_language records the normalized request or an empty string. language identifies the actual catalog after fallback. */
         Publication: {
             /** @description Language of the complete returned UI catalog, after fallback. */
             language: components["schemas"]["Language"];
+            /** @description Static SVG flags for enabled languages, keyed by exact language code. Missing entries use the standard globe. */
+            language_flags?: {
+                [key: string]: string;
+            };
             /** @description Published active UI languages ordered by code. Each has a complete catalog in this publication. */
             languages: components["schemas"]["Language"][];
-            /** @description Complete catalog keyed by registered UI message key. Values are message templates and may contain named placeholders. The entire catalog uses language.code. */
+            /** @description Visitor catalog keyed by public UI message key. Values are templates in language.code and may contain named placeholders. */
             messages: {
                 [key: string]: string;
             };
@@ -656,6 +684,84 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getContentImage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Identifier from the published inline image URL. */
+                image_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Raw bytes of the authorized raster image. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/jpeg": string;
+                    "image/png": string;
+                };
+            };
+            /** @description Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The collection, language or published translation is unavailable. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
     listContent: {
         parameters: {
             query: {
@@ -940,7 +1046,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description One atomic publication with settings and a complete UI catalog, possibly using the configured fallback. */
+            /** @description One atomic publication with settings and visitor translations, possibly using the configured fallback. */
             200: {
                 headers: {
                     [name: string]: unknown;

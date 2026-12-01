@@ -11,15 +11,16 @@ import (
 )
 
 type DraftFieldMetadata struct {
-	FieldID       string          `json:"field_id" format:"uuid" doc:"Stable field ID used in grants."`
-	Key           string          `json:"key" pattern:"^[a-z][a-z0-9_]{0,63}$" doc:"Stable key used in scalar draft changes."`
-	Kind          string          `json:"kind" doc:"Registry kind of the field."`
-	Scope         string          `json:"scope" doc:"Shared across locales or stored per locale."`
-	Visibility    string          `json:"visibility" doc:"Whether the field can appear in public projections."`
-	Required      bool            `json:"required" doc:"Requires a value for readiness. Drafts can remain incomplete."`
-	Editable      bool            `json:"editable" doc:"The current session can update this field on the draft."`
-	Config        json.RawMessage `json:"config"`
-	DisplayLabels json.RawMessage `json:"display_labels"`
+	FieldID        string          `json:"field_id" format:"uuid" doc:"Stable field ID used in grants."`
+	Key            string          `json:"key" pattern:"^[a-z][a-z0-9_]{0,63}$" doc:"Stable key used in scalar draft changes."`
+	Kind           string          `json:"kind" doc:"Registry kind of the field."`
+	Scope          string          `json:"scope" doc:"Shared across locales or stored per locale."`
+	Visibility     string          `json:"visibility" doc:"Whether the field can appear in public projections."`
+	Required       bool            `json:"required" doc:"Requires a value for readiness. Drafts can remain incomplete."`
+	Editable       bool            `json:"editable" doc:"The current session can update this field on the draft."`
+	RelationTarget string          `json:"relation_target,omitempty" pattern:"^[a-z][a-z0-9_]{0,63}$" doc:"Target collection key for a relation, when the actor can browse that collection."`
+	Config         json.RawMessage `json:"config"`
+	DisplayLabels  json.RawMessage `json:"display_labels"`
 }
 
 func (DraftFieldMetadata) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -98,7 +99,7 @@ func (e *DraftEditor) ReadDraftMetadata(ctx context.Context, req identity.AuthRe
 		if err != nil {
 			return err
 		}
-		out.Fields, err = readGrantedDraftFields(ctx, tx, access, out.SchemaNo)
+		out.Fields, err = readGrantedDraftFields(ctx, tx, session.UserID(), access, out.SchemaNo)
 		if err != nil {
 			return err
 		}
@@ -225,16 +226,23 @@ func readDraftPublicationLinks(ctx context.Context, tx *sql.Tx, itemID string) (
 	return out, rows.Err()
 }
 
-func readGrantedDraftFields(ctx context.Context, tx *sql.Tx, access identity.ContentItemAccess, schemaNo int64) ([]DraftFieldMetadata, error) {
+func readGrantedDraftFields(ctx context.Context, tx *sql.Tx, actorID string, access identity.ContentItemAccess, schemaNo int64) ([]DraftFieldMetadata, error) {
 	fields := []DraftFieldMetadata{}
 	ids := access.FieldIDs()
 	if len(ids) == 0 {
 		return fields, nil
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT f.field_id::text,f.key,d.kind,d.scope,d.visibility,d.required,d.config,f.display_labels
+	rows, err := tx.QueryContext(ctx, `SELECT f.field_id::text,f.key,d.kind,d.scope,d.visibility,d.required,d.config,f.display_labels,COALESCE(target.key,'')
  FROM public.content_field_definitions d JOIN public.content_fields f USING(type_id,field_id)
+ LEFT JOIN public.content_types target ON target.id=d.target_type_id AND target.enabled AND EXISTS (
+   SELECT 1 FROM public.role_grants g
+   JOIN public.permission_operations o ON o.key=g.operation AND o.scope='content'
+   JOIN public.roles r ON r.id=g.role_id AND r.state='active'
+   JOIN public.user_roles m ON m.role_id=r.id AND m.user_id=$4
+   WHERE g.type_id=target.id AND g.operation=$5 AND g.scope='content' AND g.object_scope IN ('any','assigned')
+ )
  WHERE d.type_id=$1 AND d.schema_no=$2 AND d.field_id=ANY($3::uuid[])
- ORDER BY f.key`, access.TypeID, schemaNo, ids)
+ ORDER BY f.key`, access.TypeID, schemaNo, ids, actorID, identity.OpContentRead)
 	if err != nil {
 		return nil, err
 	}
@@ -242,7 +250,7 @@ func readGrantedDraftFields(ctx context.Context, tx *sql.Tx, access identity.Con
 	for rows.Next() {
 		var field DraftFieldMetadata
 		if err := rows.Scan(&field.FieldID, &field.Key, &field.Kind, &field.Scope, &field.Visibility,
-			&field.Required, &field.Config, &field.DisplayLabels); err != nil {
+			&field.Required, &field.Config, &field.DisplayLabels, &field.RelationTarget); err != nil {
 			return nil, err
 		}
 		fields = append(fields, field)

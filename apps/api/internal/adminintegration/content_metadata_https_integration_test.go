@@ -35,7 +35,7 @@ func TestAdminDraftMetadataHTTPSIntegration(t *testing.T) {
  VALUES(gen_random_uuid(),$1,'content.items.read','content',$2,'assigned')`, f.roleID, eventType)
 	requireNoError(t, err)
 	assertCollectionPage(t, get(types+"?limit=1", http.StatusOK), "editorial", "2", true)
-	assertCollectionPage(t, get(types+"?limit=1&offset=1", http.StatusOK), "event", "1", false)
+	assertCollectionPage(t, get(types+"?limit=1&offset=1", http.StatusOK), publicationEventType, "1", false)
 	assertPinnedDraftMetadata(t, get(itemSchema, http.StatusOK))
 	assertMetadataReadyGeneration(t, f, func() string { return get(itemSchema, http.StatusOK) })
 

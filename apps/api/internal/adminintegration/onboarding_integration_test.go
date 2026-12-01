@@ -90,9 +90,7 @@ func TestAuthOnboardingSuccessDisabledIntegration(t *testing.T) {
 		t.Fatal("invalid restricted lifetime")
 	}
 	onboardingError(t, f.service.WithSession(ctx, authReq(enrollment.SessionTokens), true, authAllow), identity.ErrAuthenticationRequired)
-	_, err := f.service.StepUp(ctx, authReq(enrollment.SessionTokens), bootstrapTestPassphrase, bootstrapCode(t, f.db, enrollment.Secret))
-	onboardingError(t, err, identity.ErrAuthenticationRequired)
-	_, err = f.service.VerifyMFA(ctx, authReq(enrollment.SessionTokens), bootstrapCode(t, f.db, enrollment.Secret))
+	_, err := f.service.StepUp(ctx, authReq(enrollment.SessionTokens), bootstrapTestPassphrase)
 	onboardingError(t, err, identity.ErrAuthenticationRequired)
 	code := bootstrapCode(t, f.db, enrollment.Secret)
 	codes, err := f.service.CompleteEnrollment(ctx, authReq(enrollment.SessionTokens), code)
@@ -151,13 +149,15 @@ func TestAuthOnboardingAuthorizationIntegration(t *testing.T) {
 	f := authFixture(t)
 	ctx := context.Background()
 	full := authFull(t, f)
-	for _, req := range []identity.AuthRequest{{ClientIP: authReq(full).ClientIP}, authReq(authLogin(t, f))} {
+	preauth, err := f.service.NewPreauth(ctx)
+	requireNoError(t, err)
+	for _, req := range []identity.AuthRequest{{ClientIP: authReq(full).ClientIP}, authReq(preauth)} {
 		_, err := f.service.CreateUser(ctx, req, onboardingDeniedLogin)
 		onboardingError(t, err, identity.ErrAuthenticationRequired)
 	}
 	bad := authReq(full)
 	bad.CSRF = "forged"
-	_, err := f.service.CreateUser(ctx, bad, onboardingDeniedLogin)
+	_, err = f.service.CreateUser(ctx, bad, onboardingDeniedLogin)
 	onboardingError(t, err, identity.ErrCSRF)
 	_, err = f.db.Exec(`UPDATE public.sessions SET step_up_at=NULL WHERE kind='full'`)
 	requireNoError(t, err)
@@ -413,7 +413,7 @@ func TestAuthOnboardingFactorAdmissionAndIsolationIntegration(t *testing.T) {
 	onboardingError(t, err, identity.ErrValidation)
 	e, err := f.service.StartEnrollment(ctx, authReq(pre), token.Token, bootstrapTestPassphrase)
 	requireNoError(t, err)
-	rotated, err := f.service.RotateCSRF(ctx, e.Token, e.Kind)
+	rotated, err := f.service.SessionCSRF(ctx, e.Token, e.Kind)
 	requireNoError(t, err)
 	_, err = f.service.CompleteEnrollment(ctx, authReq(e.SessionTokens), "not-six-digits")
 	onboardingError(t, err, identity.ErrCSRF)
@@ -481,11 +481,14 @@ func waitOnboardingMutex(t *testing.T, f authFixtureState) {
 func TestAuthOnboardingUnauthenticatedAuditBudgetIntegration(t *testing.T) {
 	f := authFixture(t)
 	ctx := context.Background()
+	var peer string
 	for i := range 8 {
 		pre, err := f.service.NewPreauth(ctx)
 		requireNoError(t, err)
 		// Different valid random bearers must share the same trusted-IP budget.
-		_, err = f.service.CreateUser(ctx, authReq(pre), "anonymous-no-write")
+		req := authReq(pre)
+		peer = req.ClientIP.String()
+		_, err = f.service.CreateUser(ctx, req, "anonymous-no-write")
 		if i < 5 {
 			onboardingError(t, err, identity.ErrAuthenticationRequired)
 		} else {
@@ -493,14 +496,29 @@ func TestAuthOnboardingUnauthenticatedAuditBudgetIntegration(t *testing.T) {
 		}
 	}
 	var bounded bool
-	requireNoError(t, f.db.QueryRow(`SELECT (SELECT count(*) FROM public.security_audit WHERE operation='users.created' AND result='denied')=5 AND NOT EXISTS(SELECT 1 FROM public.users WHERE login_key='anonymous-no-write') AND (SELECT COALESCE(sum(count),0) FROM public.auth_attempt_buckets WHERE kind='account')=5`).Scan(&bounded))
+	requireNoError(t, f.db.QueryRow(`SELECT (SELECT count(*) FROM public.security_audit WHERE operation='users.created' AND result='denied')=5 AND NOT EXISTS(SELECT 1 FROM public.users WHERE login_key='anonymous-no-write')`).Scan(&bounded))
 	if !bounded {
 		t.Fatal("forged cookie rotation bypassed persistent denial aggregation")
 	}
+	assertOnboardingDenialBuckets(t, f, peer)
 	// Failure saturation must not block a properly authorized full command.
 	full := authFull(t, f)
 	_, err := f.service.CreateUser(ctx, authReq(full), "authorized-after-denial")
 	requireNoError(t, err)
+}
+
+func assertOnboardingDenialBuckets(t *testing.T, f authFixtureState, peer string) {
+	t.Helper()
+	var valid bool
+	requireNoError(t, f.db.QueryRow(`SELECT
+ COALESCE(sum(count) FILTER (WHERE kind='denial_action' AND key_digest=$1),0)=5 AND
+ COALESCE(sum(count) FILTER (WHERE kind='denial_ip' AND key_digest=$2),0)=5 AND
+ COALESCE(sum(count) FILTER (WHERE kind='denial_site' AND key_digest=$3),0)=5 AND
+ COALESCE(sum(count) FILTER (WHERE kind IN ('account','ip','site')),0)=0
+ FROM public.auth_attempt_buckets`, authDigest("users.created:"+peer), authDigest(peer), authDigest(f.config.Site)).Scan(&valid))
+	if !valid {
+		t.Fatal("denial attempts did not share action, IP and installation budgets independent of credentials")
+	}
 }
 
 func TestAuthOnboardingSQLInvariantsIntegration(t *testing.T) {

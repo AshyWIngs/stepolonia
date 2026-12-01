@@ -57,7 +57,7 @@ Measure gains across subsequent runs.
 The checks require Docker with BuildKit, Make and Python from
 [`.python-version`](../../.python-version). Verify also requires Go 1.27.4 or a
 later 1.27 patch and a C compiler for the race detector. SDK checks use Node.js
-26.13.1 and npm 11.21.2. CI reads the Go version from
+26.13.1 and npm 11.21.3. CI reads the Go version from
 [`apps/api/go.mod`](../../apps/api/go.mod). Reports are written to the ignored
 `reports/` directory. Pass `SITE` if your selected site differs from the example.
 
@@ -67,7 +67,7 @@ later 1.27 patch and a C compiler for the race detector. SDK checks use Node.js
 | Ruff | 0.17.5. E4, E7, E9, F, B, C901 and PLR0915. |
 | Nuxt ESLint / ESLint | 1.17.0 / 10.14.0. Vue and TypeScript flat config with zero warnings. |
 | SDK | openapi-typescript 7.13.0, openapi-fetch 0.17.0 and TypeScript 5.9.3. ESLint uses the same complexity limits. |
-| jscpd | 5.4.3 with Node.js 26.13.1/npm 11.21.2. Scans Go, Python, JavaScript, TypeScript and Vue. |
+| jscpd | 5.4.3 with Node.js 26.13.1/npm 11.21.3. Scans Go, Python, JavaScript, TypeScript and Vue. |
 
 Go and ESLint limit cognitive and cyclomatic complexity to 15 per function,
 including tests. Go funlen and ESLint limit functions to 80 lines and 50
@@ -120,8 +120,9 @@ the CVE database version and age. The archives are removed after scanning.
 
 The API, web, PostgreSQL, Caddy and database tools images and the CPD runtime
 use non-root users and omit a shell. The web and CPD build and runtime stages
-use Alpine 3.24 with Node.js 26.13.1. The DHI builder includes npm 11.21.2 and
-checks that version during the build. Caddy 2.11.9 uses the patched DHI build.
+use Alpine 3.24 with Node.js 26.13.1. The DHI `-dev` build variant provides a
+shell, `apk`, and npm 11.21.3. The build checks the npm version. Caddy 2.11.9
+uses the patched DHI build.
 A Go probe checks its HTTP listener and runs through the regular Go checks.
 
 The golangci-lint image recompiles the pinned v2.15.0 upstream commit with Go

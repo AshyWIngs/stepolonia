@@ -18,7 +18,7 @@ type csrfSessionAuth struct {
 	rotateErr error
 }
 
-func (s *csrfSessionAuth) RotateCSRF(_ context.Context, token, kind string) (identity.SessionTokens, error) {
+func (s *csrfSessionAuth) SessionCSRF(_ context.Context, token, kind string) (identity.SessionTokens, error) {
 	s.calls++
 	if s.rotateErr != nil {
 		return identity.SessionTokens{}, s.rotateErr
@@ -70,7 +70,7 @@ func assertCSRFSessionResponse(t *testing.T, res *http.Response, kind string) {
 
 func TestCSRFReportsVerifiedSessionKind(t *testing.T) {
 	server := newAdminTLSServer(t, &csrfSessionAuth{})
-	for _, kind := range []string{preauthKind, loginKind, fullKind, recoveryKind, enrollmentKind} {
+	for _, kind := range []string{preauthKind, fullKind} {
 		t.Run(kind, func(t *testing.T) {
 			client := *server.Client()
 			setCSRFFixtureCookie(t, &client, server.URL, kind)
@@ -122,7 +122,7 @@ func TestPrivateOpenAPICSRFSessionResponse(t *testing.T) {
 	login := doc.Paths[authPrefix+loginPath]["post"]
 	getSchema := doc.Components.Schemas[csrfSessionResponseSchema]
 	postSchema := doc.Components.Schemas[csrfResponseSchema]
-	wantKinds := []any{"preauth", "login", "full", "recovery", "enrollment"}
+	wantKinds := []any{"preauth", "full"}
 	if get.Responses["200"].Content[jsonMediaType].Schema.Ref != schemaPrefix+csrfSessionResponseSchema ||
 		!slices.Equal(getSchema.Properties["session_kind"].Enum, wantKinds) || !slices.Contains(getSchema.Required, "session_kind") ||
 		get.Responses["401"].Headers["Set-Cookie"] == nil {

@@ -5,15 +5,16 @@ RUN CGO_ENABLED=0 GOTOOLCHAIN=local GOBIN=/out go install \
     && go version -m /out/esbuild
 
 FROM dhi.io/node:26.13.1-alpine3.24-dev AS dependencies
+RUN apk add --no-cache --upgrade 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1'
 WORKDIR /workspace/apps/web
 ENV NUXT_TELEMETRY_DISABLED=1
-RUN test "$(npm --version)" = "11.21.2"
+RUN test "$(npm --version)" = "11.21.3"
 COPY apps/web/package.json apps/web/package-lock.json apps/web/.npmrc ./
 COPY packages/sdk /workspace/packages/sdk
 RUN npm ci --ignore-scripts
-COPY --from=esbuild-tool /out/esbuild /tmp/esbuild
 # Replace the binary while preserving npm's platform package resolution.
-RUN node --input-type=commonjs <<'JS'
+RUN --mount=type=bind,from=esbuild-tool,source=/out/esbuild,target=/tmp/esbuild \
+    node --input-type=commonjs <<'JS'
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
@@ -22,7 +23,6 @@ assert.equal(version, '0.28.2');
 assert.equal(execFileSync('/tmp/esbuild', ['--version'], { encoding: 'utf8' }).trim(), version);
 const binaryPath = require.resolve('@esbuild/linux-' + process.arch + '/bin/esbuild');
 fs.copyFileSync('/tmp/esbuild', binaryPath);
-fs.unlinkSync('/tmp/esbuild');
 assert.equal(execFileSync('node_modules/.bin/esbuild', ['--version'], { encoding: 'utf8' }).trim(), version);
 JS
 

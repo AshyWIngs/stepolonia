@@ -50,7 +50,7 @@ func newDraftEditorFixture(t *testing.T) draftEditorFixture {
 	requireNoError(t, err)
 	actor.user = user
 	token := lifecycleLoginFull(t, f, actor)
-	roleID := createAssignedTestRole(t, f, "Draft editor", lifecycleHTTPActiveState, actor.user.ID)
+	roleID := createAssignedTestRole(t, f, "Draft editor", activeRoleFixtureState, actor.user.ID)
 	requireNoError(t, identity.WithWriteMutex(ctx, f.db, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO public.content_types(id,key,route_namespace) VALUES($1,'editorial','editorial')`, draftEditorType)
 		if err != nil {
@@ -142,9 +142,6 @@ func TestAdminDraftEditorFieldAuthorizationIntegration(t *testing.T) {
 		t.Fatal("denial returned a draft")
 	}
 	expireSessionStepUp(t, f.owner, f.actor.Token)
-	_, err = f.editor.SaveDraft(ctx, f.actor, draftEditItem, 1, editDraftField(draftHeadlineKey, `"Stale MFA"`))
-	onboardingError(t, err, identity.ErrStepUpRequired)
-	authRefreshStep(t, f.owner, f.actor.Token)
 
 	_, err = f.editor.SaveDraft(ctx, f.actor, draftOtherItem, 999, editDraftField(draftNoteKey, `"Without assignment"`))
 	onboardingError(t, err, identity.ErrPermissionDenied)

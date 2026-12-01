@@ -1,29 +1,68 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
-import { copyAccessRole, listAccessRoles, roleGrantOptions, saveAccessRole, updateRoleState } from '~/utils/admin-access'
+import { accessRoleChanges, applyRoleChanges, changeAccessRole, copyAccessRole, createAccessRole, listAccessRoles, readAccessRole, roleDisplayName, roleGrantOptions, rolePolicyGrantKey, updateRoleState } from '~/utils/admin-access'
 import type { AccessRole, RoleAction, RoleGrant, RoleGrantOption } from '~/utils/admin-access'
 import { useAccessActions } from '~/utils/admin-access-feedback'
+import { AdminContentError } from '~/utils/admin-request'
+import { collectionName, fieldName, grantDetails, groupRules, operationName, ruleDomain, ruleKey, ruleScope } from '~/utils/admin-role-rules'
 
-const props = defineProps<{ csrf: string, translate: (key: string) => string }>()
-const emit = defineEmits<{ 'step-up': [], 'session-changed': [] }>()
+type RoleEditorMode = 'edit' | 'create' | 'copy'
+
+const props = defineProps<{ csrf: string, uiLanguage: string, translate: (key: string) => string }>()
+const emit = defineEmits<{ 'step-up': [], 'session-changed': [], 'permission-texts': [], 'editing-state': [state: { dirty: boolean, busy: boolean }] }>()
 const roles = ref<AccessRole[]>([])
 const selected = ref<AccessRole>()
 const next = ref<number | null>(null)
 const offset = ref(0)
 const { active, busy, error, feedback, run } = useAccessActions(() => { emit('step-up') }, () => { emit('session-changed') })
 const heading = ref<HTMLElement>()
-const mode = ref<'edit' | 'create' | 'copy'>()
+const mode = ref<RoleEditorMode>()
+const editor = ref<HTMLFormElement>()
 const name = ref('')
+const nameField = ref<HTMLInputElement>()
 const staged = ref<RoleGrant[]>([])
 const options = ref<RoleGrantOption[]>([])
-const currentOption = ref<number>()
-const selectedFields = ref<string[]>([])
-const delegateOperations = ref<string[]>([])
-const allowGrantDelegation = ref(false)
-const allowDelegableContent = ref(false)
-const delegationCeiling = ref<'assigned' | 'any'>('assigned')
+const latest = ref<AccessRole>()
+const versionConflict = ref(false)
+const reviewButton = ref<HTMLButtonElement>()
+const reviewHeading = ref<HTMLElement>()
+const reloadButton = ref<HTMLButtonElement>()
+const createButton = ref<HTMLButtonElement>()
+const namesButton = ref<HTMLButtonElement>()
 const confirmCommand = ref<RoleAction>()
-const option = computed(() => currentOption.value === undefined ? undefined : options.value[currentOption.value])
+let confirmationOpener: HTMLButtonElement | undefined
+const namesOpen = ref(false)
+const commandsOpen = ref(false)
+const namesState = ref({ dirty: false, busy: false })
+const controlsLocked = computed(() => busy.value || Boolean(mode.value) || namesOpen.value)
+watch([() => Boolean(mode.value) || namesState.value.dirty, () => busy.value || namesState.value.busy], ([edited, saving]) => {
+  emit('editing-state', { dirty: edited, busy: saving })
+})
+const groupedRoles = computed(() => groupRules(roles.value, (role) => {
+  const domains = new Set(role.grants.map(grant => ruleDomain(grant.operation)))
+  if (domains.size > 1) return 'mixed'
+  return domains.values().next().value ?? 'other'
+}))
+const groupedGrants = computed(() => groupRules(selected.value?.grants ?? [], grant => ruleDomain(grant.operation)))
+const incomplete = computed(() => mode.value !== 'copy' && staged.value.some(grant =>
+  grant.target_scope && !grant.delegate_operations?.length,
+))
+const changes = computed(() => selected.value ? accessRoleChanges(selected.value, name.value, staged.value) : undefined)
+const unchanged = computed(() => mode.value === 'edit' && changes.value &&
+  changes.value.name === undefined && !changes.value.upsert && !changes.value.remove)
+const comparedGrants = computed(() => {
+  if (!latest.value || !selected.value || !changes.value) return []
+  const published = new Map(latest.value.grants.map(grant => [rolePolicyGrantKey(grant), grant]))
+  const local = new Map(staged.value.map(grant => [rolePolicyGrantKey(grant), grant]))
+  const original = new Map(selected.value.grants.map(grant => [rolePolicyGrantKey(grant), grant]))
+  return [...changes.value.upsert ?? [], ...changes.value.remove ?? []].flatMap((grant) => {
+    const key = rolePolicyGrantKey(grant)
+    const current = published.get(key)
+    const draft = local.get(key)
+    const identity = draft ?? current ?? original.get(key)
+    return identity ? [{ key, current, draft, identity }] : []
+  })
+})
 const actions = computed<RoleAction[]>(() => {
   switch (selected.value?.state) {
     case 'active': return ['disable']
@@ -31,14 +70,6 @@ const actions = computed<RoleAction[]>(() => {
     case 'archived': return ['restore', 'delete']
     default: return []
   }
-})
-
-watch(currentOption, () => {
-  selectedFields.value = []
-  delegateOperations.value = []
-  allowGrantDelegation.value = false
-  allowDelegableContent.value = false
-  delegationCeiling.value = 'assigned'
 })
 
 async function load(page = 0) {
@@ -51,7 +82,9 @@ async function load(page = 0) {
 
 async function select(role: AccessRole) {
   selected.value = role
+  commandsOpen.value = false
   mode.value = undefined
+  clearConflict()
   confirmCommand.value = undefined
   error.value = ''
   feedback.value = ''
@@ -59,191 +92,385 @@ async function select(role: AccessRole) {
   if (active.value) heading.value?.focus()
 }
 
-function startEdit(value: 'edit' | 'create' | 'copy') {
+async function backToDirectory() {
+  const id = selected.value?.id
+  selected.value = undefined
+  error.value = ''
+  feedback.value = ''
+  await nextTick()
+  const record = id ? document.getElementById(`access-role-${id}`) : undefined
+  const target = record ?? createButton.value
+  target?.focus()
+}
+
+function updateDisplayNames(updated: AccessRole) {
+  selected.value = updated
+  roles.value = roles.value.map(role => role.id === updated.id ? updated : role)
+}
+
+async function closeNames() {
+  namesOpen.value = false
+  namesState.value = { dirty: false, busy: false }
+  await nextTick()
+  namesButton.value?.focus()
+}
+
+function startEdit(value: RoleEditorMode) {
   return run(async () => {
     const available = value === 'copy' ? undefined : await roleGrantOptions()
     if (!active.value) return
     options.value = available?.options ?? []
-    currentOption.value = undefined
+    if (value === 'create') selected.value = undefined
     staged.value = value === 'edit' ? selected.value?.grants.slice() ?? [] : []
     name.value = value === 'edit' ? selected.value?.name ?? '' : ''
+    clearConflict()
     mode.value = value
   })
+    .then(async () => {
+      if (!active.value || !mode.value) return
+      await nextTick()
+      editor.value?.scrollIntoView({ block: 'start' })
+      nameField.value?.focus({ preventScroll: true })
+    })
 }
 
-function label(grant: RoleGrant | RoleGrantOption) {
-  const type = 'type_key' in grant ? grant.type_key : options.value.find(entry => entry.type_id === grant.type_id)?.type_key
-  return [grant.operation, type || grant.type_id, grant.object_scope || grant.target_scope, grant.object_ceiling].filter(Boolean).join(' · ')
+function label(grant: RoleGrant) {
+  const key = grant.type_id && (latest.value?.collection_keys?.[grant.type_id] ??
+    selected.value?.collection_keys?.[grant.type_id] ?? options.value.find(option => option.type_id === grant.type_id)?.type_key)
+  const collection = key ? collectionName(key, props.translate) : grant.type_id
+  return `${operationName(grant.operation, props.translate)} · ${ruleScope(grant, collection, props.translate)}`
 }
 
-function fieldName(id: string) {
-  for (const choice of options.value) {
-    const found = choice.fields?.find(field => field.id === id)
-    if (found) return found.key
-  }
-  return id
+function roleFieldName(grant: RoleGrant, id: string) {
+  const key = grant.type_id && selected.value?.field_keys?.[grant.type_id]?.[id]
+  return key ? fieldName(key, props.translate) : id
 }
 
-function addGrant() {
-  const choice = option.value
-  if (!choice || staged.value.length >= 64 || (choice.delegate_operations?.length && !delegateOperations.value.length)) return
-  const grant: RoleGrant = { operation: choice.operation, scope: choice.scope, can_delegate: choice.can_delegate && allowGrantDelegation.value }
-  if (choice.type_id) grant.type_id = choice.type_id
-  if (choice.object_scope) grant.object_scope = choice.object_scope
-  if (choice.target_scope) {
-    grant.target_scope = choice.target_scope
-    grant.object_ceiling = choice.object_ceiling === 'any' ? delegationCeiling.value : choice.object_ceiling
-    grant.may_delegate_content = Boolean(choice.may_delegate_content && allowDelegableContent.value)
-    grant.delegate_operations = delegateOperations.value.slice()
-  }
-  if (choice.fields && selectedFields.value.length > 0) grant.field_ids = selectedFields.value.slice()
-  const duplicate = staged.value.some(previous => previous.operation === grant.operation && previous.type_id === grant.type_id &&
-    previous.object_scope === grant.object_scope && previous.target_scope === grant.target_scope)
-  if (duplicate) {
-    error.value = 'admin.roles_duplicate'
-    return
-  }
-  staged.value.push(grant)
-  currentOption.value = undefined
-  error.value = ''
+function describeGrant(grant: RoleGrant | undefined) {
+  if (!grant) return props.translate('admin.roles_rule_absent')
+  return grantDetails(grant, options.value, props.translate) || props.translate('admin.roles_rule_present')
 }
 
-function save() {
+async function save() {
   const action = mode.value
   const role = selected.value
-  if (!action || (action !== 'create' && !role)) return
-  return run(async () => {
-    const saved = action === 'copy' && role
-      ? await copyAccessRole(role, name.value, props.csrf)
-      : await saveAccessRole(action === 'edit' ? role : undefined, name.value, staged.value, props.csrf)
+  if (!action || incomplete.value || unchanged.value || versionConflict.value || (action !== 'create' && !role)) return
+  const change = changes.value
+  await run(async () => {
+    let saved: Awaited<ReturnType<typeof saveRoleCommand>>
+    try {
+      saved = await saveRoleCommand(action, role, change)
+    }
+    catch (error: unknown) {
+      if (active.value && action === 'edit' && error instanceof AdminContentError && error.code === 'version_conflict') {
+        versionConflict.value = true
+      } else throw error
+      return
+    }
     if (!active.value) return
     selected.value = saved
     mode.value = undefined
-    await load()
-    if (active.value) feedback.value = 'admin.access_saved'
+    feedback.value = 'admin.access_saved'
+    await nextTick()
+    heading.value?.focus()
+    try {
+      await load()
+    } catch {
+      if (active.value) error.value = 'admin.unavailable'
+    }
   })
+  if (versionConflict.value) {
+    await nextTick()
+    reviewButton.value?.focus()
+  }
 }
 
-function transition() {
+async function reviewRole() {
+  const current = selected.value
+  if (!current) return
+  await run(async () => {
+    const role = await readAccessRole(current)
+    if (!active.value) return
+    if (role.version === current.version) {
+      clearConflict()
+      error.value = 'admin.roles_name_in_use'
+      return
+    }
+    const available = await roleGrantOptions()
+    if (!active.value) return
+    options.value = available.options
+    latest.value = role
+  })
+  await nextTick()
+  if (latest.value) reviewHeading.value?.focus()
+  else if (versionConflict.value) reviewButton.value?.focus()
+  else nameField.value?.focus()
+}
+
+function clearConflict() {
+  versionConflict.value = false
+  latest.value = undefined
+}
+
+async function keepRoleChanges() {
+  if (!latest.value || !changes.value) return
+  const draft = applyRoleChanges(latest.value, changes.value)
+  updateDisplayNames(latest.value)
+  name.value = draft.name
+  staged.value = draft.grants
+  clearConflict()
+  await nextTick()
+  nameField.value?.focus()
+}
+
+async function cancelEdit() {
+  if (latest.value) updateDisplayNames(latest.value)
+  mode.value = undefined
+  clearConflict()
+  error.value = ''
+  await nextTick()
+  const target = heading.value ?? createButton.value
+  target?.focus()
+}
+
+function startTransition(action: RoleAction, event: MouseEvent) {
+  confirmationOpener = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : undefined
+  error.value = ''
+  confirmCommand.value = action
+}
+
+async function cancelTransition() {
+  confirmCommand.value = undefined
+  error.value = ''
+  await nextTick()
+  confirmationOpener?.focus()
+  confirmationOpener = undefined
+}
+
+function saveRoleCommand(action: RoleEditorMode, role: AccessRole | undefined, change: typeof changes.value) {
+  if (action === 'edit' && role && change) return changeAccessRole(role, change, props.csrf)
+  if (action === 'copy' && role) return copyAccessRole(role, name.value, props.csrf)
+  return createAccessRole(name.value, staged.value, props.csrf)
+}
+
+async function transition() {
   const role = selected.value
   const action = confirmCommand.value
   if (!role || !action) return
-  return run(async () => {
+  await run(async () => {
     const updated = await updateRoleState(role, action, props.csrf)
     if (!active.value) return
-    selected.value = updated || undefined
+    if (updated) updateDisplayNames(updated)
+    else {
+      selected.value = undefined
+      roles.value = roles.value.filter(entry => entry.id !== role.id)
+    }
     confirmCommand.value = undefined
+    confirmationOpener = undefined
+    feedback.value = 'admin.access_saved'
     await load(offset.value)
-    if (active.value) feedback.value = 'admin.access_saved'
   })
+  if (active.value && !confirmCommand.value) {
+    await nextTick()
+    const target = heading.value ?? createButton.value
+    target?.focus()
+  }
 }
 
-function reload() {
-  selected.value = undefined
-  mode.value = undefined
-  confirmCommand.value = undefined
-  return run(() => load())
+async function reload() {
+  await run(async () => {
+    await load(mode.value ? offset.value : 0)
+    if (!active.value) return
+    if (mode.value) feedback.value = 'admin.roles_list_refreshed'
+    else {
+      selected.value = undefined
+      confirmCommand.value = undefined
+    }
+  })
+  await nextTick()
+  reloadButton.value?.focus()
 }
 
 onMounted(() => { void run(() => load()) })
 </script>
 
 <template>
-  <section class="access-panel" :aria-busy="busy">
-    <h2>{{ translate('admin.roles') }}</h2>
-    <p v-if="error" role="alert">{{ translate(error) }}</p>
-    <p v-if="feedback" role="status">{{ translate(feedback) }}</p>
-    <p v-if="busy" role="status">{{ translate('admin.working') }}</p>
-    <div class="access-actions">
-      <button type="button" :disabled="busy || Boolean(mode)" @click="startEdit('create')">{{ translate('admin.roles_create') }}</button>
-      <button type="button" :disabled="busy" @click="reload">{{ translate('admin.access_reload') }}</button>
-    </div>
-    <ul class="access-rows">
-      <li v-for="role in roles" :key="role.id">
-        <button type="button" :disabled="busy || Boolean(mode)" :aria-pressed="role.id === selected?.id" @click="select(role)">{{ role.name }}</button>
-        · {{ translate(`admin.access_state_${role.state}`) }}
-      </li>
-    </ul>
-    <div class="access-actions">
-      <button v-if="offset" type="button" :disabled="busy || Boolean(mode)" @click="run(() => load(Math.max(0, offset - 20)))">{{ translate('previous') }}</button>
-      <button v-if="next !== null" type="button" :disabled="busy || Boolean(mode)" @click="run(() => load(next ?? 0))">{{ translate('next') }}</button>
-    </div>
-    <section v-if="selected && mode !== 'create'" aria-labelledby="access-role-title">
-      <h3 id="access-role-title" ref="heading" tabindex="-1">{{ selected.name }}</h3>
-      <p>{{ translate(`admin.access_state_${selected.state}`) }}</p>
-      <ul v-if="!mode">
-        <li v-for="(grant, index) in selected.grants" :key="index">{{ label(grant) }}</li>
-      </ul>
-      <div v-if="!mode && !confirmCommand" class="access-actions">
-        <button type="button" :disabled="busy" @click="startEdit('edit')">{{ translate('admin.roles_edit') }}</button>
-        <button type="button" :disabled="busy" @click="startEdit('copy')">{{ translate('admin.roles_copy') }}</button>
-        <button v-for="action in actions" :key="action" type="button" :disabled="busy" @click="confirmCommand = action">
-          {{ translate(`admin.access_${action}`) }}
-        </button>
+  <section class="access-panel" aria-labelledby="admin-heading" :aria-busy="busy">
+    <p v-if="error && !mode && !confirmCommand" role="alert">{{ translate(error) }}</p>
+    <p v-if="feedback"><output>{{ translate(feedback) }}</output></p>
+    <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
+    <template v-if="!selected && !mode">
+      <div class="admin-actions">
+        <button ref="createButton" type="button" class="access-primary" :disabled="controlsLocked" @click="startEdit('create')">{{ translate('admin.roles_create') }}</button>
+        <button ref="reloadButton" type="button" class="access-quiet" :disabled="busy" @click="reload">{{ translate('admin.access_reload') }}</button>
+        <button type="button" class="access-quiet" :disabled="busy" @click="emit('permission-texts')">{{ translate('admin.role_permission_texts') }}</button>
       </div>
-      <div v-if="confirmCommand" class="access-confirm">
-        <p>{{ translate(`admin.roles_confirm_${confirmCommand}`) }}</p>
-        <div class="access-actions">
-          <button type="button" :disabled="busy" @click="transition">{{ translate('admin.verify') }}</button>
-          <button type="button" :disabled="busy" @click="confirmCommand = undefined">{{ translate('admin.cancel') }}</button>
-        </div>
-      </div>
-    </section>
-    <form v-if="mode" @submit.prevent="save">
-      <label for="access-role-name">{{ translate('admin.roles_name') }}</label>
-      <input id="access-role-name" v-model="name" required maxlength="128" :disabled="busy">
-      <template v-if="mode !== 'copy'">
-        <h3>{{ translate('admin.roles_grants') }}</h3>
-        <ul class="access-rows">
-          <li v-for="(grant, index) in staged" :key="index">
-            {{ label(grant) }}
-            <span v-if="grant.field_ids?.length"> · {{ grant.field_ids.map(fieldName).join(', ') }}</span>
-            <span v-if="grant.delegate_operations?.length"> · {{ grant.delegate_operations.join(', ') }}</span>
-            <span v-if="grant.can_delegate"> · {{ translate('admin.roles_allow_delegation') }}</span>
-            <span v-if="grant.may_delegate_content"> · {{ translate('admin.roles_allow_delegable_content') }}</span>
-            <button type="button" :disabled="busy" @click="staged.splice(index, 1)">{{ translate('admin.roles_remove_grant') }}</button>
+      <section v-for="[domain, entries] in groupedRoles" :key="domain" class="role-directory">
+        <h2>{{ translate(`admin.role_rule_group_${domain}`) }}</h2>
+        <ul class="access-directory">
+          <li v-for="role in entries" :key="role.id">
+            <button
+              :id="`access-role-${role.id}`" type="button" class="admin-record" :aria-labelledby="`role-name-${role.id}`"
+              :aria-describedby="`role-state-${role.id}`" :disabled="controlsLocked" @click="select(role)"
+            >
+              <bdi :id="`role-name-${role.id}`" class="admin-record-name">{{ roleDisplayName(role, uiLanguage, roles) }}</bdi>
+              <span :id="`role-state-${role.id}`" class="admin-state">{{ translate(`admin.access_state_${role.state}`) }}</span>
+            </button>
           </li>
         </ul>
-        <label for="access-grant-option">{{ translate('admin.roles_operation') }}</label>
-        <select id="access-grant-option" v-model="currentOption" :disabled="busy">
-          <option :value="undefined">{{ translate('admin.roles_choose_operation') }}</option>
-          <option v-for="(choice, index) in options" :key="index" :value="index">{{ label(choice) }}</option>
-        </select>
-        <fieldset v-if="option?.fields?.length" :disabled="busy">
-          <legend>{{ translate('admin.roles_fields') }}</legend>
-          <label v-for="field in option.fields" :key="field.id" class="access-check">
-            <input v-model="selectedFields" type="checkbox" :value="field.id"> {{ field.key }}
-          </label>
-        </fieldset>
-        <fieldset v-if="option?.delegate_operations?.length" :disabled="busy">
-          <legend>{{ translate('admin.roles_delegated_operations') }}</legend>
-          <label v-for="operation in option.delegate_operations" :key="operation" class="access-check">
-            <input v-model="delegateOperations" type="checkbox" :value="operation"> {{ operation }}
-          </label>
-        </fieldset>
-        <template v-if="option?.object_ceiling === 'any'">
-          <label for="access-delegation-ceiling">{{ translate('admin.roles_delegation_scope') }}</label>
-          <select id="access-delegation-ceiling" v-model="delegationCeiling" :disabled="busy">
-            <option value="assigned">{{ translate('admin.roles_scope_assigned') }}</option>
-            <option value="any">{{ translate('admin.roles_scope_any') }}</option>
-          </select>
-        </template>
-        <label v-if="option?.can_delegate" class="access-check">
-          <input v-model="allowGrantDelegation" type="checkbox" :disabled="busy"> {{ translate('admin.roles_allow_delegation') }}
-        </label>
-        <label v-if="option?.may_delegate_content" class="access-check">
-          <input v-model="allowDelegableContent" type="checkbox" :disabled="busy"> {{ translate('admin.roles_allow_delegable_content') }}
-        </label>
-        <button v-if="option" type="button" :disabled="busy || staged.length >= 64" @click="addGrant">{{ translate('admin.roles_add_grant') }}</button>
-      </template>
-      <div class="access-actions">
-        <button type="submit" :disabled="busy">{{ translate('admin.roles_save') }}</button>
-        <button type="button" :disabled="busy" @click="mode = undefined">{{ translate('admin.cancel') }}</button>
+      </section>
+      <div v-if="offset || next !== null" class="admin-actions">
+        <button v-if="offset" type="button" :disabled="controlsLocked" @click="run(() => load(Math.max(0, offset - 20)))">{{ translate('previous') }}</button>
+        <button v-if="next !== null" type="button" :disabled="controlsLocked" @click="run(() => load(next ?? 0))">{{ translate('next') }}</button>
       </div>
+    </template>
+    <section v-if="selected && !mode" aria-labelledby="access-role-title">
+      <div class="admin-actions access-context">
+        <button type="button" class="admin-back" :disabled="controlsLocked || Boolean(confirmCommand)" @click="backToDirectory">{{ translate('admin.roles_back') }}</button>
+      </div>
+      <header class="access-detail-header">
+        <h2 id="access-role-title" ref="heading" tabindex="-1"><bdi>{{ roleDisplayName(selected, uiLanguage, roles) }}</bdi></h2>
+        <span class="admin-state">{{ translate(`admin.access_state_${selected.state}`) }}</span>
+      </header>
+      <div v-show="!namesOpen" class="role-commands">
+        <div class="admin-actions">
+          <button type="button" class="access-primary" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('edit')">{{ translate('admin.roles_edit') }}</button>
+          <button v-if="actions.includes('enable')" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition('enable', $event)">{{ translate('admin.access_enable') }}</button>
+          <button
+            type="button" class="admin-disclosure-trigger" :aria-expanded="commandsOpen" aria-controls="role-other-commands"
+            :disabled="busy || Boolean(confirmCommand)" @click="commandsOpen = !commandsOpen"
+          >{{ translate('admin.roles_actions') }}</button>
+        </div>
+        <div v-show="commandsOpen" id="role-other-commands" class="admin-actions role-other-commands">
+          <button ref="namesButton" type="button" :disabled="busy || Boolean(confirmCommand)" @click="namesOpen = true">{{ translate('admin.role_names_title') }}</button>
+          <button type="button" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('copy')">{{ translate('admin.roles_copy') }}</button>
+          <template v-for="action in actions" :key="action">
+            <button v-if="action !== 'enable'" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition(action, $event)">{{ translate(`admin.access_${action}`) }}</button>
+          </template>
+        </div>
+      </div>
+      <AdminConfirmationDialog
+        v-if="confirmCommand" :title="translate(`admin.access_${confirmCommand}`)" :cancel-label="translate('admin.cancel')"
+        :busy="busy" :error="error && translate(error)" @confirm="transition" @cancel="cancelTransition"
+      >
+        <bdi>{{ roleDisplayName(selected, uiLanguage, roles) }}</bdi> · {{ translate(`admin.roles_confirm_${confirmCommand}`) }}
+      </AdminConfirmationDialog>
+      <div v-if="!namesOpen" class="role-summary">
+        <section v-for="[domain, grants] in groupedGrants" :key="domain">
+          <h3>{{ translate(`admin.role_rule_group_${domain}`) }}</h3>
+          <ul>
+            <li v-for="grant in grants" :key="ruleKey(grant)">
+              <strong><bdi>{{ label(grant) }}</bdi></strong>
+              <dl v-if="grant.field_ids?.length">
+                <div>
+                  <dt>{{ translate('admin.roles_fields') }}</dt>
+                  <dd>
+                    <template v-for="(id, index) in grant.field_ids" :key="id">
+                      <span v-if="index" aria-hidden="true"> · </span><bdi>{{ roleFieldName(grant, id) }}</bdi>
+                    </template>
+                  </dd>
+                </div>
+              </dl>
+              <details v-if="grant.can_delegate || grant.target_scope" class="role-delegation">
+                <summary>{{ translate('admin.roles_delegation_details') }}</summary>
+                <dl>
+                  <div v-if="grant.delegate_operations?.length">
+                    <dt>{{ translate('admin.roles_delegated_operations') }}</dt>
+                    <dd>{{ grant.delegate_operations.map(operation => operationName(operation, translate)).join(' · ') }}</dd>
+                  </div>
+                  <div v-if="grant.object_ceiling">
+                    <dt>{{ translate('admin.roles_delegation_scope') }}</dt>
+                    <dd>{{ translate(`admin.roles_scope_${grant.object_ceiling}`) }}</dd>
+                  </div>
+                  <div v-if="grant.may_delegate_content !== undefined">
+                    <dt>{{ translate('admin.roles_allow_delegable_content') }}</dt>
+                    <dd>{{ translate(grant.may_delegate_content ? 'common.yes' : 'common.no') }}</dd>
+                  </div>
+                  <div>
+                    <dt>{{ translate('admin.roles_allow_delegation') }}</dt>
+                    <dd>{{ translate(grant.can_delegate ? 'common.yes' : 'common.no') }}</dd>
+                  </div>
+                </dl>
+              </details>
+            </li>
+          </ul>
+        </section>
+      </div>
+      <AdminRoleNames
+        v-if="namesOpen" :role="selected" :csrf="csrf" :ui-language="uiLanguage" :translate="translate"
+        @saved="updateDisplayNames" @close="closeNames" @editing-state="namesState = $event"
+        @step-up="emit('step-up')" @session-changed="emit('session-changed')"
+      />
+    </section>
+    <form v-if="mode" ref="editor" class="admin-domain role-editor" aria-labelledby="role-editor-heading" @submit.prevent="save">
+      <div class="role-edit-actions">
+        <AdminDomainHeader
+          :title="translate(`admin.roles_${mode}`)" heading-id="role-editor-heading"
+          :save-label="translate('admin.roles_save')"
+          :disabled="busy || incomplete || unchanged || versionConflict"
+        >
+          <template #actions>
+            <button v-if="versionConflict && !latest" ref="reviewButton" type="button" :disabled="busy" @click="reviewRole">
+              {{ translate('admin.roles_review_latest') }}
+            </button>
+            <button v-if="mode === 'edit'" ref="reloadButton" type="button" class="access-quiet" :disabled="busy" @click="reload">{{ translate('admin.access_reload') }}</button>
+            <button type="button" :disabled="busy" @click="cancelEdit">{{ translate('admin.cancel') }}</button>
+          </template>
+        </AdminDomainHeader>
+        <output v-if="incomplete">{{ translate('admin.role_rule_choose_delegated_operation') }}</output>
+        <p v-if="versionConflict" role="alert">{{ translate('admin.roles_conflict') }}</p>
+        <p v-if="error" role="alert">{{ translate(error) }}</p>
+      </div>
+      <label for="access-role-name">{{ translate('admin.roles_name') }}</label>
+      <input id="access-role-name" ref="nameField" v-model="name" required maxlength="128" :disabled="busy">
+      <section v-if="latest" aria-labelledby="access-role-review">
+        <h3 id="access-role-review" ref="reviewHeading" tabindex="-1">{{ translate('admin.roles_review_latest') }}</h3>
+        <p>{{ translate('admin.roles_merge_explanation') }}</p>
+        <dl v-if="changes?.name !== undefined || latest.name !== selected?.name">
+          <dt>{{ translate('admin.roles_latest_name') }}</dt>
+          <dd><bdi>{{ latest.name }}</bdi></dd>
+          <dt>{{ translate('admin.roles_draft_name') }}</dt>
+          <dd><bdi>{{ name }}</bdi></dd>
+        </dl>
+        <div v-for="entry in comparedGrants" :key="entry.key">
+          <h4>{{ label(entry.identity) }}</h4>
+          <dl>
+            <dt>{{ translate('admin.roles_latest_rule') }}</dt>
+            <dd>{{ describeGrant(entry.current) }}</dd>
+            <dt>{{ translate('admin.roles_draft_rule') }}</dt>
+            <dd>{{ describeGrant(entry.draft) }}</dd>
+          </dl>
+        </div>
+        <button type="button" :disabled="busy" @click="keepRoleChanges">{{ translate('admin.roles_keep_changes') }}</button>
+      </section>
+      <template v-if="mode !== 'copy'">
+        <h4>{{ translate('admin.roles_grants') }}</h4>
+        <AdminRoleRules
+          v-model="staged" :options="options" :collection-keys="mode === 'edit' ? selected?.collection_keys : undefined"
+          :original="mode === 'edit' ? selected?.grants ?? [] : []" :busy="busy" :translate="translate"
+        />
+      </template>
     </form>
   </section>
 </template>
 
 <style scoped>
 @import '../assets/admin-access.css';
+
+.role-directory h2, .role-summary h3, .role-editor h4 { margin-block: .25rem; }
+.role-directory h2 { font-size: 1.125rem; }
+.role-commands, .role-summary { margin-block: .75rem; }
+.role-commands .admin-actions { align-items: flex-start; }
+.role-other-commands { margin-block-start: .5rem; }
+.role-summary section + section { margin-block-start: 1rem; }
+.role-summary ul { list-style: none; margin: 0; padding: 0; }
+.role-summary li { border-block-end: 1px solid var(--admin-border); padding-block: .5rem; }
+.role-summary dl { margin-block: .25rem 0; color: var(--admin-muted); font-size: .875rem; }
+.role-summary dl > div { display: flex; flex-wrap: wrap; gap: 0 .5rem; }
+.role-summary dl dd { margin: 0; overflow-wrap: anywhere; }
+.role-delegation { margin-block-start: .25rem; }
+.role-delegation summary { border-color: transparent; padding-inline: 0; }
+.role-editor { scroll-margin-block-start: .5rem; }
+.role-edit-actions { position: sticky; inset-block-start: 0; z-index: 1; padding-block: .5rem; border-block-end: 1px solid var(--admin-border); background: var(--admin-card); }
+.role-edit-actions output { margin: 0; }
 </style>

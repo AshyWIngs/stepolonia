@@ -2,8 +2,9 @@
 SITE ?= example.test
 COMPOSE = python3 scripts/site_config.py --site "$(SITE)"
 GRYPE_IMAGE = anchore/grype:v0.121.3
+SQL_MIGRATIONS = apps/api/internal/database/migrations
 
-.PHONY: swagger swagger-assets-check setup up down config build docker-check test smoke lifecycle isolation e2e migrate seed import-languages db-test publishing-test auth-test resource-test sdk sdk-check lint lint-go lint-python lint-web duplicates image-audit verify check-go check-python check-web check-db api-checks web-checks python-tests lint-sql ci-config ci-build ci-service-checks ci-db-test ci-publishing-test ci-image-audit python-version-check
+.PHONY: swagger swagger-assets-check setup up down config build docker-check test smoke lifecycle isolation e2e migrate import-languages db-test publishing-test auth-test browser-dependencies resource-test sdk sdk-check lint lint-go lint-python lint-web duplicates image-audit verify check-go check-python check-web check-db api-checks web-checks python-tests lint-sql ci-config ci-build ci-service-checks ci-db-test ci-publishing-test ci-image-audit python-version-check
 
 swagger:
 	python3 scripts/dev-swagger.py
@@ -43,36 +44,39 @@ check-db: db-test
 # Check application Goose migrations. Empty input and skipped files fail verification.
 lint-sql:
 	@test "$$(sqlfluff --version)" = "sqlfluff, version 4.5.0"
-	@test -n "$(wildcard apps/api/internal/database/migrations/*.sql)"
-	sqlfluff lint --config .sqlfluff --disregard-sqlfluffignores --disable-noqa $(wildcard apps/api/internal/database/migrations/*.sql)
+	@test -n "$(wildcard $(SQL_MIGRATIONS)/*.sql)"
+	sqlfluff lint --config .sqlfluff --disregard-sqlfluffignores --disable-noqa $(wildcard $(SQL_MIGRATIONS)/*.sql)
+	bash -o pipefail -c 'sqlfluff parse --config .sqlfluff --format json --code-only "$(SQL_MIGRATIONS)" | python3 scripts/migration_layout.py'
 
+# The image audit exports these images from Docker, including with an isolated Buildx builder.
 lint-go:
 	mkdir -p reports
-	docker build --progress=plain -f infrastructure/quality/Dockerfile --target go-lint -t sp-quality-go:verify . > reports/go-lint.log 2>&1 || { cat reports/go-lint.log; exit 1; }
+	docker build --load --progress=plain -f infrastructure/quality/Dockerfile --target go-lint -t sp-quality-go:verify . > reports/go-lint.log 2>&1 || { cat reports/go-lint.log; exit 1; }
 
 lint-python:
 	mkdir -p reports
-	docker build --progress=plain -f infrastructure/quality/Dockerfile --target python-lint -t sp-quality-python:verify . > reports/python-lint.log 2>&1 || { cat reports/python-lint.log; exit 1; }
+	docker build --load --progress=plain -f infrastructure/quality/Dockerfile --target python-lint -t sp-quality-python:verify . > reports/python-lint.log 2>&1 || { cat reports/python-lint.log; exit 1; }
 
 lint-web:
 	mkdir -p reports
-	docker build --progress=plain -f apps/web/Dockerfile --target lint -t sp-quality-web:verify . > reports/web-lint.log 2>&1 || { cat reports/web-lint.log; exit 1; }
+	docker build --load --progress=plain -f apps/web/Dockerfile --target lint -t sp-quality-web:verify . > reports/web-lint.log 2>&1 || { cat reports/web-lint.log; exit 1; }
 
 duplicates:
 	mkdir -p reports
-	docker build --progress=plain -f infrastructure/quality/Dockerfile --target duplicates -t sp-quality-duplicates:verify . > reports/duplicates.log 2>&1 || { cat reports/duplicates.log; exit 1; }
+	docker build --load --progress=plain -f infrastructure/quality/Dockerfile --target duplicates -t sp-quality-duplicates:verify . > reports/duplicates.log 2>&1 || { cat reports/duplicates.log; exit 1; }
 
 # Each prerequisite runs once, including duplicates through lint.
 verify: lint config test build db-test publishing-test auth-test image-audit
 
-auth-test:
-	python3 scripts/test-auth.py
+auth-test: browser-dependencies
+	cd apps/web && npm run build
+	ADMIN_UI_BROWSER_TEST=1 python3 scripts/test-auth.py
 
 resource-test:
 	python3 scripts/test-resources.py
 
 # Scan image archives without exposing the Docker socket or secrets.
-# An unavailable CVE database fails the check. High and Critical findings fail even without a fix.
+# An unavailable CVE database fails the check. Only the recorded PR 64 findings may be accepted.
 image-audit: lint build
 	$(MAKE) --no-print-directory ci-image-audit
 
@@ -80,8 +84,8 @@ image-audit: lint build
 ci-image-audit:
 	mkdir -p reports/images
 	docker image inspect $(GRYPE_IMAGE) >/dev/null 2>&1 || docker pull $(GRYPE_IMAGE)
-	docker build --progress=plain -f infrastructure/quality/Dockerfile --target duplicates-build -t sp-quality-npm:verify . > reports/images/npm-build.log 2>&1 || { cat reports/images/npm-build.log; exit 1; }
-	docker build --progress=plain --target dbtools -t sp-db-tools:verify apps/api > reports/images/db-tools-build.log 2>&1 || { cat reports/images/db-tools-build.log; exit 1; }
+	docker build --load --progress=plain -f infrastructure/quality/Dockerfile --target duplicates-build -t sp-quality-npm:verify . > reports/images/npm-build.log 2>&1 || { cat reports/images/npm-build.log; exit 1; }
+	docker build --load --progress=plain --target dbtools -t sp-db-tools:verify apps/api > reports/images/db-tools-build.log 2>&1 || { cat reports/images/db-tools-build.log; exit 1; }
 	@set -eu; trap 'rm -f reports/images/image.tar' EXIT; status=0; \
 	for image in sp-quality-go:verify sp-quality-python:verify sp-quality-web:verify sp-quality-duplicates:verify sp-quality-npm:verify sp-api:stage0 sp-web:stage0 sp-postgres:stage0 sp-db-tools:verify sp-postgres-init:stage0 sp-caddy:stage0; do \
 	  name=$$(echo "$$image" | tr ':/' '__'); \
@@ -96,11 +100,14 @@ ci-image-audit:
 	    --env GRYPE_DB_REQUIRE_UPDATE_CHECK=true --env GRYPE_DB_MAX_UPDATE_CHECK_FREQUENCY=0s \
 	    --env GRYPE_DB_MAX_ALLOWED_BUILT_AGE=72h $(GRYPE_IMAGE) docker-archive:/scan/image.tar --fail-on high --output json \
 	    > "reports/images/$$name.json" 2> "reports/images/$$name.log" \
-	    || { scan_exit=$$?; cat "reports/images/$$name.log"; \
-	        if [ "$$scan_exit" -eq 2 ] && [ "$${VERIFY_ACCEPT_RECORDED_FINDINGS:-}" = true ] && \
-	            python3 scripts/check_recorded_cves.py "$$image" < "reports/images/$$name.json" 3< "reports/images/$$name.log"; then \
-	          echo "::warning::Owner-accepted High findings in $$image for this development PR only"; \
-	        else echo "FAIL: CVE audit $$image; findings: reports/images/$$name.json"; status=1; fi; }; \
+	    || { scan_status=$$?; cat "reports/images/$$name.log"; \
+	         if [ "$$scan_status" -eq 2 ] && [ "$${VERIFY_ACCEPT_RECORDED_FINDINGS:-}" = 1 ] && \
+	            python3 scripts/check_recorded_cves.py "$$image" \
+	              < "reports/images/$$name.json" 3< "reports/images/$$name.log"; then \
+	           echo "ACCEPTED_RISK: PR 64 recorded OpenSSL findings for $$image"; \
+	         else \
+	           echo "FAIL: CVE audit $$image (scanner exit $$scan_status); findings: reports/images/$$name.json"; status=1; \
+	         fi; }; \
 	done; exit $$status
 
 docker-check:
@@ -146,7 +153,7 @@ lifecycle: setup
 isolation: setup
 	python3 scripts/check-isolation.py --site "$(SITE)"
 
-migrate seed import-languages:
+migrate import-languages:
 	@test "$(origin SITE)" = "command line" || { echo 'Specify SITE on the command line for database maintenance'; exit 2; }
 	python3 scripts/db_tools.py --site "$(SITE)" $@ $(if $(filter migrate,$@),$(or $(ACTION),up)) $(if $(filter import-languages,$@),"$(FILE)") $(if $(and $(filter migrate,$@),$(filter down,$(ACTION)),$(filter 1,$(DISPOSABLE))),--disposable)
 
@@ -157,10 +164,11 @@ ci-db-test:
 	python3 scripts/test-publishing.py
 
 publishing-test: sdk-check
-	$(MAKE) --no-print-directory ci-publishing-test
 
-ci-publishing-test:
+browser-dependencies:
 	cd apps/web && npm ci --ignore-scripts && node node_modules/playwright/cli.js install --with-deps --only-shell chromium
+
+publishing-test ci-publishing-test: browser-dependencies
 	python3 scripts/test-publishing.py --runtime
 
 sdk:

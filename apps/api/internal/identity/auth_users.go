@@ -12,6 +12,7 @@ import (
 )
 
 const opUsersCreate = "users.create"
+const auditUserCreated = "users.created"
 
 const (
 	userStateActive   = "active"
@@ -78,6 +79,10 @@ func (s *AuthService) securityCommand(ctx context.Context, req AuthRequest, oper
 }
 
 func (s *AuthService) authorizedCommand(ctx context.Context, req AuthRequest, permissions []string, operation string, fn func(context.Context, *sql.Tx, Session) error) error {
+	return s.authorizedCommandWithFreshness(ctx, req, permissions, operation, true, fn)
+}
+
+func (s *AuthService) authorizedCommandWithFreshness(ctx context.Context, req AuthRequest, permissions []string, operation string, requireFreshPassword bool, fn func(context.Context, *sql.Tx, Session) error) error {
 	return s.auditedCommand(ctx, req, operation, func(ctx context.Context, tx *sql.Tx, x Session) error {
 		if len(permissions) == 0 {
 			return ErrPermissionDenied
@@ -87,11 +92,55 @@ func (s *AuthService) authorizedCommand(ctx context.Context, req AuthRequest, pe
 				return err
 			}
 		}
-		if !x.FreshStepUp() {
+		if requireFreshPassword && !x.FreshStepUp() {
 			return ErrStepUpRequired
 		}
 		return fn(ctx, tx, x)
 	})
+}
+
+// CreatePasswordUser creates a sign-in account without grants or a session.
+func (s *AuthService) CreatePasswordUser(ctx context.Context, req AuthRequest, login, password string) (User, error) {
+	key, err := normalizeLogin(login)
+	if err != nil {
+		return User{}, ErrValidation
+	}
+	// Check authority before admitting password hashing. The write checks it again.
+	err = s.securityCommand(ctx, req, auditUserCreated, func(context.Context, *sql.Tx, Session) error { return nil })
+	if err != nil {
+		return User{}, err
+	}
+	hash, err := hashCredentialPassword(ctx, password, MaxPasswordHashJobs)
+	if err != nil {
+		return User{}, authError(err)
+	}
+	var user User
+	err = s.securityCommand(ctx, req, auditUserCreated, func(ctx context.Context, tx *sql.Tx, actor Session) error {
+		var count int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM public.users`).Scan(&count); err != nil {
+			return err
+		}
+		if count >= 100 {
+			return ErrInvalidTransition
+		}
+		user.ID, err = randomID()
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRowContext(ctx, `INSERT INTO public.users(id,login_key,state,password_hash,enrollment_completed_at) VALUES($1,$2,'active',$3,clock_timestamp()) RETURNING login_key,state,version`, user.ID, key, hash).Scan(&user.Login, &user.State, &user.Version)
+		var duplicate *pgconn.PgError
+		if errors.As(err, &duplicate) && duplicate.Code == "23505" {
+			return ErrVersionConflict
+		}
+		if err != nil {
+			return err
+		}
+		return securityAudit(ctx, tx, auditUserCreated, actor.user, user.ID, "")
+	})
+	if err != nil {
+		return User{}, err
+	}
+	return user, nil
 }
 
 // The callback checks command-specific authorization and records success in the transaction.
@@ -126,7 +175,7 @@ func (s *AuthService) auditCommandDenial(ctx context.Context, req AuthRequest, o
 	}
 	// The key excludes the bearer: rotating forged cookies cannot reset the
 	// persistent per-command/address failure budget. Failed reservations remain.
-	if _, err := s.limit(ctx, req, operation+":"+req.ClientIP.Unmap().String()); err != nil {
+	if _, err := s.limitScope(ctx, req, RateDenialAudit, operation+":"+req.ClientIP.Unmap().String()); err != nil {
 		return err
 	}
 	auditErr := s.transaction(ctx, func(ctx context.Context, tx *sql.Tx) error {
@@ -148,7 +197,7 @@ func (s *AuthService) auditCommandDenial(ctx context.Context, req AuthRequest, o
 // CreateUser creates a pending account without grants, credentials or a session.
 func (s *AuthService) CreateUser(ctx context.Context, req AuthRequest, login string) (User, error) {
 	var out User
-	err := s.securityCommand(ctx, req, "users.created", func(ctx context.Context, tx *sql.Tx, x Session) error {
+	err := s.securityCommand(ctx, req, auditUserCreated, func(ctx context.Context, tx *sql.Tx, x Session) error {
 		key, err := normalizeLogin(login)
 		if err != nil {
 			return fmt.Errorf("%w: invalid login", ErrValidation)
@@ -172,7 +221,7 @@ func (s *AuthService) CreateUser(ctx context.Context, req AuthRequest, login str
 		if err != nil {
 			return err
 		}
-		return securityAudit(ctx, tx, "users.created", x.user, out.ID, "")
+		return securityAudit(ctx, tx, auditUserCreated, x.user, out.ID, "")
 	})
 	if err != nil {
 		return User{}, err

@@ -28,7 +28,7 @@ var roleStateCases = []struct{ action, operation, state string }{
 }
 
 type fakeRoles struct {
-	fakeOnboarding
+	fakeAccountCommands
 	page      identity.RolePage
 	policy    identity.RoleInput
 	operation string
@@ -141,7 +141,7 @@ func assertSafeRoleFields(t *testing.T, out map[string]any) {
 	if len(out) != 5 {
 		t.Fatal("role projection exposed unexpected fields")
 	}
-	for _, field := range []string{"id", "name", "state", "version", "grants"} {
+	for _, field := range requiredRoleReadFields {
 		if out[field] == nil {
 			t.Fatal("role projection omitted field", field)
 		}
@@ -247,7 +247,7 @@ func TestAuthRolesBodyDoesNotInheritCredentialLimit(t *testing.T) {
 func TestAuthRolesSessionOriginQueryAndMethodBoundary(t *testing.T) {
 	service := &fakeRoles{}
 	server := newAdminTLSServer(t, service)
-	for _, kind := range []string{"", preauthKind, loginKind, recoveryKind, enrollmentKind} {
+	for _, kind := range []string{"", preauthKind} {
 		lifecycleResponse(t, server, roleRequest(t, server, http.MethodGet, rolesPath, "", kind), 401)
 	}
 	for _, query := range []string{"limit=0", "limit=33", "offset=33", "limit=1&limit=2", "offset=-1", "unknown=x", "limit=1.5"} {
@@ -333,7 +333,7 @@ func TestAuthRoleStateRejectsInvalidRequests(t *testing.T) {
 		lifecycleResponse(t, server, roleRequest(t, server, http.MethodPost, path, raw, fullKind), 400)
 	}
 	lifecycleResponse(t, server, roleRequest(t, server, http.MethodPost, path, body+strings.Repeat(" ", 4096), fullKind), 413)
-	for _, kind := range []string{"", preauthKind, loginKind, recoveryKind, enrollmentKind} {
+	for _, kind := range []string{"", preauthKind} {
 		lifecycleResponse(t, server, roleRequest(t, server, http.MethodPost, path, body, kind), 401)
 	}
 	for _, header := range []string{originHeader, testCSRFHeader} {
@@ -365,7 +365,7 @@ func TestAuthRoleCopyDeleteInputs(t *testing.T) {
 			req.Header.Del(header)
 			lifecycleResponse(t, server, req, 403)
 		}
-		lifecycleResponse(t, server, roleRequest(t, server, tc.method, tc.path, tc.body, loginKind), 401)
+		lifecycleResponse(t, server, roleRequest(t, server, tc.method, tc.path, tc.body, preauthKind), 401)
 		for _, body := range []string{`{}`, `{"name":"new-copy"}`, `{"name":"new-copy","expected_version":0}`, `{"name":"new-copy","expected_version":1,"grants":[]}`, tc.body + "{}"} {
 			lifecycleResponse(t, server, roleRequest(t, server, tc.method, tc.path, body, fullKind), 400)
 		}

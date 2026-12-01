@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -38,27 +39,90 @@ type BootstrapEnrollment struct {
 var errBootstrapDenied = errors.New("bootstrap credential rejected")
 
 var bootstrapSitePattern = regexp.MustCompile(`^[a-z0-9]+(?:[.-][a-z0-9]+)*$`)
-var bootstrapHashSlots = make(chan struct{}, 4)
+var bootstrapHashSlots = make(chan struct{}, MaxPasswordHashJobs)
+var hashAdmission sync.Mutex
 
 func bootstrapHashSlot(ctx context.Context) (func(), error) {
+	return passwordHashSlot(ctx, MaxPasswordHashJobs)
+}
+
+func passwordHashSlot(ctx context.Context, maximum int) (func(), error) {
+	hashAdmission.Lock()
+	defer hashAdmission.Unlock()
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	if len(bootstrapHashSlots) >= maximum {
+		return nil, rateLimitError{retryAfter: 1}
+	}
 	select {
 	case bootstrapHashSlots <- struct{}{}:
 		return func() { <-bootstrapHashSlots }, nil
 	case <-ctx.Done():
 		return nil, ctx.Err()
 	default:
-		return nil, fmt.Errorf("bootstrap password capacity exceeded")
+		return nil, rateLimitError{retryAfter: 1}
 	}
 }
 
-// NewBootstrapService requires a 256-bit external installation key.
+// NewBootstrapService binds the operator to an explicit installation.
 func NewBootstrapService(db *sql.DB, config BootstrapConfig) (*BootstrapService, error) {
-	if db == nil || !bootstrapSitePattern.MatchString(config.Site) || len(config.Site) > 253 || config.KeyVersion < 1 || len(config.EncryptionKey) != 32 {
-		return nil, fmt.Errorf("bootstrap requires explicit SITE, positive key version and 32-byte encryption key")
+	if db == nil || !bootstrapSitePattern.MatchString(config.Site) || len(config.Site) > 253 {
+		return nil, fmt.Errorf("bootstrap requires an explicit SITE and database")
 	}
 	config.EncryptionKey = append([]byte(nil), config.EncryptionKey...)
 	return &BootstrapService{db: db, config: config}, nil
 }
+
+// Bootstrap creates the first administrator and commits the immutable marker.
+// The direct database owner can run this once for an empty installation.
+func (s *BootstrapService) Bootstrap(ctx context.Context, login, password string) error {
+	key, err := normalizeLogin(login)
+	if err != nil {
+		return err
+	}
+	if err := s.operator(ctx); err != nil {
+		return err
+	}
+	hash, err := bootstrapHash(ctx, password)
+	if err != nil {
+		return err
+	}
+	userID, err := randomID()
+	if err != nil {
+		return err
+	}
+	return WithWriteMutex(ctx, s.db, func(ctx context.Context, tx *sql.Tx) error {
+		return s.commitPasswordBootstrap(ctx, tx, userID, key, hash)
+	})
+}
+
+func (s *BootstrapService) commitPasswordBootstrap(ctx context.Context, tx *sql.Tx, userID, login, hash string) error {
+	pending, err := s.state(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if pending != "" {
+		return fmt.Errorf("unfinished bootstrap exists")
+	}
+	if err := requireEmptySecurityState(ctx, tx); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO public.users(id,login_key,state,password_hash,enrollment_completed_at) VALUES($1,$2,'active',$3,clock_timestamp())`, userID, login, hash); err != nil {
+		return err
+	}
+	if err := seedBootstrapRoles(ctx, tx); err != nil {
+		return err
+	}
+	if err := attachBootstrapAdmin(ctx, tx, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE public.security_state SET site=$1,bootstrap_user_id=$2,bootstrap_completed=true WHERE id=1`, s.config.Site, userID); err != nil {
+		return err
+	}
+	return bootstrapAudit(ctx, tx, "bootstrap.completed", userID)
+}
+
 func normalizeLogin(login string) (string, error) {
 	if !utf8.ValidString(login) {
 		return "", fmt.Errorf("invalid login")
@@ -230,12 +294,8 @@ func (s *BootstrapService) startTx(ctx context.Context, tx *sql.Tx, login, hash 
 	if pending != "" {
 		return fmt.Errorf("unfinished bootstrap exists; same operator login and password required")
 	}
-	var empty bool
-	if err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS(SELECT 1 FROM public.users) AND NOT EXISTS(SELECT 1 FROM public.roles) AND NOT EXISTS(SELECT 1 FROM public.user_roles) AND NOT EXISTS(SELECT 1 FROM public.role_grants) AND NOT EXISTS(SELECT 1 FROM public.sessions) AND NOT EXISTS(SELECT 1 FROM public.mfa_totp) AND NOT EXISTS(SELECT 1 FROM public.recovery_codes) AND NOT EXISTS(SELECT 1 FROM public.security_audit)`).Scan(&empty); err != nil {
+	if err := requireEmptySecurityState(ctx, tx); err != nil {
 		return err
-	}
-	if !empty {
-		return fmt.Errorf("bootstrap requires empty security state")
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO public.users(id,login_key,password_hash) VALUES($1,$2,$3)`, snap.id, login, hash); err != nil {
 		return err
@@ -285,10 +345,19 @@ func (s *BootstrapService) restartTx(ctx context.Context, tx *sql.Tx, pending st
 	return bootstrapAudit(ctx, tx, "bootstrap.restarted", snap.id)
 }
 
-func attachBootstrapAdmin(ctx context.Context, tx *sql.Tx, user string) error {
-	if err := checkPendingBootstrap(ctx, tx, user); err != nil {
+func requireEmptySecurityState(ctx context.Context, tx *sql.Tx) error {
+	var empty bool
+	// Portal initialization can publish settings before operator bootstrap.
+	if err := tx.QueryRowContext(ctx, `SELECT NOT EXISTS(SELECT 1 FROM public.users) AND NOT EXISTS(SELECT 1 FROM public.roles) AND NOT EXISTS(SELECT 1 FROM public.user_roles) AND NOT EXISTS(SELECT 1 FROM public.role_grants) AND NOT EXISTS(SELECT 1 FROM public.sessions) AND NOT EXISTS(SELECT 1 FROM public.mfa_totp) AND NOT EXISTS(SELECT 1 FROM public.recovery_codes) AND NOT EXISTS(SELECT 1 FROM public.security_audit WHERE operation<>'settings.initialized')`).Scan(&empty); err != nil {
 		return err
 	}
+	if !empty {
+		return fmt.Errorf("bootstrap requires empty security state")
+	}
+	return nil
+}
+
+func attachBootstrapAdmin(ctx context.Context, tx *sql.Tx, user string) error {
 	result, err := tx.ExecContext(ctx, `INSERT INTO public.user_roles(user_id,role_id) SELECT $1,id FROM public.roles WHERE name='Site Admin' AND state='active'`, user)
 	if err != nil {
 		return err
@@ -325,6 +394,9 @@ func (s *BootstrapService) completeTx(ctx context.Context, tx *sql.Tx, snap boot
 	}
 	if hash != snap.hash || version != snap.version || state != "pending" || confirmed.Valid {
 		return errBootstrapDenied
+	}
+	if err := checkPendingBootstrap(ctx, tx, snap.id); err != nil {
+		return err
 	}
 	if err := attachBootstrapAdmin(ctx, tx, snap.id); err != nil {
 		return err

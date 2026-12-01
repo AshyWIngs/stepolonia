@@ -35,8 +35,7 @@ func TestAuthLifecycleRevocationIntegration(t *testing.T) {
 	requireNoError(t, lock.Commit())
 	requireNoError(t, <-disabled)
 	onboardingError(t, <-read, identity.ErrAuthenticationRequired)
-	_, err = f.service.VerifyMFA(ctx, authReq(challenge), bootstrapCode(t, f.db, account.secret))
-	onboardingError(t, err, identity.ErrAuthenticationRequired)
+	onboardingError(t, f.service.WithSession(ctx, authReq(challenge), false, authAllow), identity.ErrAuthenticationRequired)
 	_, err = f.service.CompleteRecovery(ctx, authReq(recovery.SessionTokens), bootstrapCode(t, f.db, recovery.Secret))
 	onboardingError(t, err, identity.ErrAuthenticationRequired)
 	var revoked bool

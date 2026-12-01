@@ -34,7 +34,7 @@ func lifecycleAccess(t *testing.T) lifecycleAccessFixture {
 	requireNoError(t, err)
 	_, err = f.db.Exec(`INSERT INTO public.content_fields(type_id,field_id,key) VALUES($1,$2,'title'),($1,$3,'hidden')`, lifecycleType, lifecycleField, lifecycleOtherField)
 	requireNoError(t, err)
-	roleID := createAssignedTestRole(t, f, "Lifecycle manager", "active", manager.user.ID)
+	roleID := createAssignedTestRole(t, f, "Lifecycle manager", activeRoleFixtureState, manager.user.ID)
 	_, err = f.db.Exec(`INSERT INTO public.role_grants(id,role_id,operation) SELECT gen_random_uuid(),$1,op FROM unnest(ARRAY['users.read','users.activate','users.disable']) AS op`, roleID)
 	requireNoError(t, err)
 	var authority string

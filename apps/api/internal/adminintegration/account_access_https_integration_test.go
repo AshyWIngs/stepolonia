@@ -74,62 +74,33 @@ func TestAdminAccountSessionsAndAuditHTTPSIntegration(t *testing.T) {
 	accountCall(t, f, actor, http.MethodGet, accountHTTPPath, "", http.StatusUnauthorized)
 }
 
-func TestAdminAccountCredentialReplacementHTTPSIntegration(t *testing.T) {
+func TestAdminAccountPasswordChangeHTTPSIntegration(t *testing.T) {
 	f := newAuthHTTPFixture(t)
 	actor := authReq(authFull(t, f.state))
-	factorPath := accountHTTPPath + "/mfa/replace"
-	codesPath := accountHTTPPath + "/recovery-codes"
-	accountCall(t, f, actor, http.MethodPost, factorPath, `{"replacement_token":""}`, http.StatusBadRequest)
-	body := accountCall(t, f, actor, http.MethodPost, factorPath, "{}", http.StatusOK)
-	var prep struct {
-		Token  string `json:"replacement_token"`
-		Secret string
-	}
-	requireNoError(t, json.Unmarshal([]byte(body), &prep))
-	if prep.Secret == "" || prep.Secret == f.state.secret || prep.Token == "" {
-		t.Fatal("missing replacement credentials")
-	}
-
-	requireNoError(t, resetAuthCounter(f.state))
 	other := authReq(authFull(t, f.state))
-	input := fmt.Sprintf(`{"replacement_token":%q,"code":%q}`, prep.Token, bootstrapCode(t, f.state.db, prep.Secret))
-	accountCall(t, f, other, http.MethodPost, factorPath, input, http.StatusUnauthorized)
-	_, err := f.state.db.Exec(`ALTER TABLE public.security_audit ADD CONSTRAINT reject_factor_audit CHECK(operation<>'mfa.replaced' OR result<>'success')`)
-	requireNoError(t, err)
-	accountCall(t, f, actor, http.MethodPost, factorPath, input, http.StatusServiceUnavailable)
-	accountCall(t, f, actor, http.MethodGet, accountHTTPPath, "", http.StatusOK)
-	_, err = f.state.db.Exec(`ALTER TABLE public.security_audit DROP CONSTRAINT reject_factor_audit`)
-	requireNoError(t, err)
-	replaced := accountCall(t, f, actor, http.MethodPost, factorPath, input, http.StatusOK)
-	assertAccountRecoveryCodes(t, replaced, f.state.codes)
-	accountCall(t, f, actor, http.MethodGet, accountHTTPPath, "", http.StatusUnauthorized)
-	accountCall(t, f, other, http.MethodGet, accountHTTPPath, "", http.StatusUnauthorized)
-
-	requireNoError(t, resetAuthCounter(f.state))
-	f.state.secret = prep.Secret
-	replacement := authReq(authFull(t, f.state))
 	const newPassword = "Another secure password example 2026!"
 	passwordBody := fmt.Sprintf(`{"password":%q}`, newPassword)
-	accountCall(t, f, replacement, http.MethodPost, accountHTTPPath+"/password", passwordBody, http.StatusNoContent)
-	accountCall(t, f, replacement, http.MethodGet, accountHTTPPath, "", http.StatusUnauthorized)
+
+	_, err := f.state.db.Exec(`ALTER TABLE public.security_audit ADD CONSTRAINT reject_password_audit CHECK(operation<>'auth.password_changed' OR result<>'success')`)
+	requireNoError(t, err)
+	accountCall(t, f, actor, http.MethodPost, accountHTTPPath+"/password", passwordBody, http.StatusServiceUnavailable)
+	accountCall(t, f, actor, http.MethodGet, accountHTTPPath, "", http.StatusOK)
+	accountCall(t, f, other, http.MethodGet, accountHTTPPath, "", http.StatusOK)
+	_, err = f.state.db.Exec(`ALTER TABLE public.security_audit DROP CONSTRAINT reject_password_audit`)
+	requireNoError(t, err)
+
+	accountCall(t, f, actor, http.MethodPost, accountHTTPPath+"/password", passwordBody, http.StatusNoContent)
+	accountCall(t, f, actor, http.MethodGet, accountHTTPPath, "", http.StatusUnauthorized)
+	accountCall(t, f, other, http.MethodGet, accountHTTPPath, "", http.StatusUnauthorized)
 	ctx := context.Background()
 	pre, err := f.state.service.NewPreauth(ctx)
 	requireNoError(t, err)
 	if _, err := f.state.service.Login(ctx, authReq(pre), bootstrapTestLogin, bootstrapTestPassphrase); !errors.Is(err, identity.ErrInvalidCredentials) {
 		t.Fatalf("previous password was accepted: %v", err)
 	}
-	login, err := f.state.service.Login(ctx, authReq(pre), bootstrapTestLogin, newPassword)
+	full, err := f.state.service.Login(ctx, authReq(pre), bootstrapTestLogin, newPassword)
 	requireNoError(t, err)
-	requireNoError(t, resetAuthCounter(f.state))
-	full, err := f.state.service.VerifyMFA(ctx, authReq(login), bootstrapCode(t, f.state.db, prep.Secret))
-	requireNoError(t, err)
-	newActor := authReq(full)
-	codes := accountCall(t, f, newActor, http.MethodPost, codesPath, "{}", http.StatusOK)
-	assertAccountRecoveryCodes(t, codes, f.state.codes)
-	if codes == replaced {
-		t.Fatal("regeneration reused the previous recovery codes")
-	}
-	accountCall(t, f, newActor, http.MethodGet, accountHTTPPath, "", http.StatusUnauthorized)
+	accountCall(t, f, authReq(full), http.MethodGet, accountHTTPPath, "", http.StatusOK)
 }
 
 func TestAdminAccountForeignSessionHTTPSIntegration(t *testing.T) {
@@ -168,20 +139,4 @@ func TestAdminAccountForeignSessionHTTPSIntegration(t *testing.T) {
 func resetAuthCounter(state authFixtureState) error {
 	_, err := state.db.Exec(previousTOTPCounterSQL, state.user)
 	return err
-}
-
-func assertAccountRecoveryCodes(t *testing.T, body string, previous []string) {
-	t.Helper()
-	var out struct {
-		Codes []string `json:"recovery_codes"`
-	}
-	requireNoError(t, json.Unmarshal([]byte(body), &out))
-	if len(out.Codes) != 10 {
-		t.Fatal("expected ten new recovery codes")
-	}
-	for _, old := range previous {
-		if strings.Contains(body, old) {
-			t.Fatal("previous recovery code was returned")
-		}
-	}
 }

@@ -1,6 +1,6 @@
 # Stepolonia SDK
 
-The SDK generates TypeScript types from the Go/Huma OpenAPI contract with `openapi-typescript 7.13.0`. Its Fetch client uses `openapi-fetch 0.17.0` and TypeScript 5.9.3. Build prerequisites are the Go version in `apps/api/go.mod`, Node.js 26.13.1, and npm 11.21.2.
+The SDK generates TypeScript types from the Go/Huma OpenAPI contract with `openapi-typescript 7.13.0`. Its Fetch client uses `openapi-fetch 0.17.0` and TypeScript 5.9.3. Build prerequisites are the Go version in `apps/api/go.mod`, Node.js 26.13.1, and npm 11.21.3.
 
 From the repository root, run `make sdk` to regenerate OpenAPI and TypeScript. `make sdk-check` checks both generated artifacts, ESLint, and TypeScript. `make check-db` uses a disposable PostgreSQL installation to send SDK requests to the live API.
 

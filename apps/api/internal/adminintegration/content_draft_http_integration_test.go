@@ -42,8 +42,7 @@ func sendDraftRequest(t *testing.T, server *httptest.Server, method, token strin
 	req, err := http.NewRequestWithContext(context.Background(), method, server.URL+input.path, strings.NewReader(input.body))
 	requireNoError(t, err)
 	if method == http.MethodGet {
-		req.Header.Set("Sec-Fetch-Site", "same-origin")
-		req.Header.Set("Referer", server.URL+"/admin")
+		setDraftReadHeaders(req, server.URL)
 	} else {
 		setAuthHTTPHeaders(req, server.URL, input.csrf)
 	}
@@ -60,6 +59,11 @@ func sendDraftRequest(t *testing.T, server *httptest.Server, method, token strin
 	return string(data)
 }
 
+func setDraftReadHeaders(req *http.Request, origin string) {
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.Header.Set("Referer", origin+"/admin")
+}
+
 func TestAdminDraftPatchHTTPSIntegration(t *testing.T) {
 	f := newDraftEditorFixture(t)
 	server := newDraftTLSServer(t, f)
@@ -69,8 +73,6 @@ func TestAdminDraftPatchHTTPSIntegration(t *testing.T) {
 	const writeOnlyPatch = `{"expected_version":"1","schema_no":"1","shared":{"note":{"kind":"string","value":"Editor-only update"}}}`
 	sendDraftPatch(t, server, f.actor.Token, draftHTTPRequest{path, patch, "", http.StatusForbidden})
 	expireSessionStepUp(t, f.owner, f.actor.Token)
-	sendDraftPatch(t, server, f.actor.Token, draftHTTPRequest{path, patch, f.actor.CSRF, http.StatusForbidden})
-	authRefreshStep(t, f.owner, f.actor.Token)
 
 	cases := []draftHTTPRequest{
 		{draftHTTPPrefix + "different/" + draftEditItem, patch, f.actor.CSRF, http.StatusNotFound},

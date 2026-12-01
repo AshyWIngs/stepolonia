@@ -1,0 +1,81 @@
+.admin-shell {
+  --admin-menu-radius: .55rem;
+  --admin-menu-shadow: 0 .55rem 1.5rem color-mix(in srgb, #000 20%, transparent);
+  --admin-menu-border: color-mix(in srgb, var(--admin-text) 25%, var(--admin-card));
+}
+
+.admin-shell select:enabled { cursor: pointer; }
+.admin-shell select:disabled { cursor: default; }
+
+@supports selector(::picker(select)) {
+  .admin-shell select:not([multiple], [size]),
+  .admin-shell select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+  }
+
+  .admin-shell select:not([multiple], [size])::picker(select) {
+    box-sizing: border-box;
+    max-inline-size: min(32rem, calc(100dvw - 1rem));
+    max-block-size: min(22rem, 55dvh);
+    margin-block: .25rem;
+    padding: .25rem;
+    border: 1px solid var(--admin-menu-border);
+    border-radius: var(--admin-menu-radius);
+    background: var(--admin-card);
+    color: var(--admin-text);
+    box-shadow: var(--admin-menu-shadow);
+    overflow: auto;
+  }
+
+  .admin-shell select::picker-icon {
+    content: '';
+    flex: 0 0 auto;
+    inline-size: .45em;
+    block-size: .45em;
+    align-self: center;
+    margin-inline-start: auto;
+    color: var(--admin-muted);
+    border-right: 1.5px solid;
+    border-bottom: 1.5px solid;
+    transform: translateY(-.15em) rotate(45deg);
+  }
+
+  .admin-shell select:open::picker-icon { transform: rotate(225deg); }
+
+  .admin-shell select:not([multiple], [size]) option {
+    box-sizing: border-box;
+    min-block-size: var(--admin-control-size);
+    gap: .65rem;
+    padding: var(--admin-control-padding-block) .65rem;
+    border-radius: .35rem;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .admin-shell option:checked { background: var(--admin-tint); font-weight: 650; }
+  .admin-shell option:enabled:hover { background: var(--admin-bg); }
+  .admin-shell option:focus-visible { outline: 2px solid var(--admin-focus); outline-offset: -2px; }
+  .admin-shell option::checkmark { order: 1; margin-inline-start: auto; color: var(--admin-action); }
+  .admin-shell option:disabled { color: var(--admin-muted); opacity: .65; }
+}
+
+.admin-shell :where(details:not(.audit-events details) > summary:not(.header-preference-trigger), .admin-disclosure-trigger) {
+  list-style: none;
+}
+
+.admin-shell details:not(.audit-events details) > summary:not(.header-preference-trigger)::-webkit-details-marker { display: none; }
+
+.admin-shell :where(details:not(.audit-events details) > summary:not(.header-preference-trigger), .admin-disclosure-trigger)::after {
+  content: '';
+  display: inline-block;
+  inline-size: .42em;
+  block-size: .42em;
+  margin-inline-start: .6em;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: translateY(-.16em) rotate(45deg);
+}
+
+.admin-shell :where(details[open]:not(.audit-events details) > summary:not(.header-preference-trigger), .admin-disclosure-trigger[aria-expanded="true"])::after {
+  transform: rotate(225deg);
+}

@@ -9,6 +9,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"stepolonia/apps/api/internal/identity"
 	"stepolonia/apps/api/internal/platform"
@@ -234,43 +235,35 @@ func qaOnboardingHTTP(t *testing.T, f authHTTPFixture, path, body string, sessio
 	return qaOnboardingReply{data, authResponseRequestID(t, res), res.StatusCode}
 }
 
-func TestAuthOnboardingIndependentAuditCorrelationIntegration(t *testing.T) {
+func TestAuthPasswordAccountIndependentAuditCorrelationIntegration(t *testing.T) {
 	var trace bytes.Buffer
 	f := qaOnboardingTrace(t, newRestrictedAuthHTTPFixture(t), &trace)
 	full := authFull(t, f.state)
-	reply := qaOnboardingHTTP(t, f, onboardingUsersPath, `{"login":"qa-correlation"}`, full)
+	const password = "Independent synthetic passphrase 42!"
+	reply := qaOnboardingHTTP(t, f, onboardingUsersPath, `{"login":"qa-correlation","password":"`+password+`"}`, full)
 	var user struct {
-		ID      string `json:"id"`
-		Version int64  `json:"version"`
+		ID string `json:"id"`
 	}
 	requireNoError(t, json.Unmarshal(reply.data, &user))
 	qaOnboardingCorrelation(t, f.state, reply, "users.created", user.ID, "success", 200)
 	var fields map[string]json.RawMessage
 	requireNoError(t, json.Unmarshal(reply.data, &fields))
-	if len(fields) != 4 || fields["password_hash"] != nil || fields["roles"] != nil {
-		t.Fatal("pending user DTO exposes private state")
+	if len(fields) != 4 || fields["password"] != nil || fields["password_hash"] != nil || fields["roles"] != nil {
+		t.Fatal("account DTO exposes private state")
 	}
-	path := onboardingUsersPath + "/" + user.ID + "/onboarding-token"
-	issued := qaOnboardingHTTP(t, f, path, `{"expected_version":1}`, full)
-	qaOnboardingCorrelation(t, f.state, issued, "users.onboarding_issued", user.ID, "success", 200)
-	var issuedToken struct {
-		Token string `json:"token"`
-	}
-	requireNoError(t, json.Unmarshal(issued.data, &issuedToken))
+	const deniedBody = `{"login":"qa-correlation-denied","password":"` + password + `"}`
 	forged := full
 	forged.CSRF = strings.Repeat("A", 43)
-	denied := qaOnboardingHTTP(t, f, path, `{"expected_version":2}`, forged)
-	if denied.status != 403 || strings.Contains(string(denied.data), issuedToken.Token) {
-		t.Fatal("forged CSRF obtained onboarding material")
+	denied := qaOnboardingHTTP(t, f, onboardingUsersPath, deniedBody, forged)
+	if denied.status != 403 {
+		t.Fatal("forged CSRF could create an account")
 	}
 	expireSessionStepUp(t, f.state.db, full.Token)
-	denied = qaOnboardingHTTP(t, f, path, `{"expected_version":2}`, full)
-	if denied.status != 403 {
-		t.Fatal("stale issuer bypassed HTTP step-up")
-	}
-	qaOnboardingCorrelation(t, f.state, denied, "users.onboarding_issued", "", "denied", 403)
-	qaOnboardingPrivateAudit(t, f.state.db, []string{full.Token, full.CSRF, issuedToken.Token})
-	qaOnboardingTraceIDs(t, trace.String(), []string{reply.requestID, issued.requestID, denied.requestID}, []string{full.Token, full.CSRF, issuedToken.Token})
+	denied = qaOnboardingHTTP(t, f, onboardingUsersPath, deniedBody, full)
+	qaOnboardingCorrelation(t, f.state, denied, "users.created", "", "denied", 403)
+	secrets := []string{full.Token, full.CSRF, password}
+	qaOnboardingPrivateAudit(t, f.state.db, secrets)
+	qaOnboardingTraceIDs(t, trace.String(), []string{reply.requestID, denied.requestID}, secrets)
 }
 
 func qaOnboardingTraceIDs(t *testing.T, trace string, expected, secrets []string) {
@@ -327,13 +320,13 @@ func TestAuthOnboardingIndependentNearExpiryIntegration(t *testing.T) {
 	}
 }
 
-func TestAuthOnboardingIndependentHTTPDenialBudgetIntegration(t *testing.T) {
+func TestAuthPasswordAccountIndependentHTTPDenialBudgetIntegration(t *testing.T) {
 	f := newRestrictedAuthHTTPFixture(t)
 	for index := range 8 {
 		forged, err := f.state.service.NewPreauth(context.Background())
 		requireNoError(t, err)
 		// A valid random bearer of the wrong kind must not reset the address budget.
-		reply := qaOnboardingHTTP(t, f, onboardingUsersPath, `{"login":"qa-no-flood-write"}`, forged)
+		reply := qaOnboardingHTTP(t, f, onboardingUsersPath, `{"login":"qa-no-flood-write","password":"Synthetic denial probe password"}`, forged)
 		want := 401
 		if index >= 5 {
 			want = 429
@@ -343,12 +336,13 @@ func TestAuthOnboardingIndependentHTTPDenialBudgetIntegration(t *testing.T) {
 		}
 	}
 	var bounded bool
-	requireNoError(t, f.state.db.QueryRow(`SELECT (SELECT count(*) FROM public.security_audit WHERE operation='users.created' AND result='denied' AND actor_id IS NULL)=5 AND NOT EXISTS(SELECT 1 FROM public.users WHERE login_key='qa-no-flood-write') AND (SELECT coalesce(sum(count),0) FROM public.auth_attempt_buckets WHERE kind='account')=5`).Scan(&bounded))
+	requireNoError(t, f.state.db.QueryRow(`SELECT (SELECT count(*) FROM public.security_audit WHERE operation='users.created' AND result='denied' AND actor_id IS NULL)=5 AND NOT EXISTS(SELECT 1 FROM public.users WHERE login_key='qa-no-flood-write')`).Scan(&bounded))
 	if !bounded {
 		t.Fatal("anonymous HTTP attempts bypassed persistent audit aggregation")
 	}
+	assertOnboardingDenialBuckets(t, f.state, f.server.Listener.Addr().(*net.TCPAddr).AddrPort().Addr().Unmap().String())
 	full := authFull(t, f.state)
-	reply := qaOnboardingHTTP(t, f, onboardingUsersPath, `{"login":"qa-authorized-after-flood"}`, full)
+	reply := qaOnboardingHTTP(t, f, onboardingUsersPath, `{"login":"qa-authorized-after-flood","password":"Synthetic authorized probe password"}`, full)
 	if reply.status != 200 {
 		t.Fatal("anonymous refusal budget blocked an authorized command")
 	}

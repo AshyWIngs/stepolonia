@@ -30,7 +30,7 @@ func (s *fakeAuth) NewPreauthFor(context.Context, identity.AuthRequest) (identit
 func (s *fakeAuth) Login(_ context.Context, req identity.AuthRequest, _, _ string) (identity.SessionTokens, error) {
 	s.calls++
 	s.req = req
-	return identity.SessionTokens{Token: testToken, CSRF: testToken, Kind: "login", ExpiresAt: time.Now().Add(time.Minute)}, nil
+	return identity.SessionTokens{Token: testToken, CSRF: testToken, Kind: fullKind, ExpiresAt: time.Now().Add(time.Minute)}, nil
 }
 
 type authRequestOptions struct {
@@ -110,7 +110,7 @@ func TestLoginCookieAndUntrustedForwardedIP(t *testing.T) {
 	}
 	found := false
 	for _, cookie := range res.Cookies() {
-		if cookie.Name == cookieNames["login"] && cookie.Value != "" {
+		if cookie.Name == cookieNames[fullKind] && cookie.Value != "" {
 			found = true
 			if !cookie.Secure || !cookie.HttpOnly || cookie.SameSite != http.SameSiteStrictMode || cookie.Path != "/" || cookie.Domain != "" {
 				t.Fatalf("unsafe cookie: %+v", cookie)
@@ -118,7 +118,7 @@ func TestLoginCookieAndUntrustedForwardedIP(t *testing.T) {
 		}
 	}
 	if !found {
-		t.Fatal("missing restricted login cookie")
+		t.Fatal("missing full session cookie")
 	}
 }
 func TestLogoutCookieBoundary(t *testing.T) {
@@ -245,7 +245,7 @@ func TestCSRFRequiresSameOriginAndBootstrapsRestrictedSession(t *testing.T) {
 func TestRestrictedCookieCannotCrossRoute(t *testing.T) {
 	service := &fakeAuth{}
 	server := newAdminTLSServer(t, service)
-	for _, name := range []string{cookieNames[fullKind], cookieNames[recoveryKind]} {
+	for _, name := range []string{cookieNames[fullKind], "__Host-sp_login", "__Host-sp_enrollment", "__Host-sp_recovery"} {
 		req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, server.URL+authPrefix+loginPath, strings.NewReader(`{"login":"admin","password":"secret"}`))
 		if err != nil {
 			t.Fatal(err)

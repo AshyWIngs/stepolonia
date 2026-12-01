@@ -1,8 +1,11 @@
-import { administrationRequest } from './admin-request'
+import { isManagedImage } from './markdown-urls'
+import { AdminContentError, administrationRequest, checkedAdministrationResponse } from './admin-request'
 
 export interface CollectionChoice {
   type_id: string
   type_key: string
+  display_name?: string
+  icon_svg?: string
   schema_no: string
   can_create: boolean
 }
@@ -17,6 +20,14 @@ export interface DraftSummary {
   type_id: string
   schema_no: string
   version: string
+  titles?: Record<string, string>
+  published_locales?: string[]
+  publication_id?: string
+}
+
+export interface DraftDisplayTitle {
+  language: string
+  text: string
 }
 
 export interface DraftRelation {
@@ -31,7 +42,6 @@ export interface EditableDraft extends DraftSummary {
   shared_ready_seq: string | null
   locales: Record<string, { values: Record<string, Scalar>, ready: object | null } | undefined>
   relations: DraftRelation[]
-  publication_id?: string
 }
 
 export type Scalar = string | boolean
@@ -45,6 +55,7 @@ export interface EditorField {
   visibility: 'public' | 'private'
   required: boolean
   editable: boolean
+  relation_target?: string
   config: { min_length?: number, max_length?: number, min?: string, max?: string, codes?: string[], slug?: boolean }
   display_labels: Record<string, { label?: string, help?: string }>
 }
@@ -66,7 +77,7 @@ interface ScalarPatch {
 }
 
 export interface ContentPatch {
-  shared?: ScalarPatch['values']
+  shared?: NonNullable<ScalarPatch['values']>
   unset_shared?: string[]
   locales?: Record<string, ScalarPatch>
   relation_changes?: { field_id: string, locale?: string, target_item_id?: string }[]
@@ -85,12 +96,46 @@ function draftPath(type: string, itemID: string) {
   return `${collectionPath(type)}/${encodeURIComponent(itemID)}`
 }
 
+interface ImageUploadTarget {
+  type: string
+  itemID: string
+  fieldID: string
+  locale: string
+  revision: Pick<EditableDraft, 'schema_no' | 'version'>
+  csrf: string
+}
+
+export async function uploadContentImage(target: ImageUploadTarget, file: File, signal: AbortSignal) {
+  const { type, itemID, fieldID, locale, revision, csrf } = target
+  const headers = {
+    'Content-Type': file.type,
+    'X-CSRF-Token': csrf,
+    'X-Expected-Version': revision.version,
+    'X-Schema-No': revision.schema_no,
+    ...(locale ? { 'X-Content-Language': locale } : {}),
+  }
+  const path = `${draftPath(type, itemID)}/images/${encodeURIComponent(fieldID)}`
+  const response = await checkedAdministrationResponse(path, {
+    method: 'POST', headers, body: file, signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'same-origin',
+  })
+  const body: unknown = await response.json()
+  if (typeof body !== 'object' || !body || !('url' in body) || typeof body.url !== 'string' ||
+    !isManagedImage(body.url)) throw new AdminContentError(503)
+  return body.url
+}
+
 export function listCollections(offset = 0) {
   return administrationRequest<ContentPage<CollectionChoice>>(`${collectionsPath}?offset=${offset}`)
 }
 
 export function listDrafts(type: string, offset = 0) {
   return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?offset=${offset}`)
+}
+
+export function findRelationDrafts(type: string, filter: { q: string } | { item_id: string }, offset = 0) {
+  const params = new URLSearchParams({ ...filter, offset: String(offset) })
+  return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?${params.toString()}`)
 }
 
 export function createDraft(type: string, schemaNo: string, csrf: string) {
@@ -119,10 +164,10 @@ export function saveDraft(type: string, draft: EditableDraft, csrf: string, patc
 
 export function commandDraft(
   type: string,
-  draft: EditableDraft,
+  draft: DraftSummary,
   action: DraftCommand,
   csrf: string,
-  input: { locale?: string, intended_locales?: string[], schema_no?: string } = {},
+  input: { locale?: string, intended_locales?: string[], schema_no?: string, allocate_slug?: boolean } = {},
 ) {
   return administrationRequest<DraftSummary>(`${draftPath(type, draft.item_id)}/${action}`, csrf, 'POST', {
     expected_version: draft.version,
@@ -149,13 +194,20 @@ export interface RegistryRenderer {
   fields: RegistryField[]
 }
 
-export interface ManagedCollection {
+export interface RegistryCollection {
   type_id: string
   type_key: string
+  display_name?: string
+  icon_svg?: string
+  enabled: boolean
+}
+
+export interface ManagedCollection extends RegistryCollection {
   route_namespace: string
+  icon_version: string
   version: string
   schema_no: string
-  fields: (RegistryField & { field_id: string })[]
+  fields: (RegistryField & { field_id: string, label_version: string })[]
   applied_access?: {
     role_id: string
     grants: { operation: string, object_scope?: string, field_ids?: string[] }[]
@@ -167,25 +219,47 @@ function registryPath(type: string) {
 }
 
 export function listRegistryRenderers() {
-  return administrationRequest<{ items: RegistryRenderer[] }>(`${collectionsPath}/renderers`)
+  return administrationRequest<{ items: RegistryRenderer[], collections: RegistryCollection[] }>(`${collectionsPath}/renderers`)
 }
 
 export function readManagedCollection(type: string) {
   return administrationRequest<ManagedCollection>(registryPath(type))
 }
 
-export function createCollection(renderer: RegistryRenderer, fields: RegistryField[], initialize: boolean, csrf: string) {
+export function createCollection(renderer: RegistryRenderer, fields: RegistryField[], initialize: boolean, csrf: string, metadata?: { type_key?: string, display_name?: string, icon_svg?: string }) {
   return administrationRequest<ManagedCollection>(collectionsPath, csrf, 'POST', {
     route_namespace: renderer.route_namespace,
+    ...metadata,
     initial_access: initialize,
     fields,
   })
 }
 
-export function reviseCollection(collection: ManagedCollection, fields: RegistryField[], initialize: boolean, csrf: string) {
-  return administrationRequest<ManagedCollection>(registryPath(collection.type_key), csrf, 'PATCH', {
+interface FieldLabelUpdate {
+  key: string
+  expected_version: string
+  display_labels: NonNullable<RegistryField['display_labels']>
+}
+
+export function changeCollectionFields(collection: ManagedCollection, add: RegistryField[], labels: FieldLabelUpdate[], initialize: boolean, csrf: string) {
+  return administrationRequest<ManagedCollection>(`${registryPath(collection.type_key)}/fields`, csrf, 'POST', {
+    expected_schema_no: add.length ? collection.schema_no : undefined,
+    add: add.length ? add : undefined,
+    labels: labels.length ? labels : undefined,
+    initialize_new_field_access: add.length && initialize ? true : undefined,
+  })
+}
+
+export function saveCollectionIcon(collection: ManagedCollection, svg: string, csrf: string) {
+  return administrationRequest<{ previous_version: string, version: string, icon_svg: string, icon_version: string }>(
+    `${registryPath(collection.type_key)}/icon`, csrf, 'POST', { expected_version: collection.icon_version, icon_svg: svg },
+  )
+}
+
+
+export function setCollectionAvailability(collection: ManagedCollection, enabled: boolean, csrf: string) {
+  return administrationRequest<ManagedCollection>(`${registryPath(collection.type_key)}/availability`, csrf, 'PATCH', {
     expected_version: collection.version,
-    initialize_new_field_access: initialize,
-    fields,
+    enabled,
   })
 }

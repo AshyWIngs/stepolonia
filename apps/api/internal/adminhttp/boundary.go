@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"stepolonia/apps/api/internal/siteconfig"
 )
 
 const (
@@ -24,6 +26,7 @@ const (
 type Config struct {
 	CanonicalOrigin   string
 	TrustedProxyCIDRs []string
+	PublishedSite     *siteconfig.Reader
 }
 
 type boundary struct {
@@ -92,18 +95,18 @@ func (b boundary) check(r *http.Request) (string, string) {
 	if !b.validRequestOrigin(r, origins) {
 		return "", originCode
 	}
-	if (r.URL.RawQuery != "" || r.URL.ForceQuery) && !allowsPageQuery(r) {
+	if (r.URL.RawQuery != "" || r.URL.ForceQuery) && !allowsReadQuery(r) {
 		return "", validationCode
 	}
 	return ip, ""
 }
 
-func allowsPageQuery(r *http.Request) bool {
+func allowsReadQuery(r *http.Request) bool {
 	if r.Method != http.MethodGet {
 		return false
 	}
 	switch r.URL.Path {
-	case usersPath, rolesPath, contentCollectionsPath, accountSessionsPath, auditPath:
+	case usersPath, rolesPath, contentCollectionsPath, accountSessionsPath, auditPath, languageDirectoryPath, languageDefinitionPath, adminCatalogPath:
 		return true
 	}
 	if path, _ := userRoutePath(r.URL.Path); path == targetSessionsPath {
@@ -134,6 +137,13 @@ func (b boundary) validRequestOrigin(r *http.Request, origins []string) bool {
 	}
 	if r.Method != http.MethodGet || !safeReadPath(r.URL.Path) {
 		return false
+	}
+	return b.validReadOrigin(r, origins)
+}
+
+func (b boundary) validReadOrigin(r *http.Request, origins []string) bool {
+	if len(origins) != 0 {
+		return len(origins) == 1 && origins[0] == b.origin
 	}
 	sites, referers := r.Header.Values(fetchSiteHeader), r.Header.Values(refererHeader)
 	if len(sites) != 1 || sites[0] != sameOriginSite || len(referers) != 1 {

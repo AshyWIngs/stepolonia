@@ -46,9 +46,7 @@ func runContentAssigneesBrowser(t *testing.T, mode string) {
 		"ASSIGN_ORIGIN="+x.http.server.URL, "ASSIGN_MODE="+mode,
 		"ASSIGN_PASSWORD="+bootstrapTestPassphrase,
 		"ASSIGN_MANAGER_LOGIN="+x.manager.user.Login,
-		"ASSIGN_MANAGER_CODE="+bootstrapCode(t, f.db, x.manager.secret),
 		"ASSIGN_RECIPIENT_LOGIN="+x.recipient.user.Login,
-		"ASSIGN_RECIPIENT_CODE="+bootstrapCode(t, f.db, x.recipient.secret),
 		"ASSIGN_STALE_TOKEN="+x.actor.Token, "ASSIGN_STALE_CSRF="+x.actor.CSRF,
 		"ASSIGN_RECIPIENT="+x.recipient.user.ID, "ASSIGN_MANAGER="+x.manager.user.ID,
 		"ASSIGN_INACTIVE="+inactiveID, "ASSIGN_UNKNOWN="+assigneeMissingID,
@@ -85,8 +83,7 @@ func seedAssigneePublication(t *testing.T, db *sql.DB) string {
 	t.Helper()
 	const publicationID = "a3000000-0000-4000-8000-000000000006"
 	requireNoError(t, identity.WithWriteMutex(context.Background(), db, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO public.languages(code,name,native_name,direction,is_enabled)
- VALUES('en','English','English','ltr',true)`); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE public.languages SET is_enabled=true WHERE code='en'`); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publications(id,item_id,type_id,schema_no,revision_no,shared_seq)

@@ -45,9 +45,9 @@ func CheckSchema(ctx context.Context, db *sql.DB) error {
 		if err := checkFreshSchema(ctx, db); err != nil {
 			return err
 		}
-		return checkDefinitions(ctx, db, false)
+		return checkDefinitions(ctx, db, 0)
 	}
-	return checkDefinitions(ctx, db, true)
+	return checkDefinitions(ctx, db, version)
 }
 
 // Down rolls back only an explicitly marked disposable database.

@@ -1,7 +1,12 @@
 export class AdminContentError extends Error {
-  constructor(readonly status: number, readonly code?: string) {
+  constructor(readonly status: number, readonly code?: string, readonly retryAfter?: number) {
     super('Administration content request failed')
   }
+}
+
+export function retryAfterSeconds(headers: Headers) {
+  const delay = Number(headers.get('Retry-After'))
+  return Number.isSafeInteger(delay) && delay > 0 ? delay : undefined
 }
 
 export async function administrationRequest<T>(path: string, csrf?: string, method = 'GET', data?: object): Promise<T> {
@@ -27,12 +32,16 @@ async function administrationResponse(path: string, csrf: string | undefined, me
     options.headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf ?? '' }
     options.body = JSON.stringify(data)
   }
+  return checkedAdministrationResponse(path, options)
+}
+
+export async function checkedAdministrationResponse(path: string, options: RequestInit): Promise<Response> {
   const response = await fetch(new Request(adminEndpoint(path), options))
   if (!response.ok) {
     const result: unknown = await response.json().catch(() => null)
     const code = typeof result === 'object' && result !== null && 'code' in result && typeof result.code === 'string'
       ? result.code : undefined
-    throw new AdminContentError(response.status, code)
+    throw new AdminContentError(response.status, code, retryAfterSeconds(response.headers))
   }
   return response
 }

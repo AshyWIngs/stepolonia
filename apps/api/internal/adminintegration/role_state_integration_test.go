@@ -21,12 +21,12 @@ func TestAuthRoleStateHTTPIntegration(t *testing.T) {
 	}
 	expireSessionStepUp(t, f.state.db, admin.Token)
 	problem, _ := f.roleHTTP(t, http.MethodPost, path+"/enable", `{"expected_version":1}`, admin, 403)
-	if problem["code"] != rolesStepUpCode {
+	if problem["code"] != stepUpRequiredProblem {
 		t.Fatalf("expired step-up: %v", problem["code"])
 	}
 	authRefreshStep(t, f.state.db, admin.Token)
 	for i, tc := range []struct{ action, state, event string }{
-		{"enable", lifecycleHTTPActiveState, "roles.enabled"}, {"disable", lifecycleHTTPDisabledState, "roles.disabled"},
+		{"enable", activeRoleFixtureState, "roles.enabled"}, {"disable", lifecycleHTTPDisabledState, "roles.disabled"},
 		{"archive", rolesArchivedState, "roles.archived"}, {"restore", lifecycleHTTPDisabledState, "roles.restored"},
 	} {
 		version := int64(i + 1)
@@ -123,7 +123,7 @@ func TestAuthRoleStateLastAdminIntegration(t *testing.T) {
 	next := lifecycleEnrolled(t, f, full, lifecycleLogin)
 	_, err = f.service.ActivateUser(ctx, authReq(full), next.user.ID, next.user.Version)
 	requireNoError(t, err)
-	backup := createAssignedTestRole(t, f, "Successor", lifecycleHTTPActiveState, next.user.ID)
+	backup := createAssignedTestRole(t, f, "Successor", activeRoleFixtureState, next.user.ID)
 	_, err = f.db.Exec(`INSERT INTO public.role_grants(id,role_id,operation,scope,type_id,object_scope,can_delegate,delegate_operations,target_scope,object_ceiling,may_delegate_content)
 SELECT gen_random_uuid(),$2,operation,scope,type_id,object_scope,can_delegate,delegate_operations,target_scope,object_ceiling,may_delegate_content FROM public.role_grants WHERE role_id=$1 AND operation<>'audit.read'`, role, backup)
 	requireNoError(t, err)

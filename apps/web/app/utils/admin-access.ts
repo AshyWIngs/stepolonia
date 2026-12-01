@@ -1,4 +1,5 @@
 import { administrationCommand, administrationRequest } from './admin-request'
+import { ownValue } from './draft-edit-buffer'
 
 const usersPath = '/api/v1/admin/users'
 const rolesPath = '/api/v1/admin/roles'
@@ -16,6 +17,9 @@ export interface AccessRole {
   state: 'disabled' | 'active' | 'archived'
   version: number
   grants: RoleGrant[]
+  collection_keys?: Record<string, string>
+  field_keys?: Record<string, Record<string, string>>
+  display_names?: Record<string, string>
 }
 
 export interface RoleGrant {
@@ -43,6 +47,8 @@ export interface NamedSetOption {
 
 export interface Membership extends NamedSetOption {
   name: string
+  display_names?: Record<string, string>
+  domain: 'content' | 'structure' | 'settings' | 'access' | 'mixed' | 'other'
 }
 
 export interface Assignee extends NamedSetOption {
@@ -65,7 +71,6 @@ export interface AssigneeSet {
   max_assignees: number
 }
 
-interface OnboardingToken { token: string, expires_at: string, user: AccessUser }
 interface Page<T> { items: T[], next_offset: number | null }
 
 export type RoleAction = 'enable' | 'disable' | 'archive' | 'restore' | 'delete'
@@ -78,12 +83,8 @@ export function listAccessUsers(offset = 0) {
   return administrationRequest<Page<AccessUser>>(`${usersPath}?offset=${offset}`)
 }
 
-export function createAccessUser(login: string, csrf: string) {
-  return administrationRequest<AccessUser>(usersPath, csrf, 'POST', { login })
-}
-
-export function issueInvitation(user: AccessUser, csrf: string) {
-  return administrationRequest<OnboardingToken>(`${recordPath(usersPath, user.id)}/onboarding-token`, csrf, 'POST', { expected_version: user.version })
+export function createAccessUser(login: string, password: string, csrf: string) {
+  return administrationRequest<AccessUser>(usersPath, csrf, 'POST', { login, password })
 }
 
 export function changeUserState(user: AccessUser, command: 'activate' | 'disable', csrf: string) {
@@ -102,14 +103,77 @@ export function listAccessRoles(offset = 0) {
   return administrationRequest<Page<AccessRole>>(`${rolesPath}?offset=${offset}`)
 }
 
+export function readAccessRole(role: AccessRole) {
+  return administrationRequest<AccessRole>(recordPath(rolesPath, role.id))
+}
+
+type NamedRole = Pick<AccessRole, 'id' | 'name' | 'display_names'>
+
+export function roleDisplayName(role: NamedRole, language: string, peers: readonly NamedRole[] = []) {
+  const label = ownValue(role.display_names, language) || role.name
+  return label !== role.name && peers.some(peer => peer.id !== role.id && (ownValue(peer.display_names, language) || peer.name) === label)
+    ? `${label} · ${role.name}` : label
+}
+
+export function saveRoleDisplayName(role: AccessRole, language: string, label: string | null, csrf: string) {
+  return administrationRequest<AccessRole>(`${recordPath(rolesPath, role.id)}/display-name`, csrf, 'POST', {
+    expected_version: role.version, language_code: language, display_name: label,
+  })
+}
+
 export function roleGrantOptions() {
   return administrationRequest<{ options: RoleGrantOption[] }>(`${rolesPath}/grant-options`)
 }
 
-export function saveAccessRole(role: AccessRole | undefined, name: string, grants: RoleGrant[], csrf: string) {
-  return role
-    ? administrationRequest<AccessRole>(recordPath(rolesPath, role.id), csrf, 'PATCH', { name, grants, expected_version: role.version })
-    : administrationRequest<AccessRole>(rolesPath, csrf, 'POST', { name, grants })
+export function createAccessRole(name: string, grants: RoleGrant[], csrf: string) {
+  return administrationRequest<AccessRole>(rolesPath, csrf, 'POST', { name, grants })
+}
+
+type GrantKey = Pick<RoleGrant, 'operation' | 'type_id' | 'object_scope'>
+
+function grantKey(grant: GrantKey): GrantKey {
+  return { operation: grant.operation, type_id: grant.type_id, object_scope: grant.object_scope }
+}
+
+export function rolePolicyGrantKey(grant: GrantKey) {
+  return JSON.stringify(grantKey(grant))
+}
+
+function grantFingerprint(grant: RoleGrant) {
+  const compare = (left: string, right: string) => left.localeCompare(right, 'en')
+  return JSON.stringify([
+    grant.scope, grant.can_delegate, grant.target_scope, grant.object_ceiling, grant.may_delegate_content ?? false,
+    [...(grant.field_ids ?? [])].sort(compare), [...(grant.delegate_operations ?? [])].sort(compare),
+  ])
+}
+
+export function accessRoleChanges(role: AccessRole, name: string, grants: RoleGrant[]) {
+  const previous = new Map(role.grants.map(grant => [rolePolicyGrantKey(grant), grant]))
+  const upsert = grants.filter((grant) => {
+    const key = rolePolicyGrantKey(grant)
+    const before = previous.get(key)
+    previous.delete(key)
+    return !before || grantFingerprint(before) !== grantFingerprint(grant)
+  })
+  const remove = [...previous.values()].map(grantKey)
+  return {
+    name: name === role.name ? undefined : name,
+    upsert: upsert.length ? upsert : undefined,
+    remove: remove.length ? remove : undefined,
+  }
+}
+
+export function applyRoleChanges(role: AccessRole, changes: ReturnType<typeof accessRoleChanges>) {
+  const grants = new Map(role.grants.map(grant => [rolePolicyGrantKey(grant), grant]))
+  for (const key of changes.remove ?? []) grants.delete(rolePolicyGrantKey(key))
+  for (const grant of changes.upsert ?? []) grants.set(rolePolicyGrantKey(grant), grant)
+  return { name: changes.name ?? role.name, grants: [...grants.values()] }
+}
+
+export function changeAccessRole(role: AccessRole, change: ReturnType<typeof accessRoleChanges>, csrf: string) {
+  return administrationRequest<AccessRole>(`${recordPath(rolesPath, role.id)}/changes`, csrf, 'POST', {
+    ...change, expected_version: role.version,
+  })
 }
 
 export function copyAccessRole(role: AccessRole, name: string, csrf: string) {

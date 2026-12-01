@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"strconv"
 	"strings"
 	"syscall"
 
@@ -44,15 +43,11 @@ func Authentication(runtime *pgxpool.Config) (*AuthenticationConfig, error) {
 	if err != nil {
 		return nil, err
 	}
-	key, version, err := InstallationKey()
-	if err != nil {
-		return nil, err
-	}
 	var peers []string
 	if raw := os.Getenv("ADMIN_AUTH_PROXY_CIDRS"); raw != "" {
 		peers = strings.Split(raw, ",")
 	}
-	return &AuthenticationConfig{Database: db, DraftDatabase: draft, Service: identity.AuthConfig{Site: site, KeyVersion: version, EncryptionKey: key}, Origin: origin, TrustedProxyCIDRs: peers}, nil
+	return &AuthenticationConfig{Database: db, DraftDatabase: draft, Service: identity.AuthConfig{Site: site}, Origin: origin, TrustedProxyCIDRs: peers}, nil
 }
 
 func draftDatabase(runtime *pgxpool.Config, authUser string, authEnabled bool) (*pgxpool.Config, error) {
@@ -86,20 +81,6 @@ func privatePool(runtime *pgxpool.Config, user, path, application string) (*pgxp
 	db.ConnConfig.AfterConnect = nil
 	db.MaxConns = 4
 	return db, nil
-}
-
-// InstallationKey reads the operator-owned raw AEAD key without following symlinks.
-func InstallationKey() ([]byte, int, error) {
-	version, err := strconv.Atoi(os.Getenv("ADMIN_TOTP_KEY_VERSION"))
-	if err != nil || version < 1 || os.Getenv("ADMIN_TOTP_KEY_FILE") == "" {
-		return nil, 0, fmt.Errorf("ADMIN_TOTP_KEY_FILE and positive ADMIN_TOTP_KEY_VERSION are required")
-	}
-	key, err := privateFile(os.Getenv("ADMIN_TOTP_KEY_FILE"), 32)
-	if err != nil || len(key) != 32 {
-		clear(key)
-		return nil, 0, fmt.Errorf("TOTP key must be a private operator-owned regular file containing exactly 32 raw bytes")
-	}
-	return key, version, nil
 }
 
 func privateFile(path string, maximum int64) ([]byte, error) {

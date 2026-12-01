@@ -3,9 +3,7 @@ package adminintegration
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
-	"github.com/pquerna/otp/totp"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -30,11 +28,9 @@ func TestAuthIndependentAbsoluteLifetimeIntegration(t *testing.T) {
 	full := authFull(t, f)
 	_, err := f.db.Exec(qaSessionAgeSQL, authDigest(full.Token))
 	requireNoError(t, err)
-	var created, expiry, now time.Time
-	requireNoError(t, f.db.QueryRow(`SELECT created_at,expires_at,clock_timestamp() FROM public.sessions WHERE token_digest=$1`, authDigest(full.Token)).Scan(&created, &expiry, &now))
-	code, err := totp.GenerateCode(f.secret, now.Add(30*time.Second))
-	requireNoError(t, err)
-	stepped, err := f.service.StepUp(ctx, authReq(full), bootstrapTestPassphrase, code)
+	var created, expiry time.Time
+	requireNoError(t, f.db.QueryRow(`SELECT created_at,expires_at FROM public.sessions WHERE token_digest=$1`, authDigest(full.Token)).Scan(&created, &expiry))
+	stepped, err := f.service.StepUp(ctx, authReq(full), bootstrapTestPassphrase)
 	requireNoError(t, err)
 	if !stepped.ExpiresAt.Equal(expiry) {
 		t.Fatal("step-up extended absolute lifetime")
@@ -155,7 +151,7 @@ func TestAuthIndependentTLSCSRFAndUnknownLimitsIntegration(t *testing.T) {
 }
 
 func qaLoginJSON(login string) ([]byte, error) {
-	return json.Marshal(map[string]string{"login": login, "password": bootstrapTestPassphrase})
+	return passwordCredentialsJSON(login, bootstrapTestPassphrase)
 }
 
 func qaSpoofedLogin(t *testing.T, f authHTTPFixture, csrf, body string, status int) {
@@ -227,7 +223,7 @@ func TestAuthIndependentExpiredLogoutCookiesIntegration(t *testing.T) {
 	target, err := url.Parse(f.server.URL)
 	requireNoError(t, err)
 	f.client.Jar.SetCookies(target, []*http.Cookie{{Name: authFullSessionCookie, Value: full.Token, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode}})
-	_, res := f.request(t, http.MethodPost, "/api/v1/admin/auth/logout", full.CSRF, "{}", http.StatusUnauthorized)
+	_, res := f.request(t, http.MethodPost, authLogoutHTTPPath, full.CSRF, "{}", http.StatusUnauthorized)
 	assertAuthCookiesCleared(t, res)
 	if len(f.client.Jar.Cookies(target)) != 0 {
 		t.Fatal("validated expired logout retained browser authentication cookies")
@@ -244,22 +240,13 @@ func TestAuthIndependentLoginAuditRollbackIntegration(t *testing.T) {
 	if !errors.Is(err, identity.ErrSecurityUnavailable) || login.Token != "" || login.CSRF != "" {
 		t.Fatal("failed login audit committed or returned credentials")
 	}
-	qaAuthRestoreAudit(t, f.db)
-	login, err = f.service.Login(ctx, authReq(pre), bootstrapTestLogin, bootstrapTestPassphrase)
-	requireNoError(t, err)
-	code := bootstrapCode(t, f.db, f.secret)
-	qaAuthRejectAudit(t, f.db)
-	full, err := f.service.VerifyMFA(ctx, authReq(login), code)
-	if !errors.Is(err, identity.ErrSecurityUnavailable) || full.Token != "" || full.CSRF != "" {
-		t.Fatal("failed MFA audit committed or returned full credentials")
-	}
 	var fullSessions int
 	requireNoError(t, f.db.QueryRow(`SELECT count(*) FROM public.sessions WHERE kind='full'`).Scan(&fullSessions))
 	if fullSessions != 0 {
-		t.Fatal("failed MFA audit left a full session")
+		t.Fatal("failed login audit left a full session")
 	}
 	qaAuthRestoreAudit(t, f.db)
-	full, err = f.service.VerifyMFA(ctx, authReq(login), code)
+	full, err := f.service.Login(ctx, authReq(pre), bootstrapTestLogin, bootstrapTestPassphrase)
 	requireNoError(t, err)
 	requireNoError(t, f.service.WithSession(ctx, authReq(full), true, authAllow))
 }

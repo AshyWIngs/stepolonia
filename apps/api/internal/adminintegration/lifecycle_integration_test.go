@@ -32,13 +32,9 @@ func lifecycleEnrolled(t *testing.T, f authFixtureState, full identity.SessionTo
 
 func lifecycleLoginFull(t *testing.T, f authFixtureState, account lifecycleAccount) identity.SessionTokens {
 	t.Helper()
-	_, err := f.db.Exec(previousTOTPCounterSQL, account.user.ID)
-	requireNoError(t, err)
 	pre, err := f.service.NewPreauth(context.Background())
 	requireNoError(t, err)
-	login, err := f.service.Login(context.Background(), authReq(pre), account.user.Login, bootstrapTestPassphrase)
-	requireNoError(t, err)
-	full, err := f.service.VerifyMFA(context.Background(), authReq(login), bootstrapCode(t, f.db, account.secret))
+	full, err := f.service.Login(context.Background(), authReq(pre), account.user.Login, bootstrapTestPassphrase)
 	requireNoError(t, err)
 	return full
 }
@@ -52,7 +48,7 @@ func TestAuthLifecycleTransitionsIntegration(t *testing.T) {
 	onboardingError(t, err, identity.ErrVersionConflict)
 	active, err := f.service.ActivateUser(ctx, authReq(full), account.user.ID, account.user.Version)
 	requireNoError(t, err)
-	if active.State != "active" || active.Version != account.user.Version+1 {
+	if active.State != activeAccountFixtureState || active.Version != account.user.Version+1 {
 		t.Fatal("activation state/version")
 	}
 	_, err = f.service.ActivateUser(ctx, authReq(full), active.ID, active.Version)

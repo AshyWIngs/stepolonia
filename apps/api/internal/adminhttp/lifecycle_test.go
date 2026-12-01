@@ -12,11 +12,13 @@ import (
 	"stepolonia/apps/api/internal/identity"
 )
 
+const accountActiveFixtureState = "active"
+
 const lifecycleFixtureLogin = "safe-account"
 const lifecycleFixtureState = "disabled"
 
 type fakeLifecycle struct {
-	fakeOnboarding
+	fakeAccountCommands
 	page      identity.UserPage
 	operation string
 }
@@ -35,7 +37,7 @@ func (s *fakeLifecycle) GetUser(_ context.Context, req identity.AuthRequest, id 
 func (s *fakeLifecycle) ActivateUser(_ context.Context, req identity.AuthRequest, id string, version int64) (identity.User, error) {
 	s.calls++
 	s.req, s.userID, s.version, s.operation = req, id, version, activateUserOperation
-	return identity.User{ID: id, Login: "safe-account", State: "active", Version: version + 1}, s.commandErr
+	return identity.User{ID: id, Login: "safe-account", State: accountActiveFixtureState, Version: version + 1}, s.commandErr
 }
 func (s *fakeLifecycle) DisableUser(_ context.Context, req identity.AuthRequest, id string, version int64) (identity.User, error) {
 	s.calls++
@@ -121,7 +123,7 @@ func TestLifecycleRejectsInvalidPagesBeforeService(t *testing.T) {
 func TestLifecycleReadsRejectUnsafeOriginsAndRestrictedSessions(t *testing.T) {
 	service := &fakeLifecycle{}
 	server := newAdminTLSServer(t, service)
-	for _, kind := range []string{"", preauthKind, loginKind, recoveryKind, enrollmentKind} {
+	for _, kind := range []string{"", preauthKind} {
 		lifecycleResponse(t, server, lifecycleGET(t, server, usersPath, kind), 401)
 	}
 	for _, change := range []func(*http.Request){
@@ -144,7 +146,7 @@ func TestLifecycleCommandsVersionAndProjection(t *testing.T) {
 	service := &fakeLifecycle{}
 	server := newAdminTLSServer(t, service)
 	for _, action := range userStateActions {
-		res := onboardingRequest(t, server, usersPath+"/"+exampleUUID+"/"+action, `{"expected_version":7}`, fullKind)
+		res := postAccountCommand(t, server, usersPath+"/"+exampleUUID+"/"+action, `{"expected_version":7}`, fullKind)
 		raw, err := io.ReadAll(res.Body)
 		if err != nil {
 			t.Fatal(err)
@@ -154,7 +156,7 @@ func TestLifecycleCommandsVersionAndProjection(t *testing.T) {
 			t.Fatal("invalid JSON")
 		}
 		assertSafeUserFields(t, item)
-		assertVerifiedOnboardingRequest(t, service.req, res)
+		assertVerifiedAccountRequest(t, service.req, res)
 		if res.StatusCode != 200 || service.userID != exampleUUID || service.version != 7 || item["version"] != float64(8) {
 			t.Fatal("lost target or expected version")
 		}
@@ -170,7 +172,7 @@ func TestLifecycleCommandsRejectInjectedAndMissingVersions(t *testing.T) {
 	server := newAdminTLSServer(t, service)
 	for _, action := range userStateActions {
 		for _, body := range invalidVersionBodies {
-			res := onboardingRequest(t, server, usersPath+"/"+exampleUUID+"/"+action, body, fullKind)
+			res := postAccountCommand(t, server, usersPath+"/"+exampleUUID+"/"+action, body, fullKind)
 			if res.StatusCode != 400 {
 				t.Fatal("unsafe lifecycle body accepted", body, res.StatusCode)
 			}
@@ -182,7 +184,7 @@ func TestLifecycleCommandsRejectInjectedAndMissingVersions(t *testing.T) {
 }
 
 func TestLifecycleErrorsAndReadMethodBoundary(t *testing.T) {
-	service := &fakeLifecycle{fakeOnboarding: fakeOnboarding{commandErr: identity.ErrNotFound}}
+	service := &fakeLifecycle{fakeAccountCommands: fakeAccountCommands{commandErr: identity.ErrNotFound}}
 	server := newAdminTLSServer(t, service)
 	out := lifecycleResponse(t, server, lifecycleGET(t, server, usersPath+"/"+exampleUUID, fullKind), 404)
 	if out["code"] != "not_found" {
@@ -193,7 +195,7 @@ func TestLifecycleErrorsAndReadMethodBoundary(t *testing.T) {
 	req.Header.Set(originHeader, server.URL)
 	lifecycleResponse(t, server, req, 405)
 	service.commandErr = identity.ErrStepUpRequired
-	res := onboardingRequest(t, server, usersPath+"/"+exampleUUID+"/disable", `{"expected_version":7}`, fullKind)
+	res := postAccountCommand(t, server, usersPath+"/"+exampleUUID+"/disable", `{"expected_version":7}`, fullKind)
 	if res.StatusCode != 403 {
 		t.Fatal("lost freshness refusal")
 	}

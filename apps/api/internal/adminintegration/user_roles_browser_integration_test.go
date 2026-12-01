@@ -20,8 +20,8 @@ func TestAuthUserRolesBrowserIntegration(t *testing.T) {
 	recipient := lifecycleEnrolled(t, f.state, admin, "membership-browser@example.test")
 	user, err := f.state.service.ActivateUser(ctx, authReq(admin), recipient.user.ID, recipient.user.Version)
 	requireNoError(t, err)
-	oldRole := createAssignedTestRole(t, f.state, "Browser role reader", lifecycleHTTPActiveState, user.ID)
-	userReader := createMembershipTestRole(t, f.state, "Browser user reader", lifecycleHTTPActiveState)
+	oldRole := createAssignedTestRole(t, f.state, "Browser role reader", activeRoleFixtureState, user.ID)
+	userReader := createMembershipTestRole(t, f.state, "Browser user reader", activeRoleFixtureState)
 	inactiveReader := createMembershipTestRole(t, f.state, "Inactive role reader", lifecycleHTTPDisabledState)
 	const readRoles = "roles.read"
 	addTestInstallationGrant(t, f.state, oldRole, readRoles)
@@ -33,8 +33,8 @@ func TestAuthUserRolesBrowserIntegration(t *testing.T) {
 	command := exec.CommandContext(ctx, "node", "user_roles_browser.cjs")
 	command.Env = append(os.Environ(),
 		"MEMBERSHIP_ORIGIN="+f.server.URL, "MEMBERSHIP_PASSWORD="+bootstrapTestPassphrase,
-		"MEMBERSHIP_ADMIN_LOGIN="+bootstrapTestLogin, "MEMBERSHIP_ADMIN_CODE="+bootstrapCode(t, f.state.db, f.state.secret),
-		"MEMBERSHIP_RECIPIENT_LOGIN="+user.Login, "MEMBERSHIP_RECIPIENT_CODE="+bootstrapCode(t, f.state.db, recipient.secret),
+		"MEMBERSHIP_ADMIN_LOGIN="+bootstrapTestLogin,
+		"MEMBERSHIP_RECIPIENT_LOGIN="+user.Login,
 		"MEMBERSHIP_RECIPIENT_ID="+user.ID, "MEMBERSHIP_VERSION="+strconv.FormatInt(user.Version, 10),
 		"MEMBERSHIP_OLD_ROLE="+oldRole, "MEMBERSHIP_ACTIVE_ROLE="+userReader, "MEMBERSHIP_INACTIVE_ROLE="+inactiveReader,
 	)

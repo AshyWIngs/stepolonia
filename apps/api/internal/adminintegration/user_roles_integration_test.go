@@ -121,8 +121,8 @@ func TestAuthUserRolesAuditRollbackIntegration(t *testing.T) {
 	recipient := lifecycleEnrolled(t, f.state, admin, "membership-audit@example.test")
 	user, err := f.state.service.ActivateUser(ctx, authReq(admin), recipient.user.ID, recipient.user.Version)
 	requireNoError(t, err)
-	oldRole := createAssignedTestRole(t, f.state, "Current recipient role", lifecycleHTTPActiveState, user.ID)
-	newRole := createMembershipTestRole(t, f.state, "New recipient role", lifecycleHTTPActiveState)
+	oldRole := createAssignedTestRole(t, f.state, "Current recipient role", activeRoleFixtureState, user.ID)
+	newRole := createMembershipTestRole(t, f.state, "New recipient role", activeRoleFixtureState)
 	_, err = f.state.db.Exec(`CREATE FUNCTION public.fail_membership_audit() RETURNS trigger LANGUAGE plpgsql AS $$
  BEGIN
   IF NEW.operation='users.roles_replaced' AND NEW.result='success' THEN

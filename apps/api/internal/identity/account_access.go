@@ -35,9 +35,7 @@ func (p AccountPage) normalize() (AccountPage, error) {
 }
 
 type AccountProfile struct {
-	ID, Login              string
-	MFAEnabled             bool
-	RecoveryCodesRemaining int
+	ID, Login string
 }
 
 type AccountSession struct {
@@ -49,16 +47,14 @@ type AccountSession struct {
 type SecurityAuditEntry struct {
 	ID, Operation, Result, Reason string
 	ActorID, TargetID, RequestID  string
+	ActorLogin, TargetLogin       string
 	OccurredAt                    time.Time
 }
 
 func (s *AuthService) ReadAccountProfile(ctx context.Context, req AuthRequest) (AccountProfile, error) {
 	var out AccountProfile
 	err := s.WithSession(ctx, req, false, func(ctx context.Context, tx *sql.Tx, session Session) error {
-		return tx.QueryRowContext(ctx, `SELECT id::text,login_key,
- EXISTS(SELECT 1 FROM public.mfa_totp m WHERE m.user_id=u.id AND m.confirmed_at IS NOT NULL),
- (SELECT count(*) FROM public.recovery_codes c WHERE c.user_id=u.id AND c.consumed_at IS NULL)
- FROM public.users u WHERE id=$1`, session.user).Scan(&out.ID, &out.Login, &out.MFAEnabled, &out.RecoveryCodesRemaining)
+		return tx.QueryRowContext(ctx, `SELECT id::text,login_key FROM public.users WHERE id=$1`, session.user).Scan(&out.ID, &out.Login)
 	})
 	return out, err
 }
@@ -77,7 +73,7 @@ func (s *AuthService) ListAccountSessions(ctx context.Context, req AuthRequest, 
 		rows, err := tx.QueryContext(ctx, `SELECT id::text,created_at,last_seen,expires_at,id=$1
  FROM public.sessions s WHERE user_id=$2 AND kind='full' AND revoked_at IS NULL
  AND credential_version=(SELECT credential_version FROM public.users WHERE id=$2)
- AND expires_at>$3 AND last_seen>$3-interval '30 minutes' AND failed_attempts<5
+ AND expires_at>$3 AND last_seen>$3-make_interval(mins=>idle_timeout_minutes) AND failed_attempts<5
  ORDER BY created_at DESC,id DESC LIMIT $4 OFFSET $5`, session.id, owner, session.now, page.Limit, page.Offset)
 		if err != nil {
 			return err
@@ -125,7 +121,7 @@ func (s *AuthService) RevokeAccountSession(ctx context.Context, req AuthRequest,
 		var owner string
 		err := tx.QueryRowContext(ctx, `SELECT s.user_id::text FROM public.sessions s JOIN public.users u ON u.id=s.user_id
  WHERE s.id=$1 AND s.kind='full' AND s.revoked_at IS NULL AND s.credential_version=u.credential_version
- AND u.state='active' AND s.expires_at>$2 AND s.last_seen>$2-interval '30 minutes' AND s.failed_attempts<5`, id, actor.now).Scan(&owner)
+ AND u.state='active' AND s.expires_at>$2 AND s.last_seen>$2-make_interval(mins=>s.idle_timeout_minutes) AND s.failed_attempts<5`, id, actor.now).Scan(&owner)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
@@ -176,16 +172,31 @@ func (s *AuthService) ListSecurityAudit(ctx context.Context, req AuthRequest, pa
 		if err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `SELECT id::text,operation,result,reason,occurred_at,
- COALESCE(actor_id::text,''),COALESCE(target_id::text,''),COALESCE(request_id::text,'')
- FROM public.security_audit ORDER BY occurred_at DESC,id DESC LIMIT $1 OFFSET $2`, page.Limit, page.Offset)
+		usersRead := requirePermission(ctx, tx, actor.user, opUsersRead)
+		if usersRead != nil && !errors.Is(usersRead, ErrPermissionDenied) {
+			return usersRead
+		}
+		rows, err := tx.QueryContext(ctx, `WITH page AS (
+ SELECT id,operation,result,reason,occurred_at,actor_id,target_id,request_id
+ FROM public.security_audit ORDER BY occurred_at DESC,id DESC LIMIT $1 OFFSET $2
+ )
+ SELECT page.id::text,page.operation,page.result,page.reason,page.occurred_at,
+ COALESCE(page.actor_id::text,''),COALESCE(page.target_id::text,''),COALESCE(page.request_id::text,''),
+ COALESCE(actor.login_key,''),COALESCE(target.login_key,'')
+ FROM page
+ LEFT JOIN public.users actor ON actor.id=page.actor_id AND ($3 OR actor.id=$4)
+ LEFT JOIN public.users target ON target.id=page.target_id AND ($3 OR target.id=$4)
+  AND (page.operation IN ('users.created','users.activated','users.disabled','users.roles_replaced')
+   OR page.operation IN ('auth.login_completed','auth.logout') AND page.target_id=page.actor_id)
+ ORDER BY page.occurred_at DESC,page.id DESC`, page.Limit, page.Offset, usersRead == nil, actor.user)
 		if err != nil {
 			return err
 		}
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var item SecurityAuditEntry
-			if err := rows.Scan(&item.ID, &item.Operation, &item.Result, &item.Reason, &item.OccurredAt, &item.ActorID, &item.TargetID, &item.RequestID); err != nil {
+			if err := rows.Scan(&item.ID, &item.Operation, &item.Result, &item.Reason, &item.OccurredAt,
+				&item.ActorID, &item.TargetID, &item.RequestID, &item.ActorLogin, &item.TargetLogin); err != nil {
 				return err
 			}
 			out = append(out, item)

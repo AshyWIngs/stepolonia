@@ -22,8 +22,8 @@ func roleStateActiveRecipient(t *testing.T) roleStateRecipient {
 	account := lifecycleEnrolled(t, f, admin, lifecycleLogin)
 	_, err := f.service.ActivateUser(ctx, authReq(admin), account.user.ID, account.user.Version)
 	requireNoError(t, err)
-	role := createAssignedTestRole(t, f, "Managed policy", lifecycleHTTPActiveState, account.user.ID)
-	other := createAssignedTestRole(t, f, "Independent reader", lifecycleHTTPActiveState, account.user.ID)
+	role := createAssignedTestRole(t, f, "Managed policy", activeRoleFixtureState, account.user.ID)
+	other := createAssignedTestRole(t, f, "Independent reader", activeRoleFixtureState, account.user.ID)
 	_, err = f.db.Exec(`INSERT INTO public.role_grants(id,role_id,operation) VALUES(gen_random_uuid(),$1,'roles.read'),(gen_random_uuid(),$1,'roles.create'),(gen_random_uuid(),$2,'users.read')`, role, other)
 	requireNoError(t, err)
 	return roleStateRecipient{f, admin, lifecycleLoginFull(t, f, account), role}
@@ -39,7 +39,7 @@ CREATE TRIGGER fail_disable_audit BEFORE INSERT ON public.security_audit FOR EAC
 	onboardingError(t, err, identity.ErrSecurityUnavailable)
 	role, err := x.f.service.GetRole(ctx, authReq(x.recipient), x.role)
 	requireNoError(t, err)
-	if role.Version != 1 || role.State != lifecycleHTTPActiveState {
+	if role.Version != 1 || role.State != activeRoleFixtureState {
 		t.Fatal("audit failure committed state/version")
 	}
 }

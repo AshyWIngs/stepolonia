@@ -16,7 +16,18 @@
 		Referrer-Policy strict-origin-when-cross-origin
 		X-Robots-Tag "noindex, nofollow"
 	}
-	request_body {
+	@image_upload {
+		method POST
+		path_regexp ^/api/v1/admin/content/[^/]+/[^/]+/images/[^/]+$
+	}
+	@other_body not {
+		method POST
+		path_regexp ^/api/v1/admin/content/[^/]+/[^/]+/images/[^/]+$
+	}
+	request_body @image_upload {
+		max_size 5242880
+	}
+	request_body @other_body {
 		max_size 1MB
 	}
 	@private path /health/* /docs /docs/* /openapi* /schemas /schemas/*

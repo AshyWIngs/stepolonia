@@ -6,7 +6,10 @@ import (
 	"fmt"
 )
 
-const finalMigrationVersion int64 = 6
+const (
+	initialSettingsVersion int64 = 7
+	finalMigrationVersion  int64 = 8
+)
 
 type migrationEvent struct {
 	version int64
@@ -22,7 +25,7 @@ func migrationVersion(events []migrationEvent) (int64, error) {
 		}
 		current = next
 	}
-	if current != 0 && current != finalMigrationVersion {
+	if current != 0 && current != initialSettingsVersion && current != finalMigrationVersion {
 		return 0, fmt.Errorf("partial Goose migration set at version %d; recreate the disposable database", current)
 	}
 	return current, nil
