@@ -22,7 +22,6 @@ const glyphs = {
   menu: 'M4 6h16M4 12h16M4 18h16',
   more: 'M5 12h14m-7-7v14',
   add: 'M12 5v14M5 12h14',
-  save: 'M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h12l4 4v12a2 2 0 0 1-2 2ZM7 3v6h9M7 21v-8h10v8',
 } as const
 
 const props = defineProps<{ name: keyof typeof glyphs, iconSvg?: string }>()

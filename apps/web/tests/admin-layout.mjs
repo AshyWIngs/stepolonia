@@ -42,10 +42,17 @@ export async function assertPublishedLocales(page) {
   await language.locator('button[data-language="kk"]').press('Escape')
   assert.equal(await language.getAttribute('open'), null)
   assert.ok(await summary.evaluate(element => element === document.activeElement))
+  const login = page.locator('#admin-login')
+  const password = page.locator('#admin-password')
+  // Password managers can populate an input without sending a Vue input event.
+  await login.evaluate(input => { input.value = 'local-editor' })
+  await password.fill('Unsaved sign-in test value')
   await eachInOrder([['kk', 'Кіру', 'Кіру'], ['ru', 'Вход', 'Войти'], ['pl', 'Zaloguj się', 'Zaloguj się']], async ([locale, title, action]) => {
     await selectInterfaceLanguage(page, locale)
     await heading(page, title).waitFor()
     await page.getByRole('button', { name: action, exact: true }).waitFor()
+    assert.equal(await login.inputValue(), 'local-editor')
+    assert.equal(await password.inputValue(), 'Unsaved sign-in test value')
     await waitForFlag(summary, flags[locale])
   })
   const localized = await page.reload()

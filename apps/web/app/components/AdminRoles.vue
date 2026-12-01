@@ -32,6 +32,7 @@ const namesButton = ref<HTMLButtonElement>()
 const confirmCommand = ref<RoleAction>()
 let confirmationOpener: HTMLButtonElement | undefined
 const namesOpen = ref(false)
+const commandsOpen = ref(false)
 const namesState = ref({ dirty: false, busy: false })
 const controlsLocked = computed(() => busy.value || Boolean(mode.value) || namesOpen.value)
 watch([() => Boolean(mode.value) || namesState.value.dirty, () => busy.value || namesState.value.busy], ([edited, saving]) => {
@@ -81,6 +82,7 @@ async function load(page = 0) {
 
 async function select(role: AccessRole) {
   selected.value = role
+  commandsOpen.value = false
   mode.value = undefined
   clearConflict()
   confirmCommand.value = undefined
@@ -330,19 +332,22 @@ onMounted(() => { void run(() => load()) })
         <h2 id="access-role-title" ref="heading" tabindex="-1"><bdi>{{ roleDisplayName(selected, uiLanguage, roles) }}</bdi></h2>
         <span class="admin-state">{{ translate(`admin.access_state_${selected.state}`) }}</span>
       </header>
-      <div v-show="!namesOpen" class="access-actions role-commands">
-        <button type="button" class="access-primary" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('edit')">{{ translate('admin.roles_edit') }}</button>
-        <button v-if="actions.includes('enable')" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition('enable', $event)">{{ translate('admin.access_enable') }}</button>
-        <details class="role-other-commands">
-          <summary>{{ translate('admin.roles_actions') }}</summary>
-          <div class="access-actions">
-            <button ref="namesButton" type="button" :disabled="busy || Boolean(confirmCommand)" @click="namesOpen = true">{{ translate('admin.role_names_title') }}</button>
-            <button type="button" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('copy')">{{ translate('admin.roles_copy') }}</button>
-            <template v-for="action in actions" :key="action">
-              <button v-if="action !== 'enable'" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition(action, $event)">{{ translate(`admin.access_${action}`) }}</button>
-            </template>
-          </div>
-        </details>
+      <div v-show="!namesOpen" class="role-commands">
+        <div class="access-actions">
+          <button type="button" class="access-primary" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('edit')">{{ translate('admin.roles_edit') }}</button>
+          <button v-if="actions.includes('enable')" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition('enable', $event)">{{ translate('admin.access_enable') }}</button>
+          <button
+            type="button" class="admin-disclosure-trigger" :aria-expanded="commandsOpen" aria-controls="role-other-commands"
+            :disabled="busy || Boolean(confirmCommand)" @click="commandsOpen = !commandsOpen"
+          >{{ translate('admin.roles_actions') }}</button>
+        </div>
+        <div v-show="commandsOpen" id="role-other-commands" class="access-actions role-other-commands">
+          <button ref="namesButton" type="button" :disabled="busy || Boolean(confirmCommand)" @click="namesOpen = true">{{ translate('admin.role_names_title') }}</button>
+          <button type="button" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('copy')">{{ translate('admin.roles_copy') }}</button>
+          <template v-for="action in actions" :key="action">
+            <button v-if="action !== 'enable'" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition(action, $event)">{{ translate(`admin.access_${action}`) }}</button>
+          </template>
+        </div>
       </div>
       <AdminConfirmationDialog
         v-if="confirmCommand" :title="translate(`admin.access_${confirmCommand}`)" :cancel-label="translate('admin.cancel')"
@@ -401,7 +406,7 @@ onMounted(() => { void run(() => load()) })
       <div class="role-edit-actions">
         <AdminDomainHeader
           :title="translate(`admin.roles_${mode}`)" heading-id="role-editor-heading"
-          :save-label="translate('admin.roles_save')" show-save-label
+          :save-label="translate('admin.roles_save')"
           :disabled="busy || incomplete || unchanged || versionConflict"
         >
           <template #actions>
@@ -455,7 +460,8 @@ onMounted(() => { void run(() => load()) })
 .role-directory h2, .role-summary h3, .role-editor h4 { margin-block: .25rem; }
 .role-directory h2 { font-size: 1.125rem; }
 .role-commands, .role-summary { margin-block: .75rem; }
-.role-other-commands > div { margin-block-start: .5rem; }
+.role-commands .access-actions { align-items: flex-start; }
+.role-other-commands { margin-block-start: .5rem; }
 .role-summary section + section { margin-block-start: 1rem; }
 .role-summary ul { list-style: none; margin: 0; padding: 0; }
 .role-summary li { border-block-end: 1px solid var(--admin-border); padding-block: .5rem; }

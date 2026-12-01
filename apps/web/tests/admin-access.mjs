@@ -108,8 +108,31 @@ async function proveIndependentDelegationControls(page) {
 }
 
 async function verifyRoleNames(page, id) {
-  await page.getByText('Role actions', { exact: true }).click()
-  await button(page, 'Role names by language').click()
+  const actions = button(page, 'Role actions')
+  const edit = button(page, 'Edit role policy')
+  const commandsSize = async () => Promise.all([edit, actions].map(control => control.evaluate(element => {
+    const { width, height } = element.getBoundingClientRect()
+    return { width, height }
+  })))
+  const collapsed = await commandsSize()
+  await actions.click()
+  const roleNames = button(page, 'Role names by language')
+  await roleNames.waitFor()
+  assert.equal(await actions.getAttribute('aria-expanded'), 'true')
+  assert.deepEqual(await commandsSize(), collapsed)
+  await roleNames.click()
+  const language = page.getByRole('combobox', { name: 'Language', exact: true })
+  const pickerSupported = await page.evaluate(() => CSS.supports('appearance: base-select') && CSS.supports('selector(::picker(select))'))
+  if (pickerSupported) {
+    await page.locator('#role-name-language:enabled').waitFor()
+    const previousLanguage = await language.inputValue()
+    await language.press('Space')
+    await page.locator('#role-name-language:open').waitFor()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Escape')
+    assert.equal(await language.inputValue(), previousLanguage)
+    assert.ok(await language.evaluate(element => !element.matches(':open') && element === document.activeElement))
+  }
   const field = page.locator('#role-name-translation')
   await field.waitFor()
   const translation = 'Delegation policy reviewer'

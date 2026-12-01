@@ -61,7 +61,7 @@ function change(event: Event) {
       <option v-for="code in field.config.codes" :key="code" :value="code">{{ code }}</option>
     </select>
     <textarea
-      v-else-if="isTextArea" :id="id" :value="String(value ?? '')" rows="4"
+      v-else-if="isTextArea" :id="id" :value="String(value ?? '')" rows="3"
       :readonly="!field.editable" :aria-invalid="invalid || undefined"
       :aria-describedby="describedBy" @input="change"
     />
@@ -82,23 +82,7 @@ function change(event: Event) {
   overflow-wrap: anywhere;
 }
 
-textarea, input, select {
-  box-sizing: border-box;
-  width: 100%;
-  min-width: 0;
-  min-height: 44px;
-  padding: .6rem .75rem;
-  border: 1px solid var(--admin-border);
-  border-radius: .4rem;
-  background: var(--admin-card);
-  color: var(--admin-text);
-  font: inherit;
-}
-
-[aria-invalid='true'] {
-  border-width: 2px;
-  border-color: var(--admin-error);
-}
+textarea, input, select { inline-size: 100%; }
 
 .field-error {
   color: var(--admin-error);

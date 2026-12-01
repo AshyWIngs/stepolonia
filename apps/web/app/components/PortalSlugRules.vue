@@ -178,21 +178,20 @@ defineExpose({ showInvalid, focusActive })
   min-inline-size: 0;
 }
 .slug-controls { align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
-.slug-controls button { min-block-size: 44px; }
-.slug-help summary { cursor: pointer; align-content: center; min-block-size: 44px; }
+.slug-help summary { cursor: pointer; align-content: center; min-block-size: var(--admin-control-size); }
 .slug-help p, .slug-rules output { margin: 0; color: var(--admin-muted); }
 .slug-rules-list { list-style: none; padding: 0; margin: .35rem 0 0; gap: 0; }
 .slug-rule, .slug-rule-labels {
   display: grid;
   align-items: center;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 44px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) var(--admin-control-size);
   gap: .65rem;
   padding: .35rem 0;
 }
 .slug-rule { border-block-start: 1px solid var(--admin-divider); }
 .slug-rule input { inline-size: 100%; }
 .slug-rule-labels { font-size: .875rem; font-weight: 650; color: var(--admin-muted); }
-.slug-remove { inline-size: 44px; }
+.slug-remove { inline-size: var(--admin-control-size); }
 .slug-remove span { font-size: 1.2rem; }
 .slug-rules input[aria-invalid='true'] { border-color: var(--admin-error); }
 @media (width < 36rem) {

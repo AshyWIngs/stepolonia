@@ -394,7 +394,7 @@ onBeforeUnmount(() => {
         <p id="portal-accent-help">{{ translate('admin.settings_accent_help') }} <code>#536f89</code></p>
       </fieldset>
       <AdminDomainHeader
-        :save-label="translate('admin.settings_save_appearance')" show-save-label
+        :save-label="translate('admin.settings_save_appearance')"
         :disabled="publication.saveBlocked('appearance') || accentDraft === editableSettings.settings.accent"
       >
         <template v-if="scopeEdited" #actions><small>{{ translate('admin.draft_unsaved') }}</small></template>
@@ -425,7 +425,7 @@ onBeforeUnmount(() => {
               />
             </fieldset>
             <AdminDomainHeader
-              :save-label="translate('admin.language_flag_save')" show-save-label
+              :save-label="translate('admin.language_flag_save')"
               :disabled="disabled || publication.saveBlocked('language-flags') || !Object.hasOwn(flagUpdates, code)"
             />
             <PortalScopeFeedback v-bind="publication.feedback('language-flags')" @reload="refreshScoped('language-flags')" />
@@ -461,7 +461,7 @@ onBeforeUnmount(() => {
         </div>
       </fieldset>
       <AdminDomainHeader
-        v-if="!editableSettings.has_draft" :save-label="translate('admin.settings_save_changes')" show-save-label
+        v-if="!editableSettings.has_draft" :save-label="translate('admin.settings_save_changes')"
         :disabled="!detailsDirty || publication.saveBlocked('details') || conflict"
       >
         <template v-if="scopeEdited" #actions><small>{{ translate('admin.draft_unsaved') }}</small></template>
@@ -498,7 +498,7 @@ onBeforeUnmount(() => {
         </div>
       </fieldset>
       <AdminDomainHeader
-        :save-label="translate('admin.settings_save_locale_defaults')" show-save-label
+        :save-label="translate('admin.settings_save_locale_defaults')"
         :disabled="!localeDefaultsDirty || publication.saveBlocked('locale-defaults')"
       >
         <template v-if="scopeEdited" #actions><small>{{ translate('admin.draft_unsaved') }}</small></template>
@@ -517,7 +517,7 @@ onBeforeUnmount(() => {
         >
           <template #publication>
             <AdminDomainHeader
-              :save-label="translate('admin.settings_save_slug_rules')" show-save-label
+              :save-label="translate('admin.settings_save_slug_rules')"
               :disabled="!slugRulesDirty || publication.saveBlocked('slug-rules')"
             />
             <p v-if="slugRuleDraft.changedLanguages.value.length">
@@ -560,7 +560,7 @@ onBeforeUnmount(() => {
           <template #publication="{ editing }">
             <AdminDomainHeader
               v-if="(editing || scopeEdited) && !registryRepairRequired && !editableSettings.has_draft"
-              :save-label="translate('admin.settings_save_translations')" show-save-label
+              :save-label="translate('admin.settings_save_translations')"
               :disabled="Boolean(catalogTarget) || !scopeEdited || publication.saveBlocked('catalogs')"
             >
               <template v-if="scopeEdited" #actions><small>{{ translate('admin.draft_unsaved') }}</small></template>
@@ -590,7 +590,7 @@ onBeforeUnmount(() => {
 
 .settings-language-flag { border-block-start: 1px solid var(--admin-divider); }
 .settings-language-flag summary {
-  min-block-size: 44px;
+  min-block-size: var(--admin-control-size);
   align-content: center;
   cursor: pointer;
 }
@@ -618,7 +618,6 @@ onBeforeUnmount(() => {
 .portal-settings :deep(label) { font-weight: 600; }
 .portal-settings :deep(:is(input, select, textarea)) { margin-block: 0; }
 .portal-settings :deep(button:not(.admin-record)) { justify-self: start; }
-.portal-settings :deep(.settings-primary:enabled) { background: var(--admin-action); color: var(--admin-action-text); }
 .portal-settings :deep(.settings-hint), #portal-accent-help { color: var(--admin-muted); font-size: .875rem; }
 
 .portal-settings p {
@@ -657,25 +656,6 @@ onBeforeUnmount(() => {
   border: 0;
 }
 
-.portal-settings :deep(:is(input:not([type='checkbox']), select, textarea)),
-.portal-settings :deep(button:not(.admin-record, .admin-domain-save)) {
-  box-sizing: border-box;
-  max-inline-size: 100%;
-  min-block-size: 44px;
-  min-inline-size: 0;
-  padding: 0.55rem 0.75rem;
-  border: 1px solid var(--admin-border);
-  border-radius: 0.4rem;
-  background: var(--admin-card);
-  color: var(--admin-text);
-  font: inherit;
-}
-
-.portal-settings :focus-visible {
-  outline: 3px solid var(--admin-focus);
-  outline-offset: 3px;
-}
-
 .portal-settings button:not(:disabled) {
   cursor: pointer;
 }
@@ -692,9 +672,4 @@ onBeforeUnmount(() => {
 }
 
 .settings-actions button { overflow-wrap: break-word; }
-
-.portal-settings .settings-primary {
-  background: var(--admin-action);
-  color: var(--admin-action-text);
-}
 </style>

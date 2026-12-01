@@ -7,20 +7,35 @@
   white-space: nowrap;
 }
 
+.registry-builder .builder-icon-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(5rem, max-content);
+  align-items: start;
+  gap: .75rem;
+}
+
 .registry-builder .builder-icon-preview {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: .5rem;
+  gap: .35rem;
+  padding: .65rem;
+  border-radius: var(--admin-control-radius);
+  background: var(--admin-bg);
+  text-align: center;
 }
 
 .registry-builder .builder-icon-sample {
   display: grid;
   place-items: center;
   flex: none;
-  inline-size: 44px;
-  block-size: 44px;
-  border: 1px solid var(--admin-border);
-  border-radius: .4rem;
+  inline-size: 2.25rem;
+  block-size: 2.25rem;
+}
+
+@media (max-width: 40rem) {
+  .registry-builder .builder-icon-layout { grid-template-columns: minmax(0, 1fr); }
+  .registry-builder .builder-icon-preview { flex-direction: row; justify-self: start; }
 }
 
 .registry-builder .builder-icon-editor textarea {
@@ -28,6 +43,12 @@
 }
 
 .registry-builder .builder-icon-editor button { justify-self: start; }
+
+.registry-builder .registry-availability {
+  margin-block-start: 1rem;
+  padding-block-start: 1rem;
+  border-block-start: 1px solid var(--admin-divider);
+}
 
 .registry-builder.builder, .registry-builder .builder, .registry-builder .builder-selection, .registry-builder.builder form, .registry-builder.builder fieldset {
   display: grid;
@@ -54,7 +75,7 @@
   row-gap: .55rem;
 }
 
-.registry-builder.builder button:not(:where(.admin-domain-save)) {
+.registry-builder.builder button {
   justify-self: start;
   white-space: normal;
 }
@@ -113,39 +134,16 @@
   border-block-start: 1px solid var(--admin-divider);
 }
 
-.registry-builder.builder input, .registry-builder.builder select, .registry-builder.builder textarea, .registry-builder.builder button:not(:where(.admin-domain-save)) {
-  box-sizing: border-box;
-  min-height: 44px;
-  min-width: 0;
-  max-width: 100%;
-  padding: .5rem .75rem;
-  border: 1px solid var(--admin-border);
-  border-radius: .4rem;
-  background: var(--admin-card);
-  color: var(--admin-text);
-  font: inherit;
-}
-
 .registry-builder.builder input { margin-bottom: 0; }
 .registry-builder.builder :is(input, select, textarea) { inline-size: 100%; }
 
 .registry-builder.builder textarea { resize: vertical; }
 
-.registry-builder.builder button[type='submit']:not(:where(.admin-domain-save)) {
-  background: var(--admin-action);
-  color: var(--admin-action-text);
-}
-
-.registry-builder.builder :focus-visible:not(:where(.admin-domain-save)) {
-  outline: 3px solid var(--admin-focus);
-  outline-offset: 3px;
-}
-
 .registry-builder .builder-check {
   display: flex;
   align-items: center;
   gap: .55rem;
-  min-block-size: 44px;
+  min-block-size: var(--admin-control-size);
   justify-self: start;
 }
 
@@ -212,8 +210,8 @@
 
 .registry-collection-settings summary {
   box-sizing: border-box;
-  min-block-size: 44px;
-  padding-block: .6rem;
+  min-block-size: var(--admin-control-size);
+  padding-block: var(--admin-control-padding-block);
   cursor: pointer;
 }
 

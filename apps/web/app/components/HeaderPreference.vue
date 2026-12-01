@@ -35,6 +35,11 @@ function handleEscape(event: KeyboardEvent) {
 function focusout(event: FocusEvent) {
   if (!(event.relatedTarget instanceof Node && details.value?.contains(event.relatedTarget))) close(false)
 }
+
+function keepTriggerFocus(event: MouseEvent) {
+  // WebKit can blur the trigger on mouse down without focusing the option.
+  if (event.button === 0 && event.target instanceof Element && event.target.closest('a, button')) event.preventDefault()
+}
 </script>
 
 <template>
@@ -51,7 +56,7 @@ function focusout(event: FocusEvent) {
         <span :id="currentId" class="header-preference-label" :lang="currentLanguage" :dir="currentDirection">{{ current }}</span>
         <slot name="icon"><PreferenceIcon :name="icon" /></slot>
       </summary>
-      <ul class="header-preference-options">
+      <ul class="header-preference-options" @mousedown="keepTriggerFocus">
         <slot :close="close" />
       </ul>
     </details>

@@ -218,15 +218,13 @@ function details(grant: RoleGrant) {
 .role-rules, .rule-filters, .rule-filter, .rule-options { display: grid; gap: .5rem; min-inline-size: 0; }
 .rule-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .rule-filter { max-inline-size: 28rem; }
-.role-rules :is(button, select) { box-sizing: border-box; min-block-size: 44px; max-inline-size: 100%; border: 1px solid var(--admin-border); border-radius: .4rem; padding: .5rem .75rem; background: var(--admin-card); color: var(--admin-text); font: inherit; }
 .role-rules fieldset { min-inline-size: 0; margin: 0; padding: .5rem 0; border: 0; }
 .role-rules legend { padding: 0; font-weight: 650; }
-.role-rules :focus-visible { outline: 3px solid var(--admin-focus); outline-offset: 2px; }
 .role-rules .rule-group { margin-block: .75rem 0; }
 .rule-rows { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
 .rule-row { display: grid; gap: .25rem .5rem; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
 .rule-row + .rule-row { border-block-start: 1px solid var(--admin-divider); }
-.rule-toggle { display: flex; align-items: center; gap: .5rem; min-block-size: 44px; min-inline-size: 0; overflow-wrap: anywhere; }
+.rule-toggle { display: flex; align-items: center; gap: .5rem; min-block-size: var(--admin-control-size); min-inline-size: 0; overflow-wrap: anywhere; }
 .rule-toggle input { flex: none; inline-size: 1.125rem; min-block-size: 0; block-size: 1.125rem; margin: .25rem; accent-color: var(--admin-action); }
 .rule-detail { color: var(--admin-muted); }
 .role-rules .rule-configure { margin-block: .25rem; border-color: transparent; color: var(--admin-action); }

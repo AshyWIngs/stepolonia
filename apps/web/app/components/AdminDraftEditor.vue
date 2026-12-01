@@ -576,26 +576,26 @@ onBeforeUnmount(() => { active = false })
         <output v-if="!publicationRefreshRequired" id="draft-publication-next">{{ translate(publicationHint) }}</output>
         <div v-if="(primaryAction && primaryAction !== 'save') || (metadata.actions.unpublish && draft.publication_id)" class="draft-bar">
           <button
-            v-if="primaryAction === 'publish'" ref="publishButton" type="button" :disabled="locked"
+            v-if="primaryAction === 'publish'" ref="publishButton" type="button" class="admin-primary" :disabled="locked"
             :aria-describedby="directPublishLanguage ? 'draft-publication-next draft-publish-language' : 'draft-publication-next'" @click="publish"
           >{{ translate('admin.content_publish') }}</button>
           <button
-            v-else-if="primaryAction === 'prepare'" type="button" :disabled="locked"
+            v-else-if="primaryAction === 'prepare'" type="button" class="admin-primary" :disabled="locked"
             aria-describedby="draft-publication-next" @click="applyCandidate([selectedLanguage], false)"
           >{{ translate('admin.content_prepare_translation') }}</button>
           <button
-            v-else-if="primaryAction === 'ready-shared'" type="button" :disabled="locked"
+            v-else-if="primaryAction === 'ready-shared'" type="button" class="admin-primary" :disabled="locked"
             aria-describedby="draft-publication-next" @click="applyCandidate([], false)"
           >{{ translate('admin.content_mark_shared') }}</button>
           <button
-            v-else-if="primaryAction === 'adopt-schema'" type="button" :disabled="locked"
+            v-else-if="primaryAction === 'adopt-schema'" type="button" class="admin-primary" :disabled="locked"
             aria-describedby="draft-publication-next" @click="transition('adopt-schema')"
           >{{ translate('admin.content_adopt_schema') }}</button>
           <span v-if="primaryAction === 'publish' && directPublishLanguage" id="draft-publish-language" :lang="directPublishLanguage.code" :dir="directPublishLanguage.direction">
             {{ directPublishLanguage.native_name }}
           </span>
           <button
-            v-if="metadata.actions.unpublish && draft.publication_id" ref="unpublishButton" type="button" class="admin-secondary"
+            v-if="metadata.actions.unpublish && draft.publication_id" ref="unpublishButton" type="button" class="admin-danger"
             :disabled="locked" @click="ask('unpublish')"
           >{{ translate('admin.content_unpublish') }}</button>
         </div>

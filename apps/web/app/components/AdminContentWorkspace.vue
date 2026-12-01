@@ -237,7 +237,7 @@ onBeforeUnmount(() => {
           {{ translate('admin.access_reload') }}
         </button>
         <button
-          v-if="collection.can_create" type="button" class="draft-create"
+          v-if="collection.can_create" type="button" class="admin-primary"
           :disabled="busy" @click="create"
         >{{ translate('admin.content_create') }}</button>
       </div>
@@ -308,40 +308,6 @@ onBeforeUnmount(() => {
 
 .workspace-list-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
-.workspace-list-actions > .draft-create {
-  background: var(--admin-action);
-  color: var(--admin-action-text);
-}
-
-.content-workspace :deep(button:where(:not(.admin-record))) {
-  min-height: 44px;
-  min-width: 0;
-  max-width: 100%;
-  padding: .55rem .8rem;
-  border: 1px solid var(--admin-action);
-  border-radius: .4rem;
-  background: var(--admin-action);
-  color: var(--admin-action-text);
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-
-.content-workspace :deep(.admin-secondary) {
-  background: var(--admin-card);
-  color: var(--admin-text);
-}
-
-.content-workspace :deep(button:disabled) {
-  opacity: .65;
-  cursor: default;
-}
-
-.content-workspace :deep(:focus-visible) {
-  outline: 3px solid var(--admin-focus);
-  outline-offset: 3px;
-}
-
 .draft-list {
   display: grid;
   list-style: none;
@@ -369,6 +335,7 @@ onBeforeUnmount(() => {
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
 }
 

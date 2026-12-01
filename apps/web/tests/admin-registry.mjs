@@ -261,9 +261,9 @@ async function verifyCollectionIconReset(page, name, collection, previousMask) {
   await collectionButton(page, 'registry', name).click()
   await openCollectionSettings(page)
   const input = page.getByLabel('Collection icon (SVG)', { exact: true })
-  assert.match(await page.locator('#registry-icon-help').textContent(), /viewBox="0 0 24 24"\s*·\s*20 × 20 px/u)
+  assert.match(await page.locator('#registry-icon-help').textContent(), /viewBox="0 0 24 24"/u)
   const save = page.getByRole('button', { name: 'Save icon', exact: true })
-  await verifyScopedSaveButton(save, '#registry-collection-icon')
+  await verifyScopedSaveButton(save, '#registry-collection-icon', 'Save icon')
   const path = `/api/v1/admin/content-types/${collection.type_key}/icon`
   const wrongNamespace = '<svg xmlns="urn:example:svg" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20"/></svg>'
   await input.fill(wrongNamespace)

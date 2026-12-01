@@ -18,22 +18,24 @@ const draft = computed({
   get: () => props.modelValue ?? '',
   set: (value: number | string) => emit('update:modelValue', value),
 })
-const description = computed(() => [`${props.id}-current`, `${props.id}-draft`, `${props.id}-range`, props.helpId].filter(Boolean).join(' '))
+const changed = computed(() => props.saved !== undefined && String(draft.value) !== String(props.saved))
+const description = computed(() => [
+  `${props.id}-range`, changed.value && `${props.id}-current`, props.helpId,
+].filter(Boolean).join(' '))
 </script>
 
 <template>
   <fieldset class="policy-field">
     <legend><label :for="id">{{ label }}</label></legend>
-    <div class="policy-values">
-      <span :id="`${id}-current`">
-        <span>{{ translate('admin.policy_current_value') }}</span>
-        <strong>{{ saved }}</strong>
-      </span>
-      <span>
-        <span :id="`${id}-draft`">{{ translate('admin.policy_draft_value') }}</span>
-        <input :id="id" v-model.number="draft" :name="name" type="number" :min="min" :max="max" step="1" required :readonly="busy" :aria-describedby="description">
+    <div class="policy-number">
+      <input
+        :id="id" v-model.number="draft" :name="name" type="number" inputmode="numeric"
+        :min="min" :max="max" step="1" required :readonly="busy" :aria-describedby="description"
+      >
+      <div class="policy-details">
         <small :id="`${id}-range`">{{ translate('admin.policy_allowed_range') }} <bdi>{{ min }}–{{ max }}</bdi></small>
-      </span>
+        <small v-if="changed" :id="`${id}-current`">{{ translate('admin.policy_current_value') }} <strong>{{ saved }}</strong></small>
+      </div>
     </div>
   </fieldset>
 </template>
@@ -48,9 +50,8 @@ const description = computed(() => [`${props.id}-current`, `${props.id}-draft`, 
   border-radius: 0;
 }
 .policy-field legend { padding: 0; font-weight: 650; }
-.policy-values { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; }
-.policy-values > span { display: grid; align-content: start; gap: .25rem; }
-.policy-values > span > :is(span, small) { color: var(--admin-muted); font-size: .875rem; }
-.policy-values strong { padding-block: .5rem; }
-.policy-values input { box-sizing: border-box; min-inline-size: 0; inline-size: 100%; min-block-size: 44px; border: 1px solid var(--admin-border); border-radius: .4rem; padding: .5rem .75rem; background: var(--admin-card); color: var(--admin-text); font: inherit; }
+.policy-number { display: grid; gap: .35rem; }
+.policy-number input { inline-size: min(100%, 10rem); font-variant-numeric: tabular-nums; }
+.policy-details { display: flex; flex-wrap: wrap; column-gap: .85rem; color: var(--admin-muted); }
+.policy-details small { font-size: .875rem; }
 </style>

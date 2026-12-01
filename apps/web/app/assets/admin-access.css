@@ -14,34 +14,6 @@
   gap: .75rem;
 }
 
-.access-panel :is(input, button, select, summary) {
-  box-sizing: border-box;
-  min-width: 0;
-  min-height: 44px;
-  max-width: 100%;
-  border: 1px solid var(--admin-border);
-  border-radius: .4rem;
-  padding: .5rem .75rem;
-  background: var(--admin-card);
-  color: var(--admin-text);
-  font: inherit;
-}
-
-.access-panel :is(button, summary) {
-  cursor: pointer;
-}
-
-.access-panel button[type="submit"] {
-  border-color: var(--admin-action);
-  background: var(--admin-action);
-  color: var(--admin-action-text);
-}
-
-.access-panel :focus-visible {
-  outline: 3px solid var(--admin-focus);
-  outline-offset: 2px;
-}
-
 .access-panel [role="alert"] {
   color: var(--admin-error);
 }
@@ -50,12 +22,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
-}
-
-.access-panel button.access-primary {
-  border-color: var(--admin-action);
-  background: var(--admin-action);
-  color: var(--admin-action-text);
 }
 
 .access-context { margin-block-end: .75rem; }
@@ -119,7 +85,7 @@
   display: flex;
   gap: .5rem;
   align-items: center;
-  min-height: 44px;
+  min-block-size: var(--admin-control-size);
 }
 
 .access-panel .access-check > input {

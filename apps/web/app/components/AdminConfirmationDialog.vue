@@ -17,7 +17,7 @@ onMounted(() => dialog.value?.showModal())
     <p v-if="error" role="alert">{{ error }}</p>
     <div class="confirmation-actions">
       <button type="button" autofocus :disabled="busy" @click="emit('cancel')">{{ cancelLabel }}</button>
-      <button type="button" class="confirmation-submit" :disabled="busy || confirmDisabled" @click="emit('confirm')">{{ confirmLabel ?? title }}</button>
+      <button type="button" class="admin-primary" :disabled="busy || confirmDisabled" @click="emit('confirm')">{{ confirmLabel ?? title }}</button>
     </div>
   </dialog>
 </template>
@@ -37,7 +37,4 @@ onMounted(() => dialog.value?.showModal())
 .admin-confirmation h2 { margin-block: 0 .75rem; }
 .admin-confirmation [role="alert"] { color: var(--admin-error); }
 .confirmation-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: 1rem; }
-.admin-confirmation .confirmation-actions button { min-inline-size: 0; max-inline-size: 100%; min-block-size: 44px; padding: .5rem .75rem; border: 1px solid var(--admin-border); border-radius: .4rem; background: var(--admin-card); color: var(--admin-text); font: inherit; cursor: pointer; }
-.admin-confirmation .confirmation-actions button.confirmation-submit { border-color: var(--admin-action); background: var(--admin-action); color: var(--admin-action-text); }
-.admin-confirmation :focus-visible { outline: 3px solid var(--admin-focus); outline-offset: 2px; }
 </style>

@@ -37,12 +37,12 @@ export async function readPublicSite(context) {
   return result.json()
 }
 
-export async function verifyScopedSaveButton(button, fieldSelector, visibleLabel = '') {
+export async function verifyScopedSaveButton(button, fieldSelector, visibleLabel) {
   await button.waitFor()
-  assert.equal(await button.locator('svg[aria-hidden="true"]').count(), 1)
   assert.equal((await button.textContent()).trim(), visibleLabel)
   const box = await button.boundingBox()
-  assert.ok(box && box.width >= 44 && box.height >= 44)
+  const target = await button.evaluate(() => matchMedia('(pointer: coarse), (max-width: 40rem)').matches ? 44 : 32)
+  assert.ok(box && box.width >= target && box.height >= target)
   assert.ok(await button.evaluate((element, selector) => Boolean(element.form?.querySelector(selector)), fieldSelector))
 }
 

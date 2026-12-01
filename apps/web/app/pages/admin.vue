@@ -506,7 +506,7 @@ onBeforeUnmount(() => {
 
         <form v-if="phase === 'preauth'" class="admin-login-form" :aria-busy="pending" @submit.prevent="signIn">
           <label for="admin-login">{{ t('admin.login') }}</label>
-          <input id="admin-login" name="login" type="text" :value="signInLogin" :readonly="pending" required autocomplete="username" spellcheck="false">
+          <input id="admin-login" name="login" type="text" :defaultValue="signInLogin" :readonly="pending" required autocomplete="username" spellcheck="false">
           <label for="admin-password">{{ t('admin.password') }}</label>
           <input
             id="admin-password" ref="signInPassword" name="password" type="password" required autocomplete="current-password" :readonly="pending"
@@ -589,6 +589,8 @@ onBeforeUnmount(() => {
 </template>
 
 <style src="../assets/admin-records.css"></style>
+<style src="../assets/admin-controls.css"></style>
+<style src="../assets/admin-dropdowns.css"></style>
 
 <style scoped>
 @import '../assets/admin-sign-in.css';

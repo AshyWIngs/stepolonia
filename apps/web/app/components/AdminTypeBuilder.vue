@@ -455,10 +455,12 @@ onBeforeUnmount(() => {
           </li>
         </ul>
       </details>
-      <button
-        v-if="collection" type="button" class="admin-secondary" :disabled="busy || dirty || conflict"
-        @click="availabilityDialog?.showModal()"
-      >{{ translate(collection.enabled ? 'admin.registry_disable' : 'admin.registry_enable') }}</button>
+      <div v-if="collection" class="registry-availability">
+        <button
+          type="button" :class="{ 'admin-danger': collection.enabled }" :disabled="busy || dirty || conflict"
+          @click="availabilityDialog?.showModal()"
+        >{{ translate(collection.enabled ? 'admin.registry_disable' : 'admin.registry_enable') }}</button>
+      </div>
     </details>
     <dialog v-if="collection" ref="availabilityDialog" class="admin-dialog" aria-labelledby="registry-availability-heading">
       <div class="builder">
@@ -466,7 +468,9 @@ onBeforeUnmount(() => {
         <p>{{ translate(collection.enabled ? 'admin.registry_disable_effect' : 'admin.registry_enable_effect') }}</p>
         <div class="registry-field-actions">
           <button type="button" class="admin-secondary" autofocus @click="availabilityDialog?.close()">{{ translate('admin.cancel') }}</button>
-          <button type="button" @click="changeAvailability">{{ translate(collection.enabled ? 'admin.registry_disable' : 'admin.registry_enable') }}</button>
+          <button type="button" :class="collection.enabled ? 'admin-danger-confirm' : 'admin-primary'" @click="changeAvailability">
+            {{ translate(collection.enabled ? 'admin.registry_disable' : 'admin.registry_enable') }}
+          </button>
         </div>
       </div>
     </dialog>

@@ -1,0 +1,115 @@
+.admin-shell {
+  --admin-control-size: 2rem;
+  --admin-control-padding-block: .25rem;
+  --admin-control-font-size: .875rem;
+  --admin-control-radius: .5rem;
+  --admin-field-fill: color-mix(in srgb, var(--admin-text) 6%, var(--admin-card));
+  --admin-field-active-fill: color-mix(in srgb, var(--admin-text) 3%, var(--admin-card));
+  --admin-button-fill: color-mix(in srgb, var(--admin-action) 10%, var(--admin-card));
+}
+
+@media (pointer: coarse), (max-width: 40rem) {
+  .admin-shell {
+    --admin-control-size: 2.75rem;
+    --admin-control-padding-block: .5rem;
+    --admin-control-font-size: 1rem;
+  }
+}
+
+.admin-shell :focus-visible {
+  outline: 2px solid var(--admin-focus);
+  outline-offset: 2px;
+}
+
+:where(.admin-shell) :is(.admin-card, dialog) :where(
+  button, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), select, textarea
+) {
+  box-sizing: border-box;
+  min-block-size: var(--admin-control-size);
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  padding: var(--admin-control-padding-block) .7rem;
+  border: 1px solid transparent;
+  border-radius: var(--admin-control-radius);
+  color: var(--admin-text);
+  font: inherit;
+  font-size: var(--admin-control-font-size);
+  line-height: 1.35;
+}
+
+:where(.admin-shell) :is(.admin-card, dialog) :is(
+  input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), select, textarea
+) {
+  --field-indicator: var(--admin-action);
+  border-color: var(--admin-border);
+  background: var(--admin-field-fill);
+}
+
+.admin-shell :is(input, textarea)::placeholder { color: var(--admin-muted); opacity: 1; }
+.admin-shell :is(input, select, textarea):is([aria-invalid='true'], :user-invalid) {
+  --field-indicator: var(--admin-error);
+  border-color: var(--field-indicator);
+}
+
+:where(.admin-shell) :is(.admin-card, dialog) :is(
+  input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), select, textarea
+):focus {
+  border-color: var(--field-indicator);
+  box-shadow: inset 0 0 0 1px var(--field-indicator);
+  outline: none;
+  background: var(--admin-field-active-fill);
+}
+
+.admin-shell input[type='number'] { appearance: textfield; }
+.admin-shell input[type='number']::-webkit-inner-spin-button,
+.admin-shell input[type='number']::-webkit-outer-spin-button { appearance: none; }
+
+.admin-shell textarea { font-size: 1rem; line-height: 1.55; resize: vertical; }
+.admin-shell :is(input[type='checkbox'], input[type='radio']) { accent-color: var(--admin-action); }
+
+@media (forced-colors: active) {
+  :where(.admin-shell) :is(.admin-card, dialog) :is(
+    input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), select, textarea
+  ):focus {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+:where(.admin-shell) :is(.admin-card, dialog) button:where(:not(.admin-record)) {
+  background: var(--admin-button-fill);
+  border-radius: 999px;
+  padding-inline: .8rem;
+  font-weight: 600;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.admin-shell .admin-card summary {
+  min-block-size: var(--admin-control-size);
+  align-content: center;
+  cursor: pointer;
+}
+
+.admin-shell :is(.admin-card, dialog) button:where(
+  [type='submit']:not(.admin-secondary, .admin-danger), .admin-primary, .access-primary, .settings-primary
+) {
+  background: var(--admin-action);
+  color: var(--admin-action-text);
+}
+
+.admin-shell button.admin-danger {
+  background: var(--admin-error-bg);
+  color: var(--admin-error);
+}
+
+.admin-shell button.admin-danger-confirm {
+  background: var(--admin-error);
+  color: var(--admin-card);
+}
+
+:where(.admin-shell) :is(.admin-card, dialog) button:is(:disabled, [aria-disabled='true']):not(.admin-record) {
+  background: var(--admin-field-fill);
+  color: var(--admin-muted);
+  cursor: default;
+}

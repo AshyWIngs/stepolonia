@@ -220,14 +220,32 @@ onBeforeUnmount(() => {
 
 .rate-fields {
   display: grid;
-  gap: 1rem 2rem;
+  gap: 1rem 1.5rem;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
 }
 
-.rate-scopes { display: flex; flex-wrap: wrap; gap: .25rem .75rem; list-style: none; margin: 0; padding: 0; border-block-end: 1px solid var(--admin-divider); }
-.rate-scopes li { display: grid; gap: .125rem; align-content: start; }
-.rate-scopes button { text-align: start; border-color: transparent; border-radius: 0; }
-.rate-scopes button[aria-pressed="true"] { border-block-end: 3px solid var(--admin-action); background: var(--admin-tint); font-weight: 650; }
+.rate-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .25rem .4rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-block-end: 1px solid var(--admin-divider);
+}
+.rate-scopes li { display: grid; gap: .125rem; align-content: start; min-inline-size: 0; }
+.rate-scopes button {
+  background: transparent;
+  border-radius: var(--admin-control-radius) var(--admin-control-radius) 0 0;
+  border-block-end: 2px solid transparent;
+  color: var(--admin-muted);
+}
+.rate-scopes button[aria-pressed="true"] {
+  border-block-end-color: var(--admin-action);
+  background: var(--admin-tint);
+  color: var(--admin-text);
+}
+.rate-scopes .access-state { justify-self: start; }
 .rate-editor-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .rate-editor-header h2 { margin: 0; }
 

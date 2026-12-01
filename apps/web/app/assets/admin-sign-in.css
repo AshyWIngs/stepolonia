@@ -108,9 +108,11 @@
 }
 .admin-preferences :deep(.header-preference-options) {
   color: var(--admin-text);
-  border-color: var(--admin-divider);
-  box-shadow: 0 .5rem 1.5rem #0002;
+  border-color: var(--admin-menu-border);
+  border-radius: var(--admin-menu-radius);
+  box-shadow: var(--admin-menu-shadow);
 }
+.admin-preferences :deep(.header-preference-options [aria-current]) { background: var(--admin-tint); }
 .admin-preferences :deep(.header-preference-trigger:hover), .admin-preferences .admin-header-action:hover,
 .admin-preferences .admin-header-action[aria-current="page"] { background: #386251; color: white; }
 .admin-shell .admin-header :deep(:focus-visible) { outline-color: #bfddff; }
@@ -137,10 +139,10 @@
   align-items: start;
 }
 
-:where(.admin-navigation) :deep(button), .admin-leave button {
-  min-height: 44px;
+:where(.admin-navigation) :deep(button) {
+  min-block-size: var(--admin-control-size);
   min-width: 0;
-  padding: .5rem .75rem;
+  padding: var(--admin-control-padding-block) .75rem;
   border: 1px solid transparent;
   border-radius: .4rem;
   background: transparent;
@@ -192,10 +194,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: .5rem;
-}
-
-.admin-leave button {
-  border-color: var(--admin-border);
 }
 
 .admin-card {
@@ -260,47 +258,12 @@
   line-height: 1.5;
 }
 
-:is(.admin-card, .admin-step-up) :is(input, button) {
-  box-sizing: border-box;
-  min-height: 44px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 0.55rem 0.8rem;
-  border: 1px solid var(--admin-border);
-  border-radius: 0.4rem;
-  background: var(--admin-card);
-  color: var(--admin-text);
-  font: inherit;
-}
-
-:is(.admin-card, .admin-step-up) input {
+:is(.admin-login-form, .admin-step-up) input {
   width: 100%;
-  margin-bottom: 0.5rem;
+  margin-block-end: .5rem;
 }
 
-:is(.admin-card, .admin-step-up) button {
-  margin-top: 0.25rem;
-  border-color: var(--admin-action);
-  background: var(--admin-action);
-  color: var(--admin-action-text);
-  font-weight: 700;
-  cursor: pointer;
-}
-
-:is(.admin-card, .admin-step-up) button:disabled {
-  opacity: 0.65;
-  cursor: default;
-}
-
-:is(.admin-card, .admin-step-up) .admin-secondary {
-  background: var(--admin-card);
-  color: var(--admin-text);
-}
-
-.admin-shell :deep(:focus-visible) {
-  outline: 3px solid var(--admin-focus);
-  outline-offset: 3px;
-}
+.admin-login-form > button { text-align: center; }
 
 @media (hover: hover) {
   .admin-shell :deep(button:not(:disabled, [aria-disabled="true"])) {

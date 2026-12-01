@@ -329,16 +329,7 @@ defineExpose({ showMissing, focusActive, focusRemoval })
 
 <style scoped>
 .catalog-removal-feedback:not(:empty) { display: grid; gap: .65rem; }
-.catalog-removal-feedback :deep(button) {
-  justify-self: start;
-  min-block-size: 44px;
-  padding: .5rem .75rem;
-  border: 1px solid var(--admin-border);
-  border-radius: .4rem;
-  background: var(--admin-card);
-  color: var(--admin-text);
-  font: inherit;
-}
+.catalog-removal-feedback :deep(button) { justify-self: start; }
 
 .catalog-workspace, .catalog-control, .catalog-editor, .catalog-browser, .catalog-list-pane, .catalog-values {
   display: grid;
@@ -358,7 +349,7 @@ defineExpose({ showMissing, focusActive, focusRemoval })
 .catalog-toolbar .catalog-search { flex: 3 1 17rem; }
 .catalog-toolbar button, .catalog-back, .catalog-options button, .catalog-pagination button {
   justify-self: start;
-  min-block-size: 44px;
+  min-block-size: var(--admin-control-size);
   max-inline-size: 100%;
   overflow-wrap: anywhere;
 }
@@ -375,7 +366,7 @@ defineExpose({ showMissing, focusActive, focusRemoval })
   flex-wrap: wrap;
   gap: .4rem .7rem;
 }
-.catalog-filter { display: flex; align-items: center; min-block-size: 44px; gap: .5rem; }
+.catalog-filter { display: flex; align-items: center; min-block-size: var(--admin-control-size); gap: .5rem; }
 .catalog-filter input { inline-size: auto; margin: 0; }
 .catalog-list-pane { gap: .4rem; }
 .catalog-list-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: .35rem; color: var(--admin-muted); font-size: .875rem; }
@@ -387,6 +378,7 @@ defineExpose({ showMissing, focusActive, focusRemoval })
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
+  line-clamp: 2;
   overflow: hidden;
   overflow-wrap: anywhere;
 }

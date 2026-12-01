@@ -152,14 +152,6 @@ function choose(item: DraftSummary) {
 
 .relation-search input {
   flex: 1 1 12rem;
-  min-width: 0;
-  min-height: 44px;
-  padding: .6rem .75rem;
-  border: 1px solid var(--admin-border);
-  border-radius: .4rem;
-  background: var(--admin-card);
-  color: var(--admin-text);
-  font: inherit;
 }
 
 .relation-control button { justify-self: start; }

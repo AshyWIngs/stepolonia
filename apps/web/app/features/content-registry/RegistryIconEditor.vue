@@ -41,20 +41,22 @@ defineExpose({ focusInput, focusStatus })
     />
     <div class="builder-control builder-icon-editor">
       <label for="registry-collection-icon" :class="{ 'builder-icon-label--named': existing }">{{ translate('admin.registry_icon') }}</label>
-      <div class="builder-icon-preview">
-        <span v-if="!previewUnavailable" class="builder-icon-sample" data-testid="collection-icon-preview"><AdminIcon name="collection" :icon-svg="previewIcon" /></span>
-        <span v-else>{{ translate('admin.svg_preview_unavailable') }}</span>
+      <div class="builder-icon-layout">
+        <textarea
+          id="registry-collection-icon" ref="input" v-model="draft" :readonly="busy" maxlength="4096" rows="4"
+          dir="ltr" spellcheck="false" :aria-invalid="invalid || undefined"
+          :aria-describedby="invalid ? 'registry-icon-help registry-icon-error' : 'registry-icon-help'"
+          @input="emit('edited')"
+        />
+        <div class="builder-icon-preview">
+          <span class="builder-hint">{{ translate('admin.registry_icon_preview') }}</span>
+          <span v-if="!previewUnavailable" class="builder-icon-sample" data-testid="collection-icon-preview"><AdminIcon name="collection" :icon-svg="previewIcon" /></span>
+          <span v-else class="builder-hint">{{ translate('admin.svg_preview_unavailable') }}</span>
+        </div>
       </div>
       <p id="registry-icon-help" class="builder-hint">
-        {{ translate('admin.registry_icon_help') }}
-        <br><code>viewBox="0 0 24 24"</code> · 20 × 20 px
+        {{ translate('admin.registry_icon_help') }} <code>viewBox="0 0 24 24"</code>
       </p>
-      <textarea
-        id="registry-collection-icon" ref="input" v-model="draft" :readonly="busy" maxlength="4096" rows="4"
-        dir="ltr" spellcheck="false" :aria-invalid="invalid || undefined"
-        :aria-describedby="invalid ? 'registry-icon-help registry-icon-error' : 'registry-icon-help'"
-        @input="emit('edited')"
-      />
       <p v-if="invalid" id="registry-icon-error" role="alert">
         {{ translate('admin.registry_icon_invalid') }}
         <code>xmlns="{{ svgNamespace }}"</code>
