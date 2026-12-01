@@ -44,12 +44,9 @@ export function usePublicContent() {
 
   async function home(code: string) {
     const { selected, languages } = await language(code)
-    const [{ data, response }, sections] = await Promise.all([
-      request(() => client.getHomeIntro({ query: { language: selected.code } })),
-      homeSections(selected.code),
-    ])
+    const { data, response } = await request(() => client.getHome({ query: { language: selected.code } }))
     if (!data) throw publicError(response.status)
-    return { language: selected, languages, intro: data.intro, sectionOrder: data.section_order, sections }
+    return { language: selected, languages, intro: data.intro, sectionOrder: data.section_order, sections: data.sections }
   }
 
   async function collectionAvailable(namespace: ContentNamespace, language: string) {

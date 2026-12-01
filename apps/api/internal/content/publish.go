@@ -39,11 +39,8 @@ func publishCandidate(ctx context.Context, tx *sql.Tx, state *DraftState, schema
 	if err != nil {
 		return err
 	}
-	for locale, local := range candidate.Locales {
-		relations := append(append([]Relation{}, candidate.Relations...), local.Relations...)
-		if err := checkCandidateRelations(ctx, tx, schema, relations, locale, true, readable); err != nil {
-			return err
-		}
+	if err := checkPublicationRelations(ctx, tx, *state, schema, candidate, options.Locales, readable); err != nil {
+		return err
 	}
 	id, err := storePublication(ctx, tx, *state, schema, candidate)
 	if err != nil {

@@ -82,6 +82,8 @@ func privateOperationSchema(registry huma.Registry, path string, rt route) *huma
 		op.Parameters = append(op.Parameters, &huma.Param{Name: "id", In: openAPIPathParameter, Required: true, Description: "Target " + target + " UUID; never selects the actor or grants permissions.", Schema: uuidSchema(exampleUUID)})
 	}
 	switch rt.operationID {
+	case portalHomeCandidatesOperation:
+		op.Parameters = append(op.Parameters, portalHomeCandidateParameters()...)
 	case readLanguagesOperation:
 		op.Parameters = append(op.Parameters, &huma.Param{Name: languageCodeField, In: openAPIQueryParameter, Description: "Optional BCP 47 code. An unknown code returns an empty list.", Schema: languageCodeSchema()})
 	case readLanguageDefinitionOperation:
@@ -292,6 +294,7 @@ func privateSchemas() map[string]*huma.Schema {
 	addLifecycleSchemas(schemas)
 	addRoleSchemas(schemas)
 	addContentMetadataSchemas(schemas)
+	addPortalHomeCandidateSchemas(schemas)
 	addRegistrySchemas(schemas)
 	schemas[contentAssigneesSchema] = contentAssigneesResultSchema()
 	schemas[createdDraftSchema] = createdDraftResultSchema()
@@ -520,7 +523,7 @@ func authNotFoundDescription(operationID string) string {
 		return " Item is missing, belongs to a different collection or is outside the actor's authorized update scope."
 	case readDraftOperation, readDraftMetadataOperation:
 		return " Item is missing, belongs to a different collection or is outside the actor's authorized read scope."
-	case readPortalHomeOperation:
+	case readPortalHomeOperation, portalHomeCandidatesOperation:
 		return " The installation has no designated homepage item, or the item is unavailable to the actor."
 	case replaceContentAssigneesOperation:
 		return " Item is missing, belongs to a different type or is outside authorized assignment scope, or a recipient is missing or outside the delegation envelope."
@@ -534,7 +537,7 @@ func authConflictDescription(operationID string) string {
 	case replaceContentAssigneesOperation:
 		return " The item version differs or a recipient in scope is inactive."
 	case saveDraftOperation:
-		return " The expected item version or pinned schema differs. Reload before editing again."
+		return " The expected item version or pinned schema differs, or a selected homepage target or translation is no longer available."
 	case createDraftOperation:
 		return " The expected schema differs from the current collection schema."
 	case replaceSessionPolicyOperation, replaceRatePolicyOperation:
@@ -617,7 +620,7 @@ func authTag(rt route) string {
 		return usersTag
 	case readContentAssigneesOperation, replaceContentAssigneesOperation:
 		return contentAssigneesTag
-	case readPortalHomeOperation, createDraftOperation, listDraftsOperation, listCollectionsOperation, readDraftMetadataOperation, readDraftOperation, saveDraftOperation, readySharedOperation, readyLocaleOperation, publishOperation, adoptSchemaOperation, unpublishOperation:
+	case readPortalHomeOperation, portalHomeCandidatesOperation, createDraftOperation, listDraftsOperation, listCollectionsOperation, readDraftMetadataOperation, readDraftOperation, saveDraftOperation, readySharedOperation, readyLocaleOperation, publishOperation, adoptSchemaOperation, unpublishOperation:
 		return contentDraftTag
 	case readSettingsOperation, applySettingsOperation, appearanceSettingsOperation, languageFlagSettingsOperation, portalDetailsSettingsOperation, localeDefaultsSettingsOperation, slugRulesSettingsOperation, catalogSettingsOperation, readLanguagesOperation, readLanguageDefinitionOperation, saveLanguageOperation, languageAvailabilityOperation:
 		return settingsTag

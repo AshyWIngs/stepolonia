@@ -42,9 +42,20 @@ func (r *PublicReader) GetHomeIntro(ctx context.Context, language string) (Publi
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	home, err := readPublicHomeIntro(ctx, tx, code)
+	if err != nil {
+		return PublicHome{}, err
+	}
+	if err = tx.Commit(); err != nil {
+		return PublicHome{}, homeIntroReadError(err)
+	}
+	return home, nil
+}
+
+func readPublicHomeIntro(ctx context.Context, tx *sql.Tx, code string) (PublicHome, error) {
 	var published bool
 	var title, body, sectionOrder sql.NullString
-	err = tx.QueryRowContext(ctx, `
+	err := tx.QueryRowContext(ctx, `
 SELECT intro.language_code IS NOT NULL, intro.title, intro.body, layout.section_order
 FROM public.public_languages AS language
 LEFT JOIN public.public_home_intro AS intro ON intro.language_code = language.code
@@ -58,9 +69,6 @@ WHERE language.code = $1`, code).Scan(&published, &title, &body, &sectionOrder)
 	}
 	if published && (!title.Valid || !body.Valid) {
 		return PublicHome{}, problem(Unavailable, invalidPublicProjectionCode)
-	}
-	if err = tx.Commit(); err != nil {
-		return PublicHome{}, homeIntroReadError(err)
 	}
 	home := PublicHome{SectionOrder: HomeEventsFirst}
 	if HomeSectionOrder(sectionOrder.String) == HomeArticlesFirst {

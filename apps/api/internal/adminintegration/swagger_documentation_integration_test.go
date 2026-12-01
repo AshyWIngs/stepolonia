@@ -97,7 +97,8 @@ const assert = require('node:assert/strict');
   const contentAssignees=contentDraft+'/assignees';
   const contentImageUpload=contentDraft+'/images/{field_id}';
   const contentTypes='/api/v1/admin/content-types';
-  const contentMetadataPaths=[contentTypes+'/renderers',contentDraft+'/schema'];
+  const portalHome='/api/v1/admin/portal-home';
+  const contentMetadataPaths=[contentTypes+'/renderers',contentDraft+'/schema',portalHome,portalHome+'/candidates'];
   const managedCollection=contentTypes+'/{type_key}';
   const collectionAvailability=managedCollection+'/availability';
   const collectionCommands=['fields','icon'].map(action=>managedCollection+'/'+action);
@@ -148,7 +149,7 @@ const assert = require('node:assert/strict');
   const otherPaths=[contentCollection,contentDraft,contentAssignees,contentTypes,managedCollection,collectionAvailability,sessionPolicy,ratePolicy,uiEntry,uiCatalog,...contentMetadataPaths,...contentCommands,...collectionCommands,...settingsPaths,...settingsCommands,...accountReads,...accountWrites];
   assert.deepEqual(Object.keys(privateSpec.paths).filter(p=>!p.startsWith('/api/v1/admin/auth/')&&!userPaths.includes(p)&&!rolePaths.includes(p)&&!otherPaths.includes(p)),[]);
   assert.equal(await page.locator('.topbar select option:checked').textContent(),'All operations');
-  for(const id of ['adminUIEntry','adminUICatalog','settingsExportLanguages','settingsExportLanguageDefinition','settingsSaveLanguage','settingsSetLanguageAvailability','contentUploadImage','getContentImage']){
+  for(const id of ['adminUIEntry','adminUICatalog','settingsExportLanguages','settingsExportLanguageDefinition','settingsSaveLanguage','settingsSetLanguageAvailability','contentUploadImage','getContentImage','getHome','contentListPortalHomeCandidates']){
    await page.locator('[id$="-'+id+'"]').waitFor();
   }
   await page.locator('.topbar select').selectOption({label:'Private Administration API'});

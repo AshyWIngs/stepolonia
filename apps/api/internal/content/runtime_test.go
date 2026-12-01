@@ -61,7 +61,7 @@ func createHomeRuntimeFixture(t *testing.T, db *sql.DB, s *Service) {
 	ctx := context.Background()
 	input := initialType()
 	input.Key = portalHomeTypeKey
-	input.RouteNamespace = "collection-portal-home"
+	input.RouteNamespace = fixtureHomeNamespace
 	const orderField = "home_sections_order"
 	input.Fields = append(input.Fields, Definition{
 		Key: orderField, Kind: kindEnum, Scope: scopeLocalized, Visibility: visibilityPublic,

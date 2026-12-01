@@ -60,6 +60,12 @@ func (e *DraftEditor) runCandidate(ctx context.Context, req identity.AuthRequest
 		readable := func(relation Relation) (bool, error) {
 			return canReadRelation(ctx, tx, session, relation)
 		}
+		if operation == identity.OpContentPublish {
+			readable, err = readHomeAwareRelations(ctx, tx, session, itemID, schema)
+			if err != nil {
+				return auditedCandidateError(databaseError(err))
+			}
+		}
 		if err := command(ctx, tx, &state, schema, readable); err != nil {
 			return auditedCandidateError(databaseError(err))
 		}

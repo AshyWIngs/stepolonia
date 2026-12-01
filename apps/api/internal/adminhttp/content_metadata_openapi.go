@@ -44,6 +44,11 @@ func addContentMetadataSchemas(schemas map[string]*huma.Schema) {
 				Language: "pl", Slug: "warsztaty", CanonicalURL: "/pl/articles/warsztaty",
 			})},
 			"ready_locales": {Type: huma.TypeArray, Items: stringSchema("Language code with current readiness."), Description: "Enabled locales approved for the draft's current sequences, schema and language generation."},
+			"home_curation_locks": {
+				Type: huma.TypeObject, Description: "Homepage sections that cannot be edited, keyed by content language.",
+				AdditionalProperties: &huma.Schema{Type: huma.TypeArray, MaxItems: new(2),
+					Items: &huma.Schema{Type: huma.TypeString, Enum: []any{"articles", "events"}}},
+			},
 		}, []string{itemIDField, schemaNoField, draftVersionField, currentSchemaField, contentFieldsProperty, "actions", "published", "ready_locales"},
 		content.DraftMetadata{ItemID: exampleUUID, SchemaNo: 1, Version: 2, CurrentSchemaNo: 2, Fields: []content.DraftFieldMetadata{field},
 			Actions: content.DraftActions{Ready: true}, Published: []content.PublicTranslation{}, ReadyLocales: []string{}},

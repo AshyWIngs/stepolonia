@@ -69,6 +69,9 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 		return err
 	}
 	definitions := contract.definitions()
+	if version < homeCurationVersion {
+		excludeSchemaObjects(definitions, "public_home_curation")
+	}
 	if version < homeSectionOrderVersion {
 		excludeSchemaObjects(definitions, "public_home_section_order")
 	}

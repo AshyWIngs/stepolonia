@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the published homepage and section cards
+         * @description Returns the homepage in the exact requested content language. Each section shows up to three visible cards in the published manual order, or the latest publications in automatic mode. A manual section may remain empty when its cards are unavailable. A missing introduction is null. The response requires no session and uses Cache-Control: no-store.
+         */
+        get: operations["getHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/home-intro": {
         parameters: {
             query?: never;
@@ -234,6 +254,18 @@ export interface components {
              */
             section_order: "events_first" | "articles_first";
         };
+        /** @description The published homepage introduction, section order and visible cards read from the same snapshot. */
+        HomeResponse: {
+            /** @description Published introduction, or null when no introduction is available in this language. */
+            intro: components["schemas"]["PublicHomeIntro"] | null;
+            /**
+             * @description Order of the homepage sections in this language. Events appear first if no order is published.
+             * @enum {string}
+             */
+            section_order: "events_first" | "articles_first";
+            /** @description Available sections in display order. A section may have no visible cards. */
+            sections: components["schemas"]["PublicHomeSection"][];
+        };
         /** @description Published UI language metadata used for catalog selection and text direction. */
         Language: {
             /**
@@ -288,6 +320,16 @@ export interface components {
             body: string;
             /** @description Published introduction title in the requested language. */
             title: string;
+        };
+        /** @description An ordered set of currently visible cards on the published homepage. */
+        PublicHomeSection: {
+            /** @description Up to three published cards, ordered for the selected section and language. */
+            items: components["schemas"]["PublicItem"][];
+            /**
+             * @description Public route namespace for the section.
+             * @enum {string}
+             */
+            namespace: "events" | "articles";
         };
         /**
          * @description A published content snapshot for one exact language and pinned Registry schema. Only public fields and publicly resolvable relations are returned. Detail responses may include their sealed display labels. Optional absent scalar values are omitted from maps, and values never use JSON null.
@@ -988,6 +1030,83 @@ export interface operations {
                      *       "status": 409,
                      *       "detail": "The published version has changed.",
                      *       "code": "version_conflict"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
+    getHome: {
+        parameters: {
+            query: {
+                /** @description Required BCP 47 language for the homepage and its cards, with no content fallback. */
+                language: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The introduction and ordered sections in the requested content language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResponse"];
+                };
+            };
+            /** @description Missing, repeated, empty, unsupported or malformed query parameters return code invalid_parameters. A malformed language tag returns code invalid_language. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The requested content language is unknown or disabled. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["PublicProblem"];

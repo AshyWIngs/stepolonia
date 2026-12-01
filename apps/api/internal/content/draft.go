@@ -79,18 +79,25 @@ func (s *Service) SaveDraft(ctx context.Context, actor Actor, item string, expec
 		if err := s.authorize(ctx, tx, actor, string(identity.OpContentUpdate), state.TypeID, item, patchKeys(schema, patch)); err != nil {
 			return err
 		}
-		for _, relation := range patch.Relations {
-			if err := s.authorizeRelations(ctx, tx, actor, schema, []Relation{relation}, relation.Locale, false); err != nil {
-				return err
-			}
-		}
-		if err := applyDraftPatch(ctx, tx, &state, schema, patch, nil, nil); err != nil {
+		if err := s.applyServiceDraftPatch(ctx, tx, actor, &state, schema, patch); err != nil {
 			return err
 		}
 		out, err = s.commandResponse(ctx, tx, actor, item)
 		return err
 	})
 	return out, err
+}
+
+func (s *Service) applyServiceDraftPatch(ctx context.Context, tx *sql.Tx, actor Actor, state *DraftState, schema TypeSchema, patch DraftPatch) error {
+	if err := checkHomeCurationPatch(ctx, tx, *state, schema, patch, homeCurationWriteAccess{}); err != nil {
+		return err
+	}
+	for _, relation := range patch.Relations {
+		if err := s.authorizeRelations(ctx, tx, actor, schema, []Relation{relation}, relation.Locale, false); err != nil {
+			return err
+		}
+	}
+	return applyDraftPatch(ctx, tx, state, schema, patch, nil, nil)
 }
 func patchKeys(schema TypeSchema, patch DraftPatch) []string {
 	keys := append([]string{}, patch.UnsetShared...)

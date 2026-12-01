@@ -130,6 +130,45 @@
         ],
         "type": "object"
       },
+      "HomeResponse": {
+        "additionalProperties": false,
+        "description": "The published homepage introduction, section order and visible cards read from the same snapshot.",
+        "properties": {
+          "intro": {
+            "description": "Published introduction, or null when no introduction is available in this language.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PublicHomeIntro"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "section_order": {
+            "description": "Order of the homepage sections in this language. Events appear first if no order is published.",
+            "enum": [
+              "events_first",
+              "articles_first"
+            ],
+            "type": "string"
+          },
+          "sections": {
+            "description": "Available sections in display order. A section may have no visible cards.",
+            "items": {
+              "$ref": "#/components/schemas/PublicHomeSection"
+            },
+            "maxItems": 2,
+            "type": "array"
+          }
+        },
+        "required": [
+          "sections",
+          "intro",
+          "section_order"
+        ],
+        "type": "object"
+      },
       "Language": {
         "additionalProperties": false,
         "description": "Published UI language metadata used for catalog selection and text direction.",
@@ -236,6 +275,33 @@
         "required": [
           "title",
           "body"
+        ],
+        "type": "object"
+      },
+      "PublicHomeSection": {
+        "additionalProperties": false,
+        "description": "An ordered set of currently visible cards on the published homepage.",
+        "properties": {
+          "items": {
+            "description": "Up to three published cards, ordered for the selected section and language.",
+            "items": {
+              "$ref": "#/components/schemas/PublicItem"
+            },
+            "maxItems": 3,
+            "type": "array"
+          },
+          "namespace": {
+            "description": "Public route namespace for the section.",
+            "enum": [
+              "events",
+              "articles"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "namespace",
+          "items"
         ],
         "type": "object"
       },
@@ -1787,6 +1853,159 @@
         ]
       }
     },
+    "/api/v1/home": {
+      "get": {
+        "description": "Returns the homepage in the exact requested content language. Each section shows up to three visible cards in the published manual order, or the latest publications in automatic mode. A manual section may remain empty when its cards are unavailable. A missing introduction is null. The response requires no session and uses Cache-Control: no-store.",
+        "operationId": "getHome",
+        "parameters": [
+          {
+            "description": "Required BCP 47 language for the homepage and its cards, with no content fallback.",
+            "explode": false,
+            "in": "query",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "description": "Required BCP 47 language for the homepage and its cards, with no content fallback.",
+              "examples": [
+                "pl"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "empty": {
+                    "summary": "An active language with an empty section",
+                    "value": {
+                      "intro": null,
+                      "section_order": "events_first",
+                      "sections": [
+                        {
+                          "namespace": "articles",
+                          "items": []
+                        }
+                      ]
+                    }
+                  },
+                  "published": {
+                    "summary": "An articles section with a published Polish card",
+                    "value": {
+                      "intro": {
+                        "title": "Polskie historie",
+                        "body": "Poznaj historie polskich rodzin."
+                      },
+                      "section_order": "articles_first",
+                      "sections": [
+                        {
+                          "namespace": "articles",
+                          "items": [
+                            {
+                              "item_id": "11111111-1111-4111-8111-111111111111",
+                              "type_key": "article",
+                              "schema_no": "1",
+                              "publication_id": "22222222-2222-4222-8222-222222222222",
+                              "language": "pl",
+                              "slug": "welcome-to-stepolonia",
+                              "canonical_url": "/pl/articles/welcome-to-stepolonia",
+                              "translations": [
+                                {
+                                  "language": "pl",
+                                  "slug": "welcome-to-stepolonia",
+                                  "canonical_url": "/pl/articles/welcome-to-stepolonia"
+                                }
+                              ],
+                              "shared": {},
+                              "localized": {
+                                "body": {
+                                  "kind": "markdown",
+                                  "value": "Historie polskiej społeczności i zapowiedzi **wydarzeń**."
+                                },
+                                "slug": {
+                                  "kind": "string",
+                                  "value": "welcome-to-stepolonia"
+                                },
+                                "title": {
+                                  "kind": "string",
+                                  "value": "Polska społeczność w Kazachstanie"
+                                }
+                              },
+                              "relations": []
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResponse"
+                }
+              }
+            },
+            "description": "The introduction and ordered sections in the requested content language."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "The request parameters are invalid.",
+                  "code": "invalid_parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Missing, repeated, empty, unsupported or malformed query parameters return code invalid_parameters. A malformed language tag returns code invalid_language."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "The requested resource was not found.",
+                  "code": "content_not_found"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "The requested content language is unknown or disabled. Code content_not_found."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": "A required dependency is unavailable.",
+                  "code": "database_unavailable"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery."
+          }
+        },
+        "summary": "Get the published homepage and section cards",
+        "tags": [
+          "published-content"
+        ]
+      }
+    },
     "/api/v1/home-intro": {
       "get": {
         "description": "Returns the homepage introduction and section order in the exact requested content language. An active language without a published introduction returns intro null. Events appear first without a published order. The response requires no session and is served with Cache-Control: no-store.",
@@ -2248,7 +2467,7 @@
       "name": "content-languages"
     },
     {
-      "description": "Published homepage introduction, public collection items and canonical content addresses.",
+      "description": "Published homepage and section cards, public collection items and canonical content addresses.",
       "name": "published-content"
     }
   ]

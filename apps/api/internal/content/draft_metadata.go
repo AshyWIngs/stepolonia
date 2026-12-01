@@ -42,14 +42,15 @@ func (DraftFieldMetadata) TransformSchema(_ huma.Registry, schema *huma.Schema) 
 }
 
 type DraftMetadata struct {
-	ItemID          string               `json:"item_id"`
-	SchemaNo        int64                `json:"schema_no,string"`
-	Version         int64                `json:"version,string"`
-	CurrentSchemaNo int64                `json:"current_schema_no,string"`
-	Fields          []DraftFieldMetadata `json:"fields"`
-	Actions         DraftActions         `json:"actions"`
-	Published       []PublicTranslation  `json:"published"`
-	ReadyLocales    []string             `json:"ready_locales"`
+	ItemID            string               `json:"item_id"`
+	SchemaNo          int64                `json:"schema_no,string"`
+	Version           int64                `json:"version,string"`
+	CurrentSchemaNo   int64                `json:"current_schema_no,string"`
+	Fields            []DraftFieldMetadata `json:"fields"`
+	Actions           DraftActions         `json:"actions"`
+	Published         []PublicTranslation  `json:"published"`
+	ReadyLocales      []string             `json:"ready_locales"`
+	HomeCurationLocks map[string][]string  `json:"home_curation_locks,omitempty" doc:"Homepage sections that cannot be edited in a content language. Values use the articles or events namespace."`
 }
 
 type DraftActions struct {
@@ -103,15 +104,22 @@ func (e *DraftEditor) ReadDraftMetadata(ctx context.Context, req identity.AuthRe
 		if err != nil {
 			return err
 		}
-		if err := loadDraftActionHints(ctx, tx, session, &out); err != nil {
-			return err
-		}
-		return loadDraftLanguageStatus(ctx, tx, &out)
+		return loadDraftMetadataStatus(ctx, tx, session, access, &out)
 	})
 	if err != nil {
 		return DraftMetadata{}, err
 	}
 	return out, nil
+}
+
+func loadDraftMetadataStatus(ctx context.Context, tx *sql.Tx, session identity.Session, access identity.ContentItemAccess, out *DraftMetadata) error {
+	if err := loadDraftActionHints(ctx, tx, session, out); err != nil {
+		return err
+	}
+	if err := loadHomeCurationLocks(ctx, tx, session, access, out); err != nil {
+		return err
+	}
+	return loadDraftLanguageStatus(ctx, tx, out)
 }
 
 func loadDraftLanguageStatus(ctx context.Context, tx *sql.Tx, out *DraftMetadata) error {

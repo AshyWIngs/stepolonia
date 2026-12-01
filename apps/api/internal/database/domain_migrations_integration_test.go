@@ -150,7 +150,7 @@ func TestDomainMigrationsPartialPrefixesIntegration(t *testing.T) {
 }
 
 func TestDomainMigrationsForeignHistoryIntegration(t *testing.T) {
-	for _, versions := range [][]int{{12}, {1, 3}} {
+	for _, versions := range [][]int{{14}, {1, 3}} {
 		t.Run(fmt.Sprint(versions), func(t *testing.T) {
 			db, role := domainQAFixture(t)
 			files := fstest.MapFS{}
@@ -167,7 +167,7 @@ func TestDomainMigrationsForeignHistoryIntegration(t *testing.T) {
 }
 
 func TestDomainMigrationsLaterConflictPreflightIntegration(t *testing.T) {
-	for _, table := range []string{"security_audit", "grant_fields", "content_fields", "site_revisions", "content_item_assignments", "public_home_section_order"} {
+	for _, table := range []string{"security_audit", "grant_fields", "content_fields", "site_revisions", "content_item_assignments", "public_home_section_order", "public_home_curation"} {
 		t.Run(table, func(t *testing.T) {
 			db, role := domainQAFixture(t)
 			_, err := db.Exec("CREATE TABLE public." + pgx.Identifier{table}.Sanitize() + " (foreign_payload text)")

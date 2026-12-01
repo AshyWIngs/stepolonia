@@ -60,6 +60,9 @@ func resolveContentEditorRoute(path, method string) (route, routeTarget, bool) {
 	if path == portalHomePath {
 		return readPortalHomeRoute, routeTarget{path: path}, true
 	}
+	if path == portalHomeCandidatesPath {
+		return portalHomeCandidatesRoute, routeTarget{path: path}, true
+	}
 	if target, ok := createDraftTarget(path); ok {
 		return routeForMethod(method, collectionDraftRoutes), target, true
 	}
@@ -178,7 +181,7 @@ func routeMethods(path string) string {
 		return http.MethodPost
 	case sessionPolicyPath, contentAssigneesPath:
 		return "GET, PUT"
-	case roleGrantOptionsPath, draftMetadataPath, registryRenderersPath, adminEntryPath, adminCatalogPath, portalHomePath:
+	case roleGrantOptionsPath, draftMetadataPath, registryRenderersPath, adminEntryPath, adminCatalogPath, portalHomePath, portalHomeCandidatesPath:
 		return http.MethodGet
 	case contentCollectionsPath, ratePolicyPath:
 		return "GET, POST"

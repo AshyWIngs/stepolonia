@@ -1,5 +1,6 @@
 import { isManagedImage } from './markdown-urls'
 import { AdminContentError, administrationRequest, checkedAdministrationResponse } from './admin-request'
+import type { HomeSectionName } from './portal-home'
 
 export interface CollectionChoice {
   type_id: string
@@ -69,6 +70,7 @@ export interface EditorMetadata {
   actions: { shared_ready: boolean, ready: boolean, publish: boolean, unpublish: boolean, adopt: boolean }
   published: { language: string, canonical_url: string }[]
   ready_locales: string[]
+  home_curation_locks?: Record<string, HomeSectionName[]>
 }
 
 interface ScalarPatch {

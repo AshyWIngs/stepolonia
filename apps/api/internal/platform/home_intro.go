@@ -20,13 +20,17 @@ type homeIntroResponse content.PublicHome
 
 func (homeIntroResponse) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
 	schema.Description = "The published homepage introduction and the order of the homepage sections for an active content language."
+	nullableHomeIntro(schema)
+	return schema
+}
+
+func nullableHomeIntro(schema *huma.Schema) {
 	// Huma's nullable tag supports scalars. Describe the nullable object with a union.
 	intro := schema.Properties["intro"]
 	schema.Properties["intro"] = &huma.Schema{
 		Description: intro.Description,
 		OneOf:       []*huma.Schema{{Ref: intro.Ref}, {Type: huma.TypeNull}},
 	}
-	return schema
 }
 
 type homeIntroOutput struct{ Body homeIntroResponse }
@@ -50,9 +54,7 @@ func registerHomeIntro(api huma.API, reader *content.PublicReader, logger *slog.
 }
 
 func homeIntroResponses(api huma.API) map[string]*huma.Response {
-	responses := problemResponses(api, 400, 404, 503)
-	responses["400"].Description = "Missing, repeated, empty, unsupported or malformed query parameters return code invalid_parameters. A malformed language tag returns code invalid_language."
-	responses["404"].Description = "The requested content language is unknown or disabled. Code content_not_found."
+	responses := homeProblemResponses(api)
 	responses["200"] = &huma.Response{
 		Description: "The introduction and section order in the requested language. Intro is null when absent.",
 		Content: map[string]*huma.MediaType{
@@ -70,5 +72,12 @@ func homeIntroResponses(api huma.API) map[string]*huma.Response {
 			},
 		},
 	}
+	return responses
+}
+
+func homeProblemResponses(api huma.API) map[string]*huma.Response {
+	responses := problemResponses(api, http.StatusBadRequest, http.StatusNotFound, http.StatusServiceUnavailable)
+	responses["400"].Description = "Missing, repeated, empty, unsupported or malformed query parameters return code invalid_parameters. A malformed language tag returns code invalid_language."
+	responses["404"].Description = "The requested content language is unknown or disabled. Code content_not_found."
 	return responses
 }

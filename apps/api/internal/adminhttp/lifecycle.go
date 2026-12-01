@@ -66,6 +66,11 @@ func userPage(query string) (identity.UserPage, error) {
 	return identity.UserPage{Limit: limit, Offset: offset}, err
 }
 
+const (
+	pageLimitParameter  = "limit"
+	pageOffsetParameter = "offset"
+)
+
 func boundedPage(query string, defaultLimit, maxLimit, maxOffset int) (int, int, error) {
 	limit, offset := defaultLimit, 0
 	values, err := url.ParseQuery(query)
@@ -81,9 +86,9 @@ func boundedPage(query string, defaultLimit, maxLimit, maxOffset int) (int, int,
 			return 0, 0, err
 		}
 		switch key {
-		case "limit":
+		case pageLimitParameter:
 			limit = value
-		case "offset":
+		case pageOffsetParameter:
 			offset = value
 		default:
 			return 0, 0, identity.ErrValidation

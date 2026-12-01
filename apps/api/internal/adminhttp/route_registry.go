@@ -30,6 +30,7 @@ func privateRoutes() map[string][]route {
 	all[roleGrantOptionsPath] = []route{readRoleGrantOptionsRoute}
 	all[contentAssigneesPath] = []route{readContentAssigneesRoute, replaceContentAssigneesRoute}
 	all[portalHomePath] = []route{readPortalHomeRoute}
+	all[portalHomeCandidatesPath] = []route{portalHomeCandidatesRoute}
 	all[createDraftPath] = collectionDraftRoutes
 	all[contentDraftPath] = itemDraftRoutes
 	all[uploadImagePath] = []route{uploadImageRoute}

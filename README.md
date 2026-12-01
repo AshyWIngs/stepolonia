@@ -89,6 +89,8 @@ To designate a homepage introduction, create a collection through the Registry A
 
 To let editors arrange the homepage sections, add `home_sections_order` as an optional public localized enum with codes `events_first` and `articles_first`. Provide a display label for each editorial language and grant editors access to the new field. For an existing homepage, adopt the new schema and review all currently published translations before the first publication on that schema. After that, publishing a translation updates its section order. Events appear first when no order is published.
 
+To enable manual selections, add each section's four optional public localized fields in one Registry command. Use `home_articles_mode` and `home_events_mode` as enums with codes `latest` and `manual`. Use `home_article_1` through `home_article_3` as relations to Article and `home_event_1` through `home_event_3` as relations to Event. Grant editors read and update access to all four fields in the section. The editor saves them as a group. A new selection requires a readable published target in the same language. A section displays the latest publications until its manual selection is published.
+
 `ACTION=down` removes the application schema and its data. It requires `DISPOSABLE=1` and the test harness's ownership marker. The project, database, volume, `stage12_` database prefix, and database metadata token must agree. Recover persistent data from a separately managed backup.
 
 Migrations install `en`, `ru`, `pl` and `kk` as disabled language entries. Import preserves the enabled state of existing languages. Initialization enables the starter catalogs together with the first publication.

@@ -68,11 +68,14 @@ func TestDomainMigrationsHomePreviewUpgradeIntegration(t *testing.T) {
 	requireNoError(t, db.QueryRowContext(ctx, `SELECT draft_id FROM public.site_state WHERE singleton`).Scan(&draftID))
 	previousDraft := homePreviewEditable(t, ctx, db)
 
-	requireNoError(t, Up(ctx, db, runtime))
+	_, err = provider.UpTo(ctx, homePreviewVersion)
+	requireNoError(t, err)
+	requireNoError(t, CheckSchema(ctx, db))
 	assertHomePreviewPublication(t, ctx, db, reader, previousPublication)
 	assertHomePreviewAudiences(t, ctx, reader)
 	currentDraft := assertHomePreviewDraft(t, ctx, db, previousDraft)
-	requireNoError(t, Up(ctx, db, runtime))
+	_, err = provider.UpTo(ctx, homePreviewVersion)
+	requireNoError(t, err)
 	if repeatedDraft := homePreviewEditable(t, ctx, db); !reflect.DeepEqual(currentDraft, repeatedDraft) {
 		t.Fatal("repeated Up changed the migrated draft or publication")
 	}

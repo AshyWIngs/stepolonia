@@ -206,6 +206,10 @@ func (h *handler) serveContentOperation(w http.ResponseWriter, r *http.Request, 
 		h.servePortalHome(w, r, ip)
 		return true
 	}
+	if path == portalHomeCandidatesPath {
+		h.servePortalHomeCandidates(w, r, ip)
+		return true
+	}
 	if isRegistryOperation(rt.operationID) {
 		h.serveRegistry(w, r, rt, target, ip)
 		return true

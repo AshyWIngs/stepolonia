@@ -93,11 +93,7 @@ func (r *PublicReader) List(ctx context.Context, typeKey, language string, page 
 	if err = requirePublicCollection(ctx, tx, code, typeKey); err != nil {
 		return PublicPage{}, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT item_id,type_key,route_namespace,schema_no,publication_id,language_code,slug,shared_values,localized_values,field_metadata FROM public.public_content_items WHERE type_key=$1 AND language_code=$2 ORDER BY published_at DESC,item_id DESC LIMIT $3 OFFSET $4`, typeKey, code, page.Limit+1, page.Offset)
-	if err != nil {
-		return PublicPage{}, databaseError(err)
-	}
-	items, err := scanPublicItems(rows)
+	items, err := listPublishedItems(ctx, tx, typeKey, code, page.Limit+1, page.Offset)
 	if err != nil {
 		return PublicPage{}, err
 	}
@@ -115,6 +111,20 @@ func (r *PublicReader) List(ctx context.Context, typeKey, language string, page 
 		}
 	}
 	return result, databaseError(tx.Commit())
+}
+
+// Keep the column order in sync with scanPublicItem.
+const publicItemColumns = `i.item_id,i.type_key,i.route_namespace,i.schema_no,i.publication_id,
+ i.language_code,i.slug,i.shared_values,i.localized_values,i.field_metadata`
+
+func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language string, limit, offset int) ([]PublicItem, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+publicItemColumns+`
+ FROM public.public_content_items i WHERE i.type_key=$1 AND i.language_code=$2
+ ORDER BY i.published_at DESC,i.item_id DESC LIMIT $3 OFFSET $4`, typeKey, language, limit, offset)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return scanPublicItems(rows)
 }
 
 func requirePublicCollection(ctx context.Context, tx *sql.Tx, code, typeKey string) error {
@@ -161,14 +171,14 @@ func scanPublicItem(row publicScanner, displayMetadata *[]byte) (PublicItem, err
 	}
 	item.SchemaNo = strconv.FormatInt(schema, 10)
 	item.CanonicalURL = publicPath(item.Language, namespace, item.Slug)
-	item.Shared, err = tagPublicValues(shared, metadata, scopeShared)
+	item.Shared, err = tagPublicValues(shared, metadata, scopeShared, item.TypeKey)
 	if err != nil {
 		return item, err
 	}
-	item.Localized, err = tagPublicValues(localized, metadata, scopeLocalized)
+	item.Localized, err = tagPublicValues(localized, metadata, scopeLocalized, item.TypeKey)
 	return item, err
 }
-func tagPublicValues(data, metadata []byte, scope string) (map[string]PublicFieldValue, error) {
+func tagPublicValues(data, metadata []byte, scope, typeKey string) (map[string]PublicFieldValue, error) {
 	var values map[string]json.RawMessage
 	var fields map[string]struct{ Kind, Scope string }
 	if json.Unmarshal(data, &values) != nil || json.Unmarshal(metadata, &fields) != nil {
@@ -176,6 +186,9 @@ func tagPublicValues(data, metadata []byte, scope string) (map[string]PublicFiel
 	}
 	result := map[string]PublicFieldValue{}
 	for key, value := range values {
+		if typeKey == portalHomeTypeKey && isHomeCurationKey(key) {
+			continue
+		}
 		field, ok := fields[key]
 		if !ok || field.Scope != scope {
 			return nil, problem(Unavailable, invalidPublicProjectionCode)
@@ -264,7 +277,6 @@ func publicFieldLabels(metadata []byte, item PublicItem) (map[string]string, err
 }
 func completePublicItem(ctx context.Context, tx *sql.Tx, item *PublicItem) error {
 	item.Translations = []PublicTranslation{}
-	item.Relations = []PublicRelation{}
 	rows, err := tx.QueryContext(ctx, `SELECT language_code,slug,route_namespace FROM public.public_content_items WHERE item_id=$1 AND publication_id=$2 ORDER BY language_code COLLATE "C"`, item.ItemID, item.PublicationID)
 	if err != nil {
 		return databaseError(err)
@@ -288,7 +300,12 @@ func completePublicItem(ctx context.Context, tx *sql.Tx, item *PublicItem) error
 	if err != nil {
 		return databaseError(err)
 	}
-	rows, err = tx.QueryContext(ctx, `SELECT field_key,target_item_id,target_route_namespace,target_slug FROM public.public_content_relations WHERE publication_id=$1 AND language_code=$2 ORDER BY field_key COLLATE "C"`, item.PublicationID, item.Language)
+	return completePublicRelations(ctx, tx, item)
+}
+
+func completePublicRelations(ctx context.Context, tx *sql.Tx, item *PublicItem) error {
+	item.Relations = []PublicRelation{}
+	rows, err := tx.QueryContext(ctx, `SELECT field_key,target_item_id,target_route_namespace,target_slug FROM public.public_content_relations WHERE publication_id=$1 AND language_code=$2 ORDER BY field_key COLLATE "C"`, item.PublicationID, item.Language)
 	if err != nil {
 		return databaseError(err)
 	}
@@ -297,6 +314,9 @@ func completePublicItem(ctx context.Context, tx *sql.Tx, item *PublicItem) error
 		if err = rows.Scan(&key, &id, &namespace, &slug); err != nil {
 			_ = rows.Close()
 			return databaseError(err)
+		}
+		if item.TypeKey == portalHomeTypeKey && isHomeCurationKey(key) {
+			continue
 		}
 		if !registeredNamespace(namespace) {
 			_ = rows.Close()
