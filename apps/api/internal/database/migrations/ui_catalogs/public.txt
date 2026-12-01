@@ -11,10 +11,10 @@ Wydarzenia
 Іс-шаралар
 
 empty
-No results
-Brak wyników
-Нет результатов
-Нәтиже табылмады
+There are no materials to show here in this language yet.
+Nie ma tu jeszcze materiałów w tym języku.
+Здесь пока нет материалов на этом языке.
+Бұл тілде мұнда әзірге материалдар жоқ.
 
 pagination
 Pages

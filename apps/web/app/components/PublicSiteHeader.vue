@@ -26,6 +26,7 @@ const preferences = useTemplateRef('preferences')
 const { publication, t } = usePublicUi()
 const theme = usePublicTheme()
 const site = publication?.settings
+const showIntroduction = computed(() => props.namespace && props.current.code === site?.default_language)
 const publishedLanguages = new Set(publication?.languages.map(language => language.code))
 function languageHref(code: string, slug?: string) {
   if (code === props.current.code && props.currentPath) return props.currentPath
@@ -86,7 +87,7 @@ onMounted(() => {
 <template>
   <header class="site-header">
     <div class="site-identity" :lang="site?.default_language">
-      <p v-if="namespace && site?.tagline" class="eyebrow">{{ site.tagline }}</p>
+      <p v-if="showIntroduction && site?.tagline" class="eyebrow">{{ site.tagline }}</p>
       <NuxtLink :to="homePath(current.code)" class="site-name">{{ site?.title }}</NuxtLink>
     </div>
     <div v-if="publication" ref="preferences" class="site-preferences">
@@ -98,8 +99,8 @@ onMounted(() => {
       />
       <ThemeSwitcher v-model="theme" :translate="t" />
     </div>
-    <div v-if="namespace && (site?.description || site?.notice)" class="site-blurb" :lang="site.default_language">
-      <p v-if="site.description" class="site-description">{{ site.description }}</p>
+    <div v-if="namespace && site && ((showIntroduction && site.description) || site.notice)" class="site-blurb" :lang="site.default_language">
+      <p v-if="showIntroduction && site.description" class="site-description">{{ site.description }}</p>
       <p v-if="site.notice" class="note">{{ site.notice }}</p>
     </div>
     <p v-if="!hasAlternateLanguage" class="site-interface-language site-content-language">
