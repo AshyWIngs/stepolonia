@@ -25,9 +25,9 @@ const tabButton = ref<Button>('heading')
 const target = ref<InsertTarget>()
 const initialFile = shallowRef<File>()
 let lastSource: string
-const label = (key: string) => props.translate('admin.rich_' + key)
+const label = (key: string) => props.translate(`admin.rich_${key}`)
 const attributes = computed(() => ({
-  id: props.id, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': props.id + '-label',
+  id: props.id, role: 'textbox', 'aria-multiline': 'true', 'aria-labelledby': `${props.id}-label`,
   'aria-invalid': String(props.invalid), tabindex: props.locked ? '-1' : '0',
   ...(props.describedBy ? { 'aria-describedby': props.describedBy } : {}),
 }))
@@ -148,7 +148,7 @@ function unlink() {
 </script>
 
 <template>
-  <section v-if="!editable" :id="id" class="rich-readonly" :aria-labelledby="id + '-label'" :aria-describedby="describedBy" tabindex="0">
+  <section v-if="!editable" :id="id" class="rich-readonly" :aria-labelledby="id + '-label'" :aria-describedby="describedBy">
     <ContentMarkdown :source="value" draft />
   </section>
   <div v-else class="rich-field" :class="{ 'rich-invalid': invalid }">

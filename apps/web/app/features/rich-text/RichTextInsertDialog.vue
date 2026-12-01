@@ -22,7 +22,7 @@ const id = useId()
 const address = ref(props.target.address)
 const text = ref(props.target.text)
 const invalid = ref<'address' | 'text'>()
-const label = (key: string) => props.translate('admin.rich_' + key)
+const label = (key: string) => props.translate(`admin.rich_${key}`)
 
 const usingFile = computed(() => props.target.kind === 'image' && !!file.value)
 const canUpload = computed(() => !!props.uploadImage && props.target.kind === 'image')
