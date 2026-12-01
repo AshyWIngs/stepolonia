@@ -69,7 +69,7 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 		return err
 	}
 	definitions := contract.definitions()
-	if version < finalMigrationVersion {
+	if version < portalHomeVersion {
 		excludeSchemaObjects(definitions, "portal_home", "public_home_intro")
 	}
 	if version == initialSettingsVersion {

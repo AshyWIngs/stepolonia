@@ -1,0 +1,29 @@
+admin.home_intro
+Homepage introduction
+Wprowadzenie na stronie głównej
+Введение на главной странице
+Басты бетке кіріспе
+
+admin.home_preview
+Draft preview
+Podgląd wersji roboczej
+Предпросмотр черновика
+Нобайды алдын ала қарау
+
+admin.home_preview_save
+Save the draft to preview your changes.
+Zapisz wersję roboczą, aby zobaczyć podgląd zmian.
+Сохраните черновик, чтобы увидеть изменения в предпросмотре.
+Өзгерістерді алдын ала қарау үшін нобайды сақтаңыз.
+
+admin.home_preview_incomplete
+Save a title and introduction to preview this language.
+Zapisz tytuł i wprowadzenie, aby otworzyć podgląd w tym języku.
+Сохраните заголовок и введение, чтобы открыть предпросмотр на этом языке.
+Осы тілде алдын ала қарау үшін тақырып пен кіріспені сақтаңыз.
+
+admin.home_open_published
+Open the published homepage
+Otwórz opublikowaną stronę główną
+Открыть опубликованную главную страницу
+Жарияланған басты бетті ашу

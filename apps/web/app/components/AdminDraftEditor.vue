@@ -7,6 +7,8 @@ import type { DraftCommand, DraftDisplayTitle, DraftSummary, EditableDraft, Edit
 import { draftPatch, ownValue } from '~/utils/draft-edit-buffer'
 import { homePath } from '~/utils/public-content'
 import { DraftFields } from '~/features/content-draft/DraftFields'
+import { portalHomeDraftIntro, type PortalHomeDraftIntro } from '~/features/content-draft/portal-home-draft'
+import PortalHomeDraftPreview from '~/features/content-draft/PortalHomeDraftPreview.vue'
 import type { SlugRule } from '~/utils/slug-suggestion'
 
 const props = defineProps<{
@@ -33,6 +35,9 @@ const heading = ref<HTMLElement | null>(null)
 const form = ref<HTMLFormElement | null>(null)
 const publicationHeading = ref<HTMLElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
+const homePreviewButton = ref<HTMLButtonElement>()
+const homePreview = ref<{ intro: PortalHomeDraftIntro, language: components['schemas']['Language'], accent: string }>()
+const { client: publicClient, request: publicRequest } = usePublicApi()
 const draftFeedback = ref<HTMLOutputElement | null>(null)
 const publishButton = ref<HTMLButtonElement>()
 const unpublishButton = ref<HTMLButtonElement>()
@@ -81,8 +86,11 @@ const publicLinks = computed(() => metadata.value?.published
 const locked = computed(() => busy.value || conflict.value || edits.value.size > 0)
 const outdated = computed(() => draft.value?.schema_no !== metadata.value?.current_schema_no)
 const hasChanges = computed(() => edits.value.size > 0 || assignmentsState.value.dirty)
-const editorBusy = computed(() => busy.value || assignmentsState.value.busy || confirmation.value !== null)
+const editorBusy = computed(() => busy.value || assignmentsState.value.busy || confirmation.value !== null || Boolean(homePreview.value))
 const needsSave = computed(() => edits.value.size > 0 || Boolean(missingAddress.value))
+const homePreviewLanguage = computed(() => props.portalHome ? props.languages.find(locale => locale.code === selectedLanguage.value) : undefined)
+const homePreviewSaved = computed(() => homePreviewLanguage.value && portalHomeDraftIntro(draft.value, metadata.value, homePreviewLanguage.value.code))
+const homePreviewHint = computed(() => needsSave.value ? 'admin.home_preview_save' : !homePreviewSaved.value ? 'admin.home_preview_incomplete' : '')
 const canEditDraft = computed(() => metadata.value?.fields.some(field => field.editable) === true)
 const hasTranslation = computed(() => fields.activeLanguage(selectedLanguage.value) && Boolean(ownValue(draft.value?.locales, selectedLanguage.value)))
 const publishLanguages = computed(() => {
@@ -219,6 +227,31 @@ async function refresh() {
 function changeDraftLanguage() {
   invalid.value.clear()
   emit('language-changed', selectedLanguage.value)
+}
+
+async function openHomePreview() {
+  const language = homePreviewLanguage.value
+  const version = draft.value?.version
+  if (!language || !homePreviewSaved.value || editorBusy.value || needsSave.value || conflict.value) return
+  await run(async () => {
+    const [saved, site] = await Promise.all([
+      readDraft(props.typeKey, props.itemId),
+      publicRequest(() => publicClient.getSite({ query: { lang: language.code } })),
+    ])
+    if (!active || selectedLanguage.value !== language.code) return
+    if (saved.draft.version !== version) throw new AdminContentError(409)
+    const intro = portalHomeDraftIntro(saved.draft, saved.metadata, language.code)
+    if (!intro) throw new AdminContentError(403)
+    if (!site.data) throw new AdminContentError(503)
+    homePreview.value = { intro, language, accent: site.data.settings.accent }
+  })
+  if (active && failure.value) await nextTick(() => errorNotice.value?.focus())
+}
+
+async function closeHomePreview() {
+  homePreview.value = undefined
+  await nextTick()
+  if (active) homePreviewButton.value?.focus({ preventScroll: true })
 }
 
 async function run(work: () => Promise<void>, inPublication = false) {
@@ -493,7 +526,14 @@ onBeforeUnmount(() => { active = false })
           v-if="canEditDraft && !assignmentsOpen" ref="saveButton" type="submit" form="draft-material-form"
           :disabled="busy || conflict || confirmation !== null || !needsSave"
         >{{ translate('admin.save_draft') }}</button>
+        <button
+          v-if="portalHome && metadata && !assignmentsOpen" ref="homePreviewButton" type="button" class="admin-secondary"
+          :disabled="editorBusy || conflict || !!homePreviewHint" :aria-describedby="homePreviewHint ? 'home-preview-hint' : undefined"
+          @click="openHomePreview"
+        >{{ translate('admin.home_preview') }}</button>
       </div>
+      <p v-if="portalHome && metadata && !assignmentsOpen" class="home-editor-context">{{ translate('admin.home_intro') }}</p>
+      <p v-if="portalHome && metadata && homePreviewHint && !assignmentsOpen" id="home-preview-hint" class="home-editor-context">{{ translate(homePreviewHint) }}</p>
       <h1 id="draft-editor-heading" ref="heading" tabindex="-1" :lang="savedTitle?.language" dir="auto">
         {{ savedTitle?.text ?? translate(titleField ? 'admin.draft_untitled' : 'admin.content_editor') }}
       </h1>
@@ -502,9 +542,9 @@ onBeforeUnmount(() => { active = false })
           {{ translate('admin.draft_status_published') }}
           <template v-for="(item, index) in publicLinks" :key="item.language">
             <span v-if="index">, </span><a
-              :href="item.canonical_url" :lang="item.language" :hreflang="item.language" target="_blank" rel="noopener"
+              :href="item.canonical_url" :lang="portalHome ? undefined : item.language" :hreflang="item.language" target="_blank" rel="noopener"
               :title="translate('admin.content_links_new_tab')"
-            >{{ fields.languageName(item.language) }}</a>
+            ><template v-if="portalHome">{{ translate('admin.home_open_published') }} · </template><bdi :lang="item.language">{{ fields.languageName(item.language) }}</bdi></a>
           </template>
         </span>
         <span v-else>{{ translate('admin.content_not_published') }}</span>
@@ -514,7 +554,9 @@ onBeforeUnmount(() => { active = false })
       <output v-if="busy">{{ translate('admin.working') }}</output>
       <output v-else-if="needsSave && !assignmentsOpen">{{ translate('admin.draft_unsaved') }}</output>
       <output v-else-if="feedback && !publicationFeedback" ref="draftFeedback" tabindex="-1">{{ translate(feedback) }}</output>
+      <output v-else-if="homePreviewSaved && !assignmentsOpen">{{ translate('admin.draft_saved') }}</output>
     </header>
+    <PortalHomeDraftPreview v-if="homePreview" v-bind="homePreview" :translate="translate" @close="closeHomePreview" />
     <p v-if="failure && !confirmation" ref="errorNotice" tabindex="-1" role="alert" class="draft-error">{{ translate(failure) }}</p>
     <button v-if="conflict || (!draft && failure)" type="button" class="admin-secondary draft-reload" :disabled="busy || confirmation !== null" @click="edits.size ? ask('reload') : run(refresh)">
       {{ translate('admin.content_reload') }}

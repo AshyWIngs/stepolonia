@@ -9,7 +9,8 @@ import (
 const (
 	initialSettingsVersion int64 = 7
 	contentImagesVersion   int64 = 8
-	finalMigrationVersion  int64 = 9
+	portalHomeVersion      int64 = 9
+	finalMigrationVersion  int64 = 10
 )
 
 type migrationEvent struct {
@@ -27,7 +28,7 @@ func migrationVersion(events []migrationEvent) (int64, error) {
 		current = next
 	}
 	switch current {
-	case 0, initialSettingsVersion, contentImagesVersion, finalMigrationVersion:
+	case 0, initialSettingsVersion, contentImagesVersion, portalHomeVersion, finalMigrationVersion:
 		return current, nil
 	default:
 		return 0, fmt.Errorf("partial Goose migration set at version %d; recreate the disposable database", current)
