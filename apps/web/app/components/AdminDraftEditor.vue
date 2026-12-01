@@ -58,7 +58,8 @@ const titleField = computed(() => localeFields.value.find(field => field.key ===
 const savedTitle = computed(() => {
   const locales = draft.value?.locales
   if (!locales || !titleField.value) return undefined
-  for (const language of [selectedLanguage.value, props.uiLanguage, props.defaultLanguage, ...Object.keys(locales).sort()]) {
+  const otherLanguages = Object.keys(locales).sort((left, right) => left.localeCompare(right, 'en'))
+  for (const language of [selectedLanguage.value, props.uiLanguage, props.defaultLanguage, ...otherLanguages]) {
     const value = ownValue(ownValue(locales, language)?.values, 'title')
     if (typeof value === 'string' && value.trim()) return { text: value.trim(), language }
   }
@@ -430,7 +431,9 @@ async function cancelConfirmation() {
   const previous = confirmation.value
   confirmation.value = null
   await nextTick()
-  const opener = previous === 'publish' ? publishButton.value : previous === 'unpublish' ? unpublishButton.value : confirmationOpener
+  let opener = confirmationOpener
+  if (previous === 'publish') opener = publishButton.value
+  else if (previous === 'unpublish') opener = unpublishButton.value
   if (opener?.isConnected && !opener.matches(':disabled')) opener.focus()
   else heading.value?.focus()
 }

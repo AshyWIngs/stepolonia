@@ -129,7 +129,7 @@ onMounted(() => { void load() })
     </button>
     <form v-if="saved" ref="form" class="admin-domain" aria-describedby="session-policy-help" @input="feedback = ''" @submit.prevent="save">
       <AdminDomainHeader :save-label="translate('admin.session_policy_save')" :disabled="!dirty || busy || conflicted" />
-      <p v-if="reviewed && dirty" role="status">{{ translate('admin.settings_review_saved_values') }}</p>
+      <output v-if="reviewed && dirty">{{ translate('admin.settings_review_saved_values') }}</output>
       <div class="session-policy-fields">
         <AdminPolicyNumber
           id="session-policy-idle-minutes" v-model="idleMinutes" :saved="saved.idle_timeout_minutes" :label="translate('admin.session_policy_idle_minutes')"

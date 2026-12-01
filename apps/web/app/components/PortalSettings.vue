@@ -200,7 +200,7 @@ async function confirmCatalogRemoval() {
     await translations.value?.focusActive()
     return
   }
-  if (!registryRepairRequired.value) await publication.save('catalogs', async () => true, true)
+  if (!registryRepairRequired.value) await publication.save('catalogs', () => true, true)
   await focusCatalogRemoval()
 }
 

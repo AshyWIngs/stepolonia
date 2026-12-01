@@ -27,7 +27,8 @@ export class PortalSlugRuleDraft {
     const saved = this.editableSettings.value
     if (!saved || !this.dirty.value) return []
     const { upsert, remove } = changedSlugRules(saved.slug_rules, this.normalizedRules())
-    return [...new Set([...(upsert ?? []), ...(remove ?? [])].map(rule => rule.language_code))].sort()
+    const codes = new Set([...(upsert ?? []), ...(remove ?? [])].map(rule => rule.language_code))
+    return [...codes].sort((left, right) => left.localeCompare(right, 'en'))
   })
 
   constructor(

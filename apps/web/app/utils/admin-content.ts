@@ -105,7 +105,7 @@ export function listDrafts(type: string, offset = 0) {
 
 export function findRelationDrafts(type: string, filter: { q: string } | { item_id: string }, offset = 0) {
   const params = new URLSearchParams({ ...filter, offset: String(offset) })
-  return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?${params}`)
+  return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?${params.toString()}`)
 }
 
 export function createDraft(type: string, schemaNo: string, csrf: string) {

@@ -29,7 +29,7 @@ function restrictFeatureSources(name, files, ignores, features) {
     ignores,
     rules: {
       'vue/no-restricted-syntax': ['error', ...patterns.map(({ regex, message }) => ({
-        selector: `VDocumentFragment > VElement > VStartTag > VAttribute[directive=false][key.name="src"][value.value=/${regex.replaceAll('/', '\\u002f')}/]`,
+        selector: `VDocumentFragment > VElement > VStartTag > VAttribute[directive=false][key.name="src"][value.value=/${regex.replaceAll('/', String.raw`\u002f`)}/]`,
         message,
       }))],
     },

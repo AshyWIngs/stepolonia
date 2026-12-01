@@ -102,7 +102,7 @@ export class ScopedPortalPublication {
     return this.rateLimitedScopes.value.has(this.scopeKey(scope)) ? 'admin.limited' : ''
   }
 
-  async save(scope: ScopedSettingsSection, prepare: (editable: EditablePortal, code: string) => Promise<boolean>, removeCatalog = false) {
+  async save(scope: ScopedSettingsSection, prepare: (editable: EditablePortal, code: string) => boolean | Promise<boolean>, removeCatalog = false) {
     const editable = this.options.settings.value
     if (!editable || this.saveBlocked(scope)) return false
     this.reportedScope.value = scope

@@ -155,14 +155,14 @@ async function save() {
   if (!action || incomplete.value || unchanged.value || versionConflict.value || (action !== 'create' && !role)) return
   const change = changes.value
   await run(async () => {
-    let saved
+    let saved: Awaited<ReturnType<typeof saveRoleCommand>>
     try {
       saved = await saveRoleCommand(action, role, change)
     }
-    catch (failure: unknown) {
-      if (active.value && action === 'edit' && failure instanceof AdminContentError && failure.code === 'version_conflict') {
+    catch (error: unknown) {
+      if (active.value && action === 'edit' && error instanceof AdminContentError && error.code === 'version_conflict') {
         versionConflict.value = true
-      } else throw failure
+      } else throw error
       return
     }
     if (!active.value) return

@@ -200,7 +200,7 @@ onBeforeUnmount(() => {
           v-if="editor.conflicted" class="rate-domain-reload" type="button" :disabled="busy || Boolean(editor.retrySeconds)"
           @click="reload(editor)"
         >{{ translate('admin.rate_policy_reload') }}</button>
-        <p v-if="editor.reviewed && hasChanges(editor)" role="status">{{ translate('admin.settings_review_saved_values') }}</p>
+        <output v-if="editor.reviewed && hasChanges(editor)">{{ translate('admin.settings_review_saved_values') }}</output>
         <div class="rate-fields">
           <AdminPolicyNumber
             v-for="field in fieldsForRateScope(editor.saved.scope)" :id="`rate-${editor.saved.scope}-${field}`" :key="field"

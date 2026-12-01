@@ -344,7 +344,7 @@ async function verifyDraftHistory(page, editor, locale, title, id, savedTitle, r
   await page.goBack()
   await leave.getByRole('button', { name: 'Odrzuć zmiany', exact: true }).click()
   await editor.waitFor({ state: 'hidden' })
-  await page.waitForFunction(itemID => document.activeElement?.closest('[data-item-id]')?.getAttribute('data-item-id') === itemID, id)
+  await page.waitForFunction(itemID => document.activeElement?.closest('[data-item-id]')?.dataset.itemId === itemID, id)
   assert.ok(await row.evaluate(element => element === document.activeElement))
   await page.goForward()
   await page.waitForURL(draftURL)

@@ -230,7 +230,7 @@ onBeforeUnmount(() => {
 
 <template>
   <section :class="['content-workspace', { 'has-draft': selectedItem }]" :aria-label="collectionLabel">
-    <div ref="listSection" class="workspace-list" :aria-label="collectionLabel" role="group" tabindex="-1" :aria-busy="busy">
+    <fieldset ref="listSection" class="workspace-list" :aria-label="collectionLabel" tabindex="-1" :aria-busy="busy">
       <h2 v-if="selectedItem" class="draft-index-title">{{ collectionLabel }}</h2>
       <div v-if="loaded && !selectedItem" class="workspace-list-actions">
         <button v-if="!failure" type="button" class="admin-secondary" :disabled="busy" @click="loadWorkspace">
@@ -275,7 +275,7 @@ onBeforeUnmount(() => {
           {{ translate('admin.content_more_drafts') }}
         </button>
       </template>
-    </div>
+    </fieldset>
     <AdminDraftEditor
       v-if="selectedItem" :key="selectedItem" :type-key="openedType" :item-id="selectedItem" :csrf="csrf"
       :translate="translate" :ui-language="uiLanguage" :languages="languages" :slug-rules="slugRules"
@@ -299,6 +299,9 @@ onBeforeUnmount(() => {
 .workspace-list {
   container-type: inline-size;
   align-content: start;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
 .draft-index-title { margin: 0; overflow-wrap: anywhere; font-size: 1rem; }

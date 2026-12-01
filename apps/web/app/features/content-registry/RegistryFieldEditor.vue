@@ -57,7 +57,7 @@ function editTranslation(part: DisplayPart, event: Event) {
 </script>
 
 <template>
-  <section class="builder-field-editor" role="group" aria-labelledby="registry-selected-field-heading">
+  <fieldset class="builder-field-editor" aria-labelledby="registry-selected-field-heading">
     <h2 id="registry-selected-field-heading" tabindex="-1" class="builder-name" dir="auto">{{ text.summary }}</h2>
     <div class="builder-metadata">
       <span>{{ translate(`admin.registry_kind_${field.kind}`) }}</span>
@@ -158,5 +158,5 @@ function editTranslation(part: DisplayPart, event: Event) {
       </template>
       <button v-if="!locked" type="button" class="admin-secondary" @click="emit('remove')">{{ translate('admin.registry_remove_field') }}</button>
     </fieldset>
-  </section>
+  </fieldset>
 </template>

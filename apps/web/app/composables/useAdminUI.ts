@@ -28,6 +28,10 @@ function query(language?: string | null) {
   return language ? `?${new URLSearchParams({ lang: language }).toString()}` : ''
 }
 
+function readWorkspace(language: string) {
+  return administrationRequest<AdminWorkspaceCatalog>(workspacePath + query(language))
+}
+
 export function useAdminUI() {
   const config = useRuntimeConfig()
   const origin = import.meta.server ? config.apiOrigin : window.location.origin
@@ -42,10 +46,6 @@ export function useAdminUI() {
     const catalog = await response.json() as AdminEntryCatalog
     if (!catalog?.messages?.['admin.sign_in']) throw publicError(503)
     return catalog
-  }
-
-  function readWorkspace(language: string) {
-    return administrationRequest<AdminWorkspaceCatalog>(workspacePath + query(language))
   }
 
   return { readEntry, readWorkspace }

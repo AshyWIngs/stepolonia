@@ -102,9 +102,9 @@ async function readAssignments(user: AccessUser) {
       currentMembership.value = found
       return found
     }
-  } catch (failure: unknown) {
+  } catch (error: unknown) {
     if (active.value && selected.value?.id === user.id) {
-      membershipFailure.value = accessNotice(failure, () => emit('step-up'), () => emit('session-changed'))
+      membershipFailure.value = accessNotice(error, () => emit('step-up'), () => emit('session-changed'))
     }
   }
 }
@@ -158,8 +158,8 @@ async function create() {
       feedback.value = 'admin.users_created'
       await readAssignments(user)
     }
-    catch (failure: unknown) {
-      if (!(failure instanceof AdminContentError) || failure.code !== 'version_conflict') throw failure
+    catch (error: unknown) {
+      if (!(error instanceof AdminContentError) || error.code !== 'version_conflict') throw error
       if (active.value) {
         password.value = ''
         creationError.value = 'login'

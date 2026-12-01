@@ -69,7 +69,7 @@ async function run(action: () => Promise<void>) {
 
 async function loadSessions(next: number) {
   const token = props.csrf
-  let out
+  let out: Awaited<ReturnType<typeof listSessions>>
   try {
     out = await listSessions(next)
   } catch (error) {

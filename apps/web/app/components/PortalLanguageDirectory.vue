@@ -35,7 +35,7 @@ const addButton = ref<HTMLButtonElement>()
 const list = ref<HTMLUListElement>()
 const codeInput = ref<HTMLInputElement>()
 const nameInput = ref<HTMLInputElement>()
-const saveStatus = ref<HTMLParagraphElement>()
+const saveStatus = ref<HTMLOutputElement>()
 const errorStatus = ref<HTMLParagraphElement>()
 const reloadButton = ref<HTMLButtonElement>()
 const dirty = computed(() => draft.value !== undefined && JSON.stringify(draft.value) !== JSON.stringify(selected.value?.language))
@@ -217,14 +217,14 @@ function hasCatalog(entry: LanguageDirectoryEntry) {
 
 <template>
   <section class="admin-domain language-directory" aria-labelledby="admin-heading" :aria-busy="loading || saving">
-    <p v-if="loading && !loaded" role="status">{{ translate('admin.working') }}</p>
+    <output v-if="loading && !loaded">{{ translate('admin.working') }}</output>
     <p v-if="failure" ref="errorStatus" class="admin-error" role="alert" tabindex="-1">{{ translate(failure) }}</p>
     <button v-if="!loading && (!loaded || conflict && selected)" ref="reloadButton" type="button" :disabled="saving || disabled" @click="load">
       {{ translate(loaded ? 'admin.settings_scoped_reload' : 'admin.retry') }}
     </button>
-    <p v-if="saved" ref="saveStatus" role="status" tabindex="-1">
+    <output v-if="saved" ref="saveStatus" tabindex="-1">
       {{ translate('admin.settings_saved') }} <bdi :lang="saved.code" :dir="saved.direction">{{ saved.native_name }}</bdi>
-    </p>
+    </output>
     <div v-if="loaded" class="language-directory-grid" :class="{ 'language-directory-grid--editing': editorOpen }">
       <div class="language-directory-list">
         <button ref="addButton" type="button" class="settings-primary" :disabled="disabled || dirty || saving" @click="add">{{ translate('admin.language_directory_add') }}</button>

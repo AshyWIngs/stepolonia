@@ -91,11 +91,11 @@ function choose(item: DraftSummary) {
 </script>
 
 <template>
-  <div class="relation-control" role="group" :aria-labelledby="`${id}-label`">
-    <p role="status" dir="auto">
+  <fieldset class="relation-control" :aria-labelledby="`${id}-label`">
+    <output dir="auto">
       {{ loadingSelected ? translate('admin.working') : selected && title(selected) ||
         translate(selectedId ? 'admin.access_unavailable_target' : 'admin.content_empty_value') }}
-    </p>
+    </output>
     <div v-if="searchEnabled" class="relation-search">
       <input
         :id="id" ref="searchInput" v-model="searchText" type="search" maxlength="120" autocomplete="off"
@@ -105,10 +105,10 @@ function choose(item: DraftSummary) {
         {{ translate('admin.content_search_relation') }}
       </button>
     </div>
-    <p v-if="pending" role="status">{{ translate('admin.working') }}</p>
+    <output v-if="pending">{{ translate('admin.working') }}</output>
     <p v-if="failure" role="alert">{{ translate('admin.unavailable') }}</p>
     <template v-if="results">
-      <p v-if="!pending && !failure && !results.length" role="status">{{ translate('admin.content_no_matching_drafts') }}</p>
+      <output v-if="!pending && !failure && !results.length">{{ translate('admin.content_no_matching_drafts') }}</output>
       <ul v-if="results.length" class="relation-results">
         <li v-for="item in results" :key="item.item_id">
           <button type="button" class="admin-secondary" :disabled="!editable" dir="auto" @click="choose(item)">
@@ -125,7 +125,7 @@ function choose(item: DraftSummary) {
       v-if="editable" type="button" class="admin-secondary"
       @click="emit('clear')"
     >{{ translate('admin.content_clear_relation') }}</button>
-  </div>
+  </fieldset>
 </template>
 
 <style scoped>
@@ -136,6 +136,12 @@ function choose(item: DraftSummary) {
 }
 
 .relation-control p { margin: 0; }
+
+.relation-control {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
 
 .relation-search {
   display: flex;

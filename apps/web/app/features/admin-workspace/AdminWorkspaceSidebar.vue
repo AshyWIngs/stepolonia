@@ -173,10 +173,9 @@ function closeNavigation(event: KeyboardEvent) {
 .admin-nav-text { flex: 1; min-inline-size: 0; overflow-wrap: anywhere; }
 
 .admin-nav-mobile-tools { display: none; }
-.admin-nav-children button { font-weight: 500; }
+.admin-nav-children button { font-weight: 500; font-size: .92rem; }
 .admin-navigation .admin-nav-active:not([aria-current]) { color: var(--admin-action); }
 .admin-nav-parent { line-height: 1.35; }
-.admin-nav-children button { font-size: .92rem; }
 
 .admin-nav-chevron {
   flex: 0 0 .45rem;

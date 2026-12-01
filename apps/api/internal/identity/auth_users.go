@@ -12,6 +12,7 @@ import (
 )
 
 const opUsersCreate = "users.create"
+const auditUserCreated = "users.created"
 
 const (
 	userStateActive   = "active"
@@ -100,13 +101,12 @@ func (s *AuthService) authorizedCommandWithFreshness(ctx context.Context, req Au
 
 // CreatePasswordUser creates a sign-in account without grants or a session.
 func (s *AuthService) CreatePasswordUser(ctx context.Context, req AuthRequest, login, password string) (User, error) {
-	const operation = "users.created"
 	key, err := normalizeLogin(login)
 	if err != nil {
 		return User{}, ErrValidation
 	}
 	// Check authority before admitting password hashing. The write checks it again.
-	err = s.securityCommand(ctx, req, operation, func(context.Context, *sql.Tx, Session) error { return nil })
+	err = s.securityCommand(ctx, req, auditUserCreated, func(context.Context, *sql.Tx, Session) error { return nil })
 	if err != nil {
 		return User{}, err
 	}
@@ -115,7 +115,7 @@ func (s *AuthService) CreatePasswordUser(ctx context.Context, req AuthRequest, l
 		return User{}, authError(err)
 	}
 	var user User
-	err = s.securityCommand(ctx, req, operation, func(ctx context.Context, tx *sql.Tx, actor Session) error {
+	err = s.securityCommand(ctx, req, auditUserCreated, func(ctx context.Context, tx *sql.Tx, actor Session) error {
 		var count int
 		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM public.users`).Scan(&count); err != nil {
 			return err
@@ -135,7 +135,7 @@ func (s *AuthService) CreatePasswordUser(ctx context.Context, req AuthRequest, l
 		if err != nil {
 			return err
 		}
-		return securityAudit(ctx, tx, operation, actor.user, user.ID, "")
+		return securityAudit(ctx, tx, auditUserCreated, actor.user, user.ID, "")
 	})
 	if err != nil {
 		return User{}, err
@@ -197,7 +197,7 @@ func (s *AuthService) auditCommandDenial(ctx context.Context, req AuthRequest, o
 // CreateUser creates a pending account without grants, credentials or a session.
 func (s *AuthService) CreateUser(ctx context.Context, req AuthRequest, login string) (User, error) {
 	var out User
-	err := s.securityCommand(ctx, req, "users.created", func(ctx context.Context, tx *sql.Tx, x Session) error {
+	err := s.securityCommand(ctx, req, auditUserCreated, func(ctx context.Context, tx *sql.Tx, x Session) error {
 		key, err := normalizeLogin(login)
 		if err != nil {
 			return fmt.Errorf("%w: invalid login", ErrValidation)
@@ -221,7 +221,7 @@ func (s *AuthService) CreateUser(ctx context.Context, req AuthRequest, login str
 		if err != nil {
 			return err
 		}
-		return securityAudit(ctx, tx, "users.created", x.user, out.ID, "")
+		return securityAudit(ctx, tx, auditUserCreated, x.user, out.ID, "")
 	})
 	if err != nil {
 		return User{}, err
