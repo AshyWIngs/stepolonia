@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { assertEditorMutationBlocksNavigation, assertSavedAddress, eachInOrder, waitForContentMutation } from './admin-access.mjs'
 import { assertFit, assertTheme, collectionButton, heading, openSection, origin, selectInterfaceLanguage } from './admin-browser-helpers.mjs'
 import { chooseTheme } from './header-preferences.mjs'
+import { assertArticleContent, assertImagesUnavailable, formatArticle, formatCustomField, privateImagePaths, verifyRichPublication } from './admin-rich-text.mjs'
 
 export async function createContentDraftWithKeyboard(page, type, label) {
   await openSection(page, 'Content')
@@ -15,7 +16,29 @@ export async function createContentDraftWithKeyboard(page, type, label) {
   return (await creating).json()
 }
 
-export async function verifyContentWorkflow(page, context, { type, namespace, label, slugBase: slug, title, checkLayout = false, keepPublished = false }) {
+async function fillDraftFields(page, editor, type, save, customRichField) {
+  const body = editor.getByLabel(/^Body(?: \(|$)/u)
+  if (type === 'article') {
+    await verifyIncompletePublication(editor, save, body)
+    await formatArticle(page, body)
+  }
+  else if (await body.count()) await body.fill('An editorial draft.')
+  if (customRichField) await formatCustomField(editor)
+  const subtitle = editor.getByLabel('subtitle', { exact: true })
+  if (await subtitle.count()) await subtitle.fill('Private editor text.')
+}
+
+async function reopenFormattedArticle(page, editor, title) {
+  await editor.getByRole('button', { name: 'Back to drafts', exact: true }).click()
+  await page.getByRole('button', { name: new RegExp(title, 'u') }).click()
+  const field = editor.getByRole('textbox', { name: /^Body(?: \(|$)/u })
+  await assertArticleContent(field)
+  const paths = await privateImagePaths(field)
+  await assertImagesUnavailable(page.context(), paths)
+  return paths
+}
+
+export async function verifyContentWorkflow(page, context, { type, namespace, label, slugBase: slug, title, checkLayout = false, keepPublished = false, customRichField = false }) {
   const { item_id: id } = await createContentDraftWithKeyboard(page, type, label)
   const editor = page.getByRole('region', { name: 'Draft editor', exact: true })
   await editor.getByLabel(/^Title(?: \(|$)/).waitFor()
@@ -24,15 +47,12 @@ export async function verifyContentWorkflow(page, context, { type, namespace, la
   await editor.getByLabel(/^Title(?: \(|$)/).fill(title)
   assert.equal(await editor.getByLabel(/^URL slug(?: \(|$)/).count(), 0)
   const save = editor.getByRole('button', { name: 'Save draft', exact: true })
-  const bodyField = editor.getByLabel(/^Body(?: \(|$)/)
-  if (type === 'article') await verifyIncompletePublication(editor, save, bodyField)
-  if (await bodyField.count()) await bodyField.fill('An editorial draft.')
-  const optionalField = editor.getByLabel('subtitle', { exact: true })
-  if (await optionalField.count()) await optionalField.fill('Private editor text.')
+  await fillDraftFields(page, editor, type, save, customRichField)
   if (checkLayout) await assertEditorLayouts(page, editor)
   if (keepPublished) await verifyDraftSurvivesMenuError(page, editor, title)
   await assertSavedAddress(page, type, id, save, 'en', slug)
   await editor.getByText('Draft saved.', { exact: true }).waitFor()
+  const imagePaths = type === 'article' ? await reopenFormattedArticle(page, editor, title) : []
 
   const apiPath = `/api/v1/content/${type}/${slug}?language=en`
   const publicPath = `/en/${namespace}/${slug}`
@@ -54,6 +74,7 @@ export async function verifyContentWorkflow(page, context, { type, namespace, la
   await editor.getByRole('heading', { name: type === 'event' ? 'Warsztaty społeczne' : title, level: 1, exact: true }).waitFor()
   assert.equal(await link.getAttribute('href'), publicPath)
   await assertPublishedDraft(request, apiPath, publicPath, title)
+  if (type === 'article' || customRichField) await verifyRichPublication(context, publicPath, customRichField)
   if (type === 'event') {
     const omitted = '/api/v1/content/event/warsztaty-spolleczne?language=pl'
     assert.equal((await request(omitted)).status(), 404)
@@ -72,6 +93,7 @@ export async function verifyContentWorkflow(page, context, { type, namespace, la
   }
   assert.equal((await request(apiPath)).status(), 404)
   assert.equal((await request(publicPath)).status(), 404)
+  await assertImagesUnavailable(context, imagePaths)
   await editor.waitFor({ state: 'hidden' })
   assert.equal(await page.getByRole('button', { name: 'Close', exact: true }).count(), 0)
 }

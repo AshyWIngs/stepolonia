@@ -21,14 +21,15 @@ import (
 )
 
 const (
-	publicationArticleType     = "article"
-	publicationEventType       = "event"
-	publicationEventsNamespace = "events"
-	publicationCreateScope     = "type"
-	stalePublicationCode       = "version_conflict"
-	editorialSlug              = "spotkanie-w-krakowie"
-	editorialTitle             = "Spotkanie w Krakowie"
-	editorialNote              = "Notatka redakcyjna"
+	publicationArticleType       = "article"
+	publicationArticlesNamespace = "articles"
+	publicationEventType         = "event"
+	publicationEventsNamespace   = "events"
+	publicationCreateScope       = "type"
+	stalePublicationCode         = "version_conflict"
+	editorialSlug                = "spotkanie-w-krakowie"
+	editorialTitle               = "Spotkanie w Krakowie"
+	editorialNote                = "Notatka redakcyjna"
 )
 
 type publicationFixture struct {
@@ -232,7 +233,7 @@ const (
 )
 
 func TestAdminReadyPublishHTTPSIntegration(t *testing.T) {
-	for _, tc := range []struct{ key, namespace string }{{publicationArticleType, "articles"}, {publicationEventType, publicationEventsNamespace}} {
+	for _, tc := range []struct{ key, namespace string }{{publicationArticleType, publicationArticlesNamespace}, {publicationEventType, publicationEventsNamespace}} {
 		t.Run(tc.key, func(t *testing.T) {
 			f := newPublicationFixture(t, tc.key, tc.namespace)
 			item := f.prepareDraft(t)
@@ -257,7 +258,7 @@ func TestAdminReadyPublishHTTPSIntegration(t *testing.T) {
 }
 
 func TestAdminReadablePublicationSlugsHTTPSIntegration(t *testing.T) {
-	f := newPublicationFixture(t, publicationArticleType, "articles")
+	f := newPublicationFixture(t, publicationArticleType, publicationArticlesNamespace)
 	first, second := f.prepareDraft(t), f.prepareDraft(t)
 	const allocated = `{"expected_version":"4","schema_no":"1","intended_locales":["pl"],"allocate_slug":true}`
 	for _, item := range []string{first, second} {

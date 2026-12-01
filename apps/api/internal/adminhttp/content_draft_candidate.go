@@ -15,20 +15,21 @@ import (
 )
 
 const (
-	readySharedOperation = "contentMarkSharedReady"
-	readyLocaleOperation = "contentMarkReady"
-	publishOperation     = "contentPublish"
-	adoptSchemaOperation = "contentAdoptDraftSchema"
-	unpublishOperation   = "contentUnpublish"
-	readySharedPath      = contentDraftPath + "/ready-shared"
-	readyLocalePath      = contentDraftPath + "/ready"
-	publishPath          = contentDraftPath + "/publish"
-	adoptSchemaPath      = contentDraftPath + "/adopt-schema"
-	unpublishPath        = contentDraftPath + "/unpublish"
-	publishedDraftSchema = "PublishedContentDraft"
-	candidateLocaleField = "locale"
-	intendedLocalesField = "intended_locales"
-	allocateSlugField    = "allocate_slug"
+	readySharedOperation      = "contentMarkSharedReady"
+	readyLocaleOperation      = "contentMarkReady"
+	publishOperation          = "contentPublish"
+	adoptSchemaOperation      = "contentAdoptDraftSchema"
+	unpublishOperation        = "contentUnpublish"
+	readySharedPath           = contentDraftPath + "/ready-shared"
+	readyLocalePath           = contentDraftPath + "/ready"
+	publishPath               = contentDraftPath + "/publish"
+	adoptSchemaPath           = contentDraftPath + "/adopt-schema"
+	unpublishPath             = contentDraftPath + "/unpublish"
+	publishedDraftSchema      = "PublishedContentDraft"
+	candidateLocaleField      = "locale"
+	invalidImageReferenceCode = "invalid_image_reference"
+	intendedLocalesField      = "intended_locales"
+	allocateSlugField         = "allocate_slug"
 )
 
 var draftCandidateRoutes = map[string]route{
@@ -40,7 +41,7 @@ var draftCandidateRoutes = map[string]route{
 }
 
 func publishDraftRoute() route {
-	rt := candidateRoute(publishOperation, "Publish ready draft locales", "Publishes a sealed snapshot of the intended ready locales and retains eligible previously published locales. Incompatible retained locales must be approved again and included in the request. With allocate_slug enabled, the draft slug is the base and collisions receive a numbered suffix.")
+	rt := candidateRoute(publishOperation, "Publish ready draft locales", "Publishes a sealed snapshot of the intended ready locales and retains eligible previously published locales. Incompatible retained locales must be approved again and included in the request. An inline image must belong to the item, Markdown field and language referring to it. With allocate_slug enabled, the draft slug is the base and collisions receive a numbered suffix.")
 	rt.response = publishedDraftSchema
 	return rt
 }
@@ -147,7 +148,11 @@ var draftCandidateConflicts = map[string][]string{
 
 func writeDraftCandidateError(w http.ResponseWriter, operation string, err error) {
 	var domain *content.Error
-	if errors.As(err, &domain) && domain.Kind == content.Conflict && slices.Contains(draftCandidateConflicts[operation], domain.Code) {
+	if errors.As(err, &domain) && operation == publishOperation && domain.Code == invalidImageReferenceCode {
+		problem(w, http.StatusBadRequest, invalidImageReferenceCode)
+		return
+	}
+	if domain != nil && domain.Kind == content.Conflict && slices.Contains(draftCandidateConflicts[operation], domain.Code) {
 		problem(w, http.StatusConflict, domain.Code)
 		return
 	}

@@ -10,6 +10,7 @@ import (
 
 // Registry conflicts and publication-state failures.
 const (
+	contentNotFoundCode    = "content_not_found"
 	schemaConflictCode     = "schema_conflict"
 	versionConflictCode    = "version_conflict"
 	notReadyCode           = "not_ready"

@@ -1,0 +1,203 @@
+admin.rich_toolbar
+Text formatting
+Formatowanie tekstu
+Форматирование текста
+Мәтінді пішімдеу
+
+admin.rich_heading
+Heading
+Nagłówek
+Подзаголовок
+Тақырыпша
+
+admin.rich_bold
+Bold
+Pogrubienie
+Полужирный
+Қалың
+
+admin.rich_italic
+Italic
+Kursywa
+Курсив
+Көлбеу
+
+admin.rich_bullets
+Bulleted list
+Lista punktowana
+Маркированный список
+Маркерленген тізім
+
+admin.rich_numbers
+Numbered list
+Lista numerowana
+Нумерованный список
+Нөмірленген тізім
+
+admin.rich_link
+Link
+Link
+Ссылка
+Сілтеме
+
+admin.rich_image
+Image
+Obraz
+Изображение
+Сурет
+
+admin.rich_undo
+Undo
+Cofnij
+Отменить
+Болдырмау
+
+admin.rich_redo
+Redo
+Ponów
+Повторить
+Қайталау
+
+admin.rich_link_address
+Link address
+Adres linku
+Адрес ссылки
+Сілтеме мекенжайы
+
+admin.rich_link_text
+Link text
+Tekst linku
+Текст ссылки
+Сілтеме мәтіні
+
+admin.rich_image_address
+Image address
+Adres obrazu
+Адрес изображения
+Сурет мекенжайы
+
+admin.rich_alt
+Alternative text
+Tekst alternatywny
+Альтернативный текст
+Балама мәтін
+
+admin.rich_apply
+Apply
+Zastosuj
+Применить
+Қолдану
+
+admin.rich_unlink
+Remove link
+Usuń link
+Убрать ссылку
+Сілтемені алып тастау
+
+admin.rich_link_invalid
+Enter a web address, an email link, a page path starting with /, or an anchor starting with #.
+Wpisz adres internetowy, link do adresu e-mail, ścieżkę od / lub kotwicę od #.
+Введите веб-адрес, ссылку mailto, путь от / или якорь от #.
+Веб-мекенжай, mailto сілтемесін, / таңбасынан басталатын жолды немесе # таңбасынан басталатын якорьді енгізіңіз.
+
+admin.rich_image_invalid
+Enter an HTTPS image address or a site path starting with /.
+Podaj adres HTTPS obrazu lub ścieżkę w witrynie zaczynającą się od /.
+Введите HTTPS-адрес изображения или путь на сайте, начинающийся с /.
+Суреттің HTTPS мекенжайын немесе сайттағы / таңбасынан басталатын жолын енгізіңіз.
+
+admin.rich_text_required
+Enter a description.
+Wpisz opis.
+Введите описание.
+Сипаттаманы енгізіңіз.
+
+admin.rich_source
+This field contains extended Markdown. Edit its source to preserve the formatting.
+To pole zawiera rozszerzony Markdown. Edytuj źródło, aby zachować formatowanie.
+В этом поле расширенная разметка Markdown. Редактируйте исходный текст, чтобы сохранить оформление.
+Бұл өрісте кеңейтілген Markdown бар. Пішімді сақтау үшін бастапқы мәтінді өңдеңіз.
+
+admin.rich_image_choose_file
+Choose image file
+Wybierz plik obrazu
+Выбрать файл
+Файлды таңдау
+
+admin.rich_image_replace_file
+Choose another file
+Wybierz inny plik
+Выбрать другой файл
+Басқа файлды таңдау
+
+admin.rich_image_use_address
+Use image address
+Użyj adresu obrazu
+Вставить по адресу
+Сурет мекенжайын қолдану
+
+admin.rich_image_file_formats
+JPEG or PNG, up to 5 MiB.
+JPEG lub PNG, do 5 MiB.
+JPEG или PNG до 5 МиБ.
+JPEG немесе PNG, 5 МиБ дейін.
+
+admin.rich_image_insert_file
+Insert image
+Wstaw obraz
+Вставить изображение
+Суретті кірістіру
+
+admin.rich_image_uploading
+Uploading image…
+Przesyłanie obrazu…
+Загрузка изображения…
+Сурет жүктелуде…
+
+admin.rich_image_too_large
+Choose an image no larger than 5 MiB.
+Wybierz obraz nie większy niż 5 MiB.
+Выберите изображение размером до 5 МиБ.
+Өлшемі 5 МиБ-тан аспайтын суретті таңдаңыз.
+
+admin.rich_image_file_invalid
+Choose a valid JPEG or PNG within the image size limits.
+Wybierz poprawny JPEG lub PNG o dopuszczalnych wymiarach.
+Выберите корректный JPEG или PNG допустимого размера.
+Рұқсат етілген өлшемдегі жарамды JPEG немесе PNG таңдаңыз.
+
+admin.rich_image_upload_conflict
+The draft changed. Reopen the latest version before uploading.
+Szkic się zmienił. Otwórz aktualną wersję przed przesłaniem.
+Черновик изменился. Откройте актуальную версию перед загрузкой.
+Нобай өзгерді. Жүктеу алдында соңғы нұсқасын ашыңыз.
+
+admin.rich_image_upload_access
+You need an active editor session to upload an image to this field.
+Aby przesłać obraz do tego pola, potrzebujesz aktywnej sesji edytora.
+Для загрузки изображения в это поле нужна активная сессия редактора.
+Бұл өріске сурет жүктеу үшін өңдегіштің белсенді сеансы керек.
+
+admin.rich_image_upload_failed
+The image could not be uploaded. Try again.
+Nie udało się przesłać obrazu. Spróbuj ponownie.
+Изображение не загрузилось. Попробуйте ещё раз.
+Суретті жүктеу мүмкін болмады. Қайталап көріңіз.
+
+admin.rich_image_upload_limit
+The image storage limit has been reached.
+Osiągnięto limit przechowywania obrazów.
+Достигнут лимит хранения изображений.
+Суреттерді сақтау шегіне жеттіңіз.
+
+admin.rich_image_reference_invalid
+An uploaded image is unavailable in this field and language. Insert its file here again.
+Przesłany obraz jest niedostępny w tym polu i języku. Wstaw jego plik ponownie w tym miejscu.
+Одно из загруженных изображений недоступно в этом поле и языке. Загрузите файл изображения здесь ещё раз.
+Жүктелген суреттердің бірі бұл өріс пен тілде қолжетімсіз. Сурет файлын осы жерге қайта жүктеңіз.
+
+admin.rich_image_uploaded_audit
+Image uploaded
+Przesłano obraz
+Изображение загружено
+Сурет жүктелді

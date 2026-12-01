@@ -42,8 +42,7 @@ func sendDraftRequest(t *testing.T, server *httptest.Server, method, token strin
 	req, err := http.NewRequestWithContext(context.Background(), method, server.URL+input.path, strings.NewReader(input.body))
 	requireNoError(t, err)
 	if method == http.MethodGet {
-		req.Header.Set("Sec-Fetch-Site", "same-origin")
-		req.Header.Set("Referer", server.URL+"/admin")
+		setDraftReadHeaders(req, server.URL)
 	} else {
 		setAuthHTTPHeaders(req, server.URL, input.csrf)
 	}
@@ -58,6 +57,11 @@ func sendDraftRequest(t *testing.T, server *httptest.Server, method, token strin
 	}
 	assertAuthNoStore(t, res)
 	return string(data)
+}
+
+func setDraftReadHeaders(req *http.Request, origin string) {
+	req.Header.Set("Sec-Fetch-Site", "same-origin")
+	req.Header.Set("Referer", origin+"/admin")
 }
 
 func TestAdminDraftPatchHTTPSIntegration(t *testing.T) {

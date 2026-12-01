@@ -5,6 +5,7 @@ const adminFeatures = [
   { directory: 'portal-settings', entry: 'app/components/PortalSettings.vue' },
   { directory: 'content-registry', entry: 'app/components/AdminTypeBuilder.vue' },
   { directory: 'admin-workspace', entry: 'app/pages/admin.vue' },
+  { directory: 'rich-text', entry: 'app/components/DraftRichText.vue' },
   { directory: 'content-draft', entry: 'app/components/AdminDraftEditor.vue' },
 ]
 const sourceFiles = ['**/*.{vue,js,mjs,cjs,jsx,ts,mts,cts,tsx}']

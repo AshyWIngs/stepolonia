@@ -8,6 +8,8 @@ const props = defineProps<{
   help?: string
   value?: Scalar
   relationLanguage?: string
+  locked?: boolean
+  uploadImage?: (file: File, signal: AbortSignal) => Promise<string>
   invalid: boolean
   translate: (key: string) => string
 }>()
@@ -17,7 +19,6 @@ const describedBy = computed(() => [
   props.help && `${id.value}-help`,
   props.invalid && `${id.value}-error`,
 ].filter(Boolean).join(' ') || undefined)
-const isTextArea = computed(() => ['text', 'markdown'].includes(props.field.kind))
 const inputMode = computed(() => {
   if (props.field.kind === 'integer') return 'numeric'
   if (props.field.kind === 'decimal') return 'decimal'
@@ -60,8 +61,13 @@ function change(event: Event) {
       </template>
       <option v-for="code in field.config.codes" :key="code" :value="code">{{ code }}</option>
     </select>
+    <DraftRichText
+      v-else-if="field.kind === 'markdown'" :id="id" :value="String(value ?? '')"
+      :editable="field.editable" :locked="!!locked" :upload-image="uploadImage" :invalid="invalid" :described-by="describedBy" :translate="translate"
+      @change="emit('change', $event || undefined)"
+    />
     <textarea
-      v-else-if="isTextArea" :id="id" :value="String(value ?? '')" rows="3"
+      v-else-if="field.kind === 'text'" :id="id" :value="String(value ?? '')" rows="3"
       :readonly="!field.editable" :aria-invalid="invalid || undefined"
       :aria-describedby="describedBy" @input="change"
     />

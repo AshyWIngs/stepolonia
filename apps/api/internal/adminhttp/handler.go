@@ -226,6 +226,10 @@ func (h *handler) serveContentOperation(w http.ResponseWriter, r *http.Request, 
 		h.serveDraftCandidate(w, r, rt, target, ip)
 		return true
 	}
+	if path == uploadImagePath {
+		h.serveUploadImage(w, r, target, ip)
+		return true
+	}
 	if path == contentDraftPath {
 		h.serveDraft(w, r, rt, target, ip)
 		return true
@@ -233,7 +237,7 @@ func (h *handler) serveContentOperation(w http.ResponseWriter, r *http.Request, 
 	return false
 }
 
-type routeTarget struct{ path, id, typeKey string }
+type routeTarget struct{ path, id, typeKey, fieldID string }
 
 func (h *handler) dispatch(w http.ResponseWriter, r *http.Request, rt route, target routeTarget, ip string, input credentials) {
 	path, userID := target.path, target.id

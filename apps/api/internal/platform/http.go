@@ -61,6 +61,7 @@ func HandlerWithDocumentation(db Pinger, reader *content.PublicReader, logger *s
 
 func handlerWithDocumentation(db Pinger, reader *content.PublicReader, logger *slog.Logger, auth http.Handler, docs bool, site ...*siteconfig.Reader) http.Handler {
 	mux, api := newAPI(db, reader, logger, site...)
+	registerImageHandler(mux, api, reader, logger, auth)
 	if auth != nil {
 		adminhttp.RegisterRoutes(mux, auth)
 	}
@@ -116,6 +117,7 @@ func newAPI(db Pinger, reader *content.PublicReader, logger *slog.Logger, site .
 		return healthy(), nil
 	})
 	registerContent(api, reader, logger)
+	registerImageContract(api)
 	var siteReader *siteconfig.Reader
 	if len(site) > 0 {
 		siteReader = site[0]

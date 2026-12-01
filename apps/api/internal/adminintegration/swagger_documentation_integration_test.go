@@ -95,6 +95,7 @@ const assert = require('node:assert/strict');
   const contentCollection='/api/v1/admin/content/{type_key}';
   const contentDraft=contentCollection+'/{item_id}';
   const contentAssignees=contentDraft+'/assignees';
+  const contentImageUpload=contentDraft+'/images/{field_id}';
   const contentTypes='/api/v1/admin/content-types';
   const contentMetadataPaths=[contentTypes+'/renderers',contentDraft+'/schema'];
   const managedCollection=contentTypes+'/{type_key}';
@@ -116,6 +117,7 @@ const assert = require('node:assert/strict');
   assert.deepEqual(Object.keys(privateSpec.paths[languageDefinitionPath]||{}),['get']);
   assert.equal(privateSpec.paths[settingsPath+'/publish'],undefined);
   const contentCommands=['ready-shared','ready','publish','unpublish','adopt-schema'].map(action=>contentDraft+'/'+action);
+  contentCommands.push(contentImageUpload);
   for(const path of [...contentCommands,...collectionCommands,...settingsCommands]) assert.deepEqual(Object.keys(privateSpec.paths[path]||{}),['post']);
   assert.deepEqual(Object.keys(privateSpec.paths[contentCollection]||{}).sort(),['get','post']);
   for(const path of contentMetadataPaths) assert.deepEqual(Object.keys(privateSpec.paths[path]||{}),['get']);
@@ -146,7 +148,7 @@ const assert = require('node:assert/strict');
   const otherPaths=[contentCollection,contentDraft,contentAssignees,contentTypes,managedCollection,collectionAvailability,sessionPolicy,ratePolicy,uiEntry,uiCatalog,...contentMetadataPaths,...contentCommands,...collectionCommands,...settingsPaths,...settingsCommands,...accountReads,...accountWrites];
   assert.deepEqual(Object.keys(privateSpec.paths).filter(p=>!p.startsWith('/api/v1/admin/auth/')&&!userPaths.includes(p)&&!rolePaths.includes(p)&&!otherPaths.includes(p)),[]);
   assert.equal(await page.locator('.topbar select option:checked').textContent(),'All operations');
-  for(const id of ['adminUIEntry','adminUICatalog','settingsExportLanguages','settingsExportLanguageDefinition','settingsSaveLanguage','settingsSetLanguageAvailability']){
+  for(const id of ['adminUIEntry','adminUICatalog','settingsExportLanguages','settingsExportLanguageDefinition','settingsSaveLanguage','settingsSetLanguageAvailability','contentUploadImage','getContentImage']){
    await page.locator('[id$="-'+id+'"]').waitFor();
   }
   await page.locator('.topbar select').selectOption({label:'Private Administration API'});

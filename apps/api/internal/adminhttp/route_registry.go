@@ -31,6 +31,7 @@ func privateRoutes() map[string][]route {
 	all[contentAssigneesPath] = []route{readContentAssigneesRoute, replaceContentAssigneesRoute}
 	all[createDraftPath] = collectionDraftRoutes
 	all[contentDraftPath] = itemDraftRoutes
+	all[uploadImagePath] = []route{uploadImageRoute}
 	all[contentCollectionsPath] = []route{listCollectionsRoute, registryCreateRoute}
 	all[registryCollectionPath] = []route{registryReadRoute, registryReviseRoute}
 	all[registryAvailabilityPath] = []route{registryAvailabilityRoute}

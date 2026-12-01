@@ -1,4 +1,5 @@
-import { AdminContentError, administrationRequest } from './admin-request'
+import { isManagedImage } from './markdown-urls'
+import { AdminContentError, administrationRequest, checkedAdministrationResponse } from './admin-request'
 
 export interface CollectionChoice {
   type_id: string
@@ -93,6 +94,35 @@ function collectionPath(type: string) {
 
 function draftPath(type: string, itemID: string) {
   return `${collectionPath(type)}/${encodeURIComponent(itemID)}`
+}
+
+interface ImageUploadTarget {
+  type: string
+  itemID: string
+  fieldID: string
+  locale: string
+  revision: Pick<EditableDraft, 'schema_no' | 'version'>
+  csrf: string
+}
+
+export async function uploadContentImage(target: ImageUploadTarget, file: File, signal: AbortSignal) {
+  const { type, itemID, fieldID, locale, revision, csrf } = target
+  const headers = {
+    'Content-Type': file.type,
+    'X-CSRF-Token': csrf,
+    'X-Expected-Version': revision.version,
+    'X-Schema-No': revision.schema_no,
+    ...(locale ? { 'X-Content-Language': locale } : {}),
+  }
+  const path = `${draftPath(type, itemID)}/images/${encodeURIComponent(fieldID)}`
+  const response = await checkedAdministrationResponse(path, {
+    method: 'POST', headers, body: file, signal: AbortSignal.any([signal, AbortSignal.timeout(15000)]),
+    credentials: 'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'same-origin',
+  })
+  const body: unknown = await response.json()
+  if (typeof body !== 'object' || !body || !('url' in body) || typeof body.url !== 'string' ||
+    !isManagedImage(body.url)) throw new AdminContentError(503)
+  return body.url
 }
 
 export function listCollections(offset = 0) {

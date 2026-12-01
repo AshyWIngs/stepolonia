@@ -63,6 +63,9 @@ func resolveContentEditorRoute(path, method string) (route, routeTarget, bool) {
 	if target, ok := contentDraftTarget(path); ok {
 		return routeForMethod(method, itemDraftRoutes), target, true
 	}
+	if target, ok := uploadImageTarget(path); ok {
+		return uploadImageRoute, target, true
+	}
 	if target, rt, ok := draftCandidateTarget(path); ok {
 		return rt, target, true
 	}
@@ -168,6 +171,8 @@ func requestFields(input any) string {
 
 func routeMethods(path string) string {
 	switch path {
+	case uploadImagePath:
+		return http.MethodPost
 	case sessionPolicyPath, contentAssigneesPath:
 		return "GET, PUT"
 	case roleGrantOptionsPath, draftMetadataPath, registryRenderersPath, adminEntryPath, adminCatalogPath:

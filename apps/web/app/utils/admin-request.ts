@@ -32,6 +32,10 @@ async function administrationResponse(path: string, csrf: string | undefined, me
     options.headers = { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf ?? '' }
     options.body = JSON.stringify(data)
   }
+  return checkedAdministrationResponse(path, options)
+}
+
+export async function checkedAdministrationResponse(path: string, options: RequestInit): Promise<Response> {
   const response = await fetch(new Request(adminEndpoint(path), options))
   if (!response.ok) {
     const result: unknown = await response.json().catch(() => null)

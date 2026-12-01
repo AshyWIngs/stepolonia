@@ -94,6 +94,13 @@ func checkRegistryOperation(t *testing.T, doc privateDocument, path string, rt r
 		t.Fatalf("missing request body %s", path)
 	}
 	switch {
+	case rt.operationID == uploadImageOperation:
+		for _, media := range []string{"image/png", "image/jpeg"} {
+			body := op.RequestBody.Content[media].Schema
+			if body == nil || body.Type != huma.TypeString || body.Format != "binary" {
+				t.Fatalf("missing binary image upload contract for %s", media)
+			}
+		}
 	case isRegistryOperation(rt.operationID):
 		checkManagedCollectionExample(t, op, rt)
 	case securityPolicyRequestSchema(rt.operationID) != nil:
@@ -376,7 +383,7 @@ func TestPrivateDocumentationGroupsOperations(t *testing.T) {
 		"administration-interface": {"adminUIEntry", "adminUICatalog"},
 		"security-policy":          {"readSessionPolicy", "replaceSessionPolicy", "readRatePolicies", "replaceRatePolicy"},
 		"content-assignments":      {"contentReadAssignees", "contentReplaceAssignees"},
-		"content-drafts":           {"contentCreateDraft", "contentListDrafts", "contentListReadableTypes", "contentGetDraftSchema", "contentGetDraft", "contentSaveDraft", "contentMarkSharedReady", "contentMarkReady", "contentPublish", "contentAdoptDraftSchema", "contentUnpublish"},
+		"content-drafts":           {"contentCreateDraft", "contentListDrafts", "contentListReadableTypes", "contentGetDraftSchema", "contentGetDraft", "contentSaveDraft", "contentUploadImage", "contentMarkSharedReady", "contentMarkReady", "contentPublish", "contentAdoptDraftSchema", "contentUnpublish"},
 		"account-security":         {"accountReadProfile", "accountChangePassword", "accountListSessions", "accountListTargetSessions", "accountRevokeSession", "accountRevokeAllSessions", "listSecurityAudit"},
 		"content-registry":         {"registryListRenderers", "registryReadCollection", "registryCreateCollection", "registryReviseCollection", "registrySetCollectionAvailability", "registrySaveCollectionIcon", "registrySaveCollectionFields"},
 	}
@@ -425,7 +432,7 @@ func TestPrivateRequiredCredentials(t *testing.T) {
 	registry := privateRegistry(doc)
 	for _, methods := range doc.Paths {
 		for _, op := range methods {
-			if op.RequestBody == nil {
+			if op.RequestBody == nil || op.OperationID == uploadImageOperation {
 				continue
 			}
 			t.Run(op.OperationID, func(t *testing.T) { checkRequiredCredentials(t, registry, op) })

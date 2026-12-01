@@ -11,6 +11,7 @@ import (
 const (
 	draftCreatedEvent       = "content.draft_created"
 	draftSavedEvent         = "content.draft_saved"
+	draftImageUploadedEvent = "content.image_uploaded"
 	draftReadyEvent         = "content.draft_ready"
 	draftPublishedEvent     = "content.draft_published"
 	draftUnpublishedEvent   = "content.draft_unpublished"
@@ -66,6 +67,20 @@ func draftCreateTarget(ctx context.Context, tx *sql.Tx, userID, typeKey string) 
 // mutex, and audits a successful Engine update in the same transaction.
 func (s *AuthService) WithDraftUpdate(ctx context.Context, req AuthRequest, itemID string, update func(context.Context, *sql.Tx, Session, string) error) error {
 	return s.withDraftCommand(ctx, req, draftSavedEvent, itemID, update)
+}
+
+// WithDraftImageUploadPreflight applies the command's denial budget to authorization
+// before receiving image bytes. Only the later write emits a success event.
+func (s *AuthService) WithDraftImageUploadPreflight(ctx context.Context, req AuthRequest, check func(context.Context, *sql.Tx, Session) error) error {
+	if check == nil {
+		return ErrSecurityUnavailable
+	}
+	return s.auditedCommand(ctx, req, draftImageUploadedEvent, check)
+}
+
+// WithDraftImageUpload audits the image upload against its owning draft item.
+func (s *AuthService) WithDraftImageUpload(ctx context.Context, req AuthRequest, itemID string, upload func(context.Context, *sql.Tx, Session, string) error) error {
+	return s.withDraftCommand(ctx, req, draftImageUploadedEvent, itemID, upload)
 }
 
 // WithDraftCandidate executes an authenticated ready or publish command and

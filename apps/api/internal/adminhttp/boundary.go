@@ -138,6 +138,13 @@ func (b boundary) validRequestOrigin(r *http.Request, origins []string) bool {
 	if r.Method != http.MethodGet || !safeReadPath(r.URL.Path) {
 		return false
 	}
+	return b.validReadOrigin(r, origins)
+}
+
+func (b boundary) validReadOrigin(r *http.Request, origins []string) bool {
+	if len(origins) != 0 {
+		return len(origins) == 1 && origins[0] == b.origin
+	}
 	sites, referers := r.Header.Values(fetchSiteHeader), r.Header.Values(refererHeader)
 	if len(sites) != 1 || sites[0] != sameOriginSite || len(referers) != 1 {
 		return false

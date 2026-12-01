@@ -36,6 +36,7 @@ const eventLabels = new Map([
   ['content.assignees_replaced', 'admin.assignees_save'],
   ['content.draft_created', 'admin.content_create'],
   ['content.draft_saved', 'admin.save_draft'],
+  ['content.image_uploaded', 'admin.rich_image_uploaded_audit'],
   ['content.draft_ready', 'admin.permission.content.items.ready'],
   ['content.draft_published', 'admin.content_publish'],
   ['content.draft_unpublished', 'admin.content_unpublish'],

@@ -220,6 +220,9 @@ func draftErrorCodes(rt route) map[int][]string {
 	if conflicts, ok := draftCandidateConflicts[rt.operationID]; ok {
 		codes := draftErrorCodes(saveDraftRoute)
 		codes[http.StatusConflict] = conflicts
+		if rt.operationID == publishOperation {
+			codes[http.StatusBadRequest] = append(codes[http.StatusBadRequest], invalidImageReferenceCode)
+		}
 		return codes
 	}
 	if rt.operationID == createDraftOperation {

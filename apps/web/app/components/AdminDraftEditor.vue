@@ -2,7 +2,7 @@
 import { AdminContentError } from '~/utils/admin-request'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { components } from '@stepolonia/sdk'
-import { commandDraft, readDraft, saveDraft } from '~/utils/admin-content'
+import { commandDraft, readDraft, saveDraft, uploadContentImage } from '~/utils/admin-content'
 import type { DraftCommand, DraftDisplayTitle, DraftSummary, EditableDraft, EditorMetadata } from '~/utils/admin-content'
 import { draftPatch, ownValue } from '~/utils/draft-edit-buffer'
 import { DraftFields } from '~/features/content-draft/DraftFields'
@@ -139,6 +139,12 @@ watch([hasChanges, editorBusy], ([dirty, isBusy]) => {
   emit('editing-state', { dirty, busy: isBusy })
 })
 
+function uploadImage(fieldID: string, locale: string, file: File, signal: AbortSignal) {
+  const revision = draft.value
+  if (!revision || busy.value || confirmation.value) return Promise.reject(new AdminContentError(409))
+  return uploadContentImage({ type: props.typeKey, itemID: props.itemId, fieldID, locale, revision, csrf: props.csrf }, file, signal)
+}
+
 function omitsPublishedTranslations(locales: string[]) {
   return publicLinks.value.some(item => !locales.includes(item.language))
 }
@@ -161,6 +167,9 @@ function showError(error: unknown) {
   }
   else if (error.status === 409) {
     showCandidateConflict(error.code)
+  }
+  else if (error.code === 'invalid_image_reference') {
+    failure.value = 'admin.rich_image_reference_invalid'
   }
   else if (error.status === 403 || error.status === 404) {
     failure.value = 'admin.access_denied'
@@ -554,7 +563,7 @@ onBeforeUnmount(() => { active = false })
             <DraftFieldControl
               v-for="field in visibleLocaleFields" :key="`${field.field_id}/${selectedLanguage}`" :field="field" v-bind="fields.description(field)"
               :class="{ 'draft-title-field': field.key === 'title' }"
-              :value="fields.valueFor(field, selectedLanguage)" :invalid="invalid.has(field.field_id)" :translate="translate"
+              :value="fields.valueFor(field, selectedLanguage)" :upload-image="(file, signal) => uploadImage(field.field_id, selectedLanguage, file, signal)" :locked="busy || confirmation !== null" :invalid="invalid.has(field.field_id)" :translate="translate"
               @change="fields.edit(field, selectedLanguage, $event)" @clear-relation="fields.clearRelation(field, selectedLanguage)"
             />
           </template>
@@ -564,7 +573,7 @@ onBeforeUnmount(() => { active = false })
           <legend>{{ translate('admin.content_shared') }}</legend>
           <DraftFieldControl
             v-for="field in sharedFields" :key="field.field_id" :field="field" v-bind="fields.description(field)"
-            :value="fields.valueFor(field, '')" :invalid="invalid.has(field.field_id)" :translate="translate"
+            :value="fields.valueFor(field, '')" :upload-image="(file, signal) => uploadImage(field.field_id, '', file, signal)" :locked="busy || confirmation !== null" :invalid="invalid.has(field.field_id)" :translate="translate"
             @change="fields.edit(field, '', $event)" @clear-relation="fields.clearRelation(field, '')"
           />
         </fieldset>

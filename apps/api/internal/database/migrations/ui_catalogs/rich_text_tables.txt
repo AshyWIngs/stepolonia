@@ -1,0 +1,41 @@
+admin.rich_table
+Insert table
+Wstaw tabelę
+Вставить таблицу
+Кесте кірістіру
+
+admin.rich_table_edit
+Edit table
+Edytuj tabelę
+Изменить таблицу
+Кестені өңдеу
+
+admin.rich_table_add_row
+Add row below
+Dodaj wiersz poniżej
+Добавить строку снизу
+Төменге жол қосу
+
+admin.rich_table_add_column
+Add column after
+Dodaj kolumnę z prawej
+Добавить столбец справа
+Кейін баған қосу
+
+admin.rich_table_delete_row
+Delete row
+Usuń wiersz
+Удалить строку
+Жолды жою
+
+admin.rich_table_delete_column
+Delete column
+Usuń kolumnę
+Удалить столбец
+Бағанды жою
+
+admin.rich_table_delete
+Delete table
+Usuń tabelę
+Удалить таблицу
+Кестені жою

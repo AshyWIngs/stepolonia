@@ -117,8 +117,27 @@ func domainQARejectUnchanged(t *testing.T, db *sql.DB, role string) {
 	}
 }
 
+func TestDomainMigrationsImageUpgradeIntegration(t *testing.T) {
+	db, role := domainQAFixture(t)
+	ctx := context.Background()
+	provider, err := Provider(db)
+	requireNoError(t, err)
+	_, err = provider.UpTo(ctx, initialSettingsVersion)
+	requireNoError(t, err)
+	requireNoError(t, CheckSchema(ctx, db))
+	requireNoError(t, Up(ctx, db, role))
+	requireNoError(t, CheckSchema(ctx, db))
+	var allowed, raw bool
+	requireNoError(t, db.QueryRowContext(ctx, `SELECT
+ pg_catalog.has_table_privilege($1,'public.public_content_images','SELECT'),
+ pg_catalog.has_table_privilege($1,'public.content_images','SELECT')`, role).Scan(&allowed, &raw))
+	if !allowed || raw {
+		t.Fatal("runtime reader must only have access to the public image view")
+	}
+}
+
 func TestDomainMigrationsPartialPrefixesIntegration(t *testing.T) {
-	for version := int64(1); version < finalMigrationVersion; version++ {
+	for version := int64(1); version < initialSettingsVersion; version++ {
 		t.Run(fmt.Sprintf("prefix%d", version), func(t *testing.T) {
 			db, role := domainQAFixture(t)
 			provider, err := Provider(db)
@@ -131,7 +150,7 @@ func TestDomainMigrationsPartialPrefixesIntegration(t *testing.T) {
 }
 
 func TestDomainMigrationsForeignHistoryIntegration(t *testing.T) {
-	for _, versions := range [][]int{{8}, {1, 3}} {
+	for _, versions := range [][]int{{9}, {1, 3}} {
 		t.Run(fmt.Sprint(versions), func(t *testing.T) {
 			db, role := domainQAFixture(t)
 			files := fstest.MapFS{}

@@ -39,17 +39,28 @@ func assertPublicOperationDocumentation(t *testing.T, registry huma.Registry, op
 		}
 	}
 	for status, response := range operation.Responses {
-		if len(strings.Fields(response.Description)) < 5 {
-			t.Errorf("response %s requires a semantic description", status)
-		}
-		for mediaType, media := range response.Content {
-			t.Run(status+"/"+mediaType, func(t *testing.T) {
-				if status == "301" && media.Schema.Type != huma.TypeNull {
-					t.Error("historical-slug body must remain JSON null")
+		checkPublicResponseDocumentation(t, registry, status, response)
+	}
+}
+
+func checkPublicResponseDocumentation(t *testing.T, registry huma.Registry, status string, response *huma.Response) {
+	t.Helper()
+	if len(strings.Fields(response.Description)) < 5 {
+		t.Errorf("response %s requires a semantic description", status)
+	}
+	for mediaType, media := range response.Content {
+		t.Run(status+"/"+mediaType, func(t *testing.T) {
+			if status == "301" && media.Schema.Type != huma.TypeNull {
+				t.Error("historical-slug body must remain JSON null")
+			}
+			if media.Schema != nil && media.Schema.Format == "binary" {
+				if mediaType != "image/png" && mediaType != "image/jpeg" {
+					t.Error("unexpected raster format")
 				}
-				assertPublicMediaExamples(t, registry, media)
-			})
-		}
+				return
+			}
+			assertPublicMediaExamples(t, registry, media)
+		})
 	}
 }
 
@@ -104,7 +115,7 @@ func TestPublicDocumentationDomainGroups(t *testing.T) {
 		"health":            {"liveness", "readiness"},
 		"site-publication":  {"getSite"},
 		"content-languages": {"listLanguages"},
-		"published-content": {"listContent", "getContent"},
+		"published-content": {"listContent", "getContent", "getContentImage"},
 	}
 	declared := map[string]bool{}
 	for _, tag := range api.OpenAPI().Tags {

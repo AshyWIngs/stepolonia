@@ -190,6 +190,13 @@ export async function verifyCustomCollection(page, context) {
     await page.getByLabel('Field key', { exact: true }).fill('priority')
     await page.getByLabel('Field type', { exact: true }).selectOption('enum')
     await verifyMobileFieldDraft(page)
+    await page.getByRole('button', { name: 'Add optional field', exact: true }).click()
+    await page.getByLabel('Field key', { exact: true }).fill('workshop_notes')
+    await page.getByLabel('Field type', { exact: true }).selectOption({ label: 'Rich text' })
+    await page.getByLabel('Visibility', { exact: true }).selectOption('public')
+    await page.getByLabel('Field label', { exact: true }).fill('Workshop notes')
+    await page.getByRole('button', { name: 'Back to fields', exact: true }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Keep in collection draft', exact: true }).click()
   })
   await verifySavedEnum(page)
   const structureIcon = collectionButton(page, 'registry', name).locator('.admin-icon--custom')
@@ -213,7 +220,7 @@ export async function verifyCustomCollection(page, context) {
   assert.equal(await contentIcon.evaluate(icon => getComputedStyle(icon).maskImage), mask)
   const target = await verifyContentWorkflow(page, context, {
     type: created.type_key, namespace: created.route_namespace, label: name, slugBase: 'community-notice',
-    title: 'Community notice', keepPublished: true,
+    title: 'Community notice', keepPublished: true, customRichField: true,
   })
   await verifyRelatedCollectionSSR(page, context, name, target, available.items)
   await verifyCollectionAvailability(page, context, name, target)

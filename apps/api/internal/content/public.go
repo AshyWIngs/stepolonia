@@ -124,7 +124,7 @@ func requirePublicCollection(ctx context.Context, tx *sql.Tx, code, typeKey stri
 		return databaseError(err)
 	}
 	if !exists {
-		return problem(NotFound, "content_not_found")
+		return problem(NotFound, contentNotFoundCode)
 	}
 	return nil
 }
@@ -221,7 +221,7 @@ func (r *PublicReader) Resolve(ctx context.Context, typeKey, language, slug stri
 	item, err := scanPublicItem(row, &displayMetadata)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
-			return Resolution{}, problem(NotFound, "content_not_found")
+			return Resolution{}, problem(NotFound, contentNotFoundCode)
 		}
 		return Resolution{}, err
 	}

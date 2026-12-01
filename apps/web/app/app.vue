@@ -83,10 +83,15 @@ p, li { line-height: 1.7; }
 .article-list h2 { margin: 0; font-size: 1.6rem; }
 .pagination { display: flex; flex-wrap: wrap; gap: 1.5rem; margin-top: 2rem; }
 .article-body { overflow-wrap: anywhere; }
+.article-body img { max-inline-size: 100%; block-size: auto; }
 .article-body pre { overflow-x: auto; padding: 1rem; background: var(--public-surface); direction: ltr; }
 .article-body code { font-size: 0.9em; }
 .article-body blockquote { margin-inline: 0; padding-inline-start: 1rem; border-inline-start: .2rem solid var(--public-link); }
-.article-body table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; }
+.article-table-scroll { max-inline-size: 100%; overflow-x: auto; }
+.article-body table { border-collapse: collapse; }
+.article-body :is(th, td)[data-align='left'] { text-align: left; }
+.article-body :is(th, td)[data-align='center'] { text-align: center; }
+.article-body :is(th, td)[data-align='right'] { text-align: right; }
 .article-body th, .article-body td { padding: .5rem; border: 1px solid var(--public-border); }
 @media (max-width: 40rem) { .public-site { margin: 0; padding: 1.25rem; } }
 </style>

@@ -95,10 +95,10 @@ Długi tekst
 Ұзын мәтін
 
 admin.registry_kind_markdown
-Markdown
-Markdown
-Markdown
-Markdown
+Rich text
+Tekst sformatowany
+Форматированный текст
+Пішімделген мәтін
 
 admin.registry_kind_boolean
 Yes or no

@@ -168,6 +168,9 @@ func storePublication(ctx context.Context, tx *sql.Tx, state DraftState, schema 
 	if err := storePublicationRelations(ctx, tx, state, id, candidate.Relations); err != nil {
 		return "", err
 	}
+	if err := storePublicationImages(ctx, tx, state, schema, id, candidate); err != nil {
+		return "", err
+	}
 	if _, err := tx.ExecContext(ctx, `UPDATE public.content_publications SET sealed=true WHERE id=$1`, id); err != nil {
 		return "", err
 	}

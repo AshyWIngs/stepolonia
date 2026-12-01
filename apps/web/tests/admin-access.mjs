@@ -484,6 +484,10 @@ function publicLink(type, slug) {
 async function publishAsEditor(page, visitor, type, id, slug, title) {
   const workspace = await reopenDraft(page, type, id, true)
   assert.equal(await workspace.getByLabel('subtitle', { exact: true }).count(), 0)
+  if (type === 'article') {
+    await workspace.getByText('The author saved this text.', { exact: true }).waitFor()
+    assert.equal(await workspace.getByRole('toolbar', { name: 'Text formatting', exact: true }).count(), 0)
+  }
   await button(page, 'Publish translations').click()
   await workspace.getByText('Translations published.', { exact: true }).waitFor()
   const row = page.locator(`[data-item-id="${id}"]`).getByRole('button')

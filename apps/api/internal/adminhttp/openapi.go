@@ -32,6 +32,8 @@ func OpenAPI() *huma.OpenAPI {
 			}
 			var op *huma.Operation
 			switch rt.operationID {
+			case uploadImageOperation:
+				op = imageUploadContract()
 			case adminEntryOperation, adminCatalogOperation:
 				op = adminUIOperation(rt, registry.Map()[rt.response].Examples[0])
 			default:
@@ -62,6 +64,7 @@ func OpenAPI() *huma.OpenAPI {
 }
 
 const openAPIPathParameter = "path"
+const openAPIHeaderParameter = "header"
 const openAPIQueryParameter = "query"
 
 func privateOperationSchema(registry huma.Registry, path string, rt route) *huma.Operation {
@@ -307,13 +310,13 @@ func intPointer(value int) *int { return &value }
 func floatPointer(value float64) *float64 { return &value }
 
 func authParameters(rt route) []*huma.Param {
-	params := []*huma.Param{{Name: originHeader, In: "header", Required: rt.method != http.MethodGet,
+	params := []*huma.Param{{Name: originHeader, In: openAPIHeaderParameter, Required: rt.method != http.MethodGet,
 		Description: "Exactly the configured canonical HTTPS origin. Browser-controlled; GET may instead use same-origin Fetch Metadata and Referer.",
 		Schema:      stringSchema("Canonical installation origin without path.", "https://admin.example.test")}}
 	if rt.method != http.MethodGet {
 		schema := stringSchema("Session-bound anti-CSRF token.", syntheticCSRF)
 		schema.MinLength, schema.MaxLength = intPointer(43), intPointer(43)
-		params = append(params, &huma.Param{Name: "X-CSRF-Token", In: "header", Required: true,
+		params = append(params, &huma.Param{Name: "X-CSRF-Token", In: openAPIHeaderParameter, Required: true,
 			Description: "Latest token returned by csrf or a successful session transition; must match the accompanying session. The synthetic example is not a credential.", Schema: schema})
 	}
 	if rt.operationID == listUsersOperation {

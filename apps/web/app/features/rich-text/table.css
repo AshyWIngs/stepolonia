@@ -1,0 +1,26 @@
+.rich-surface .tableWrapper {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.rich-surface table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.rich-surface :is(th, td) {
+  position: relative;
+  min-inline-size: 6rem;
+  padding: .4rem .55rem;
+  border: 1px solid var(--admin-border);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.rich-surface :is(th, td)[data-align='left'] { text-align: left; }
+.rich-surface :is(th, td)[data-align='center'] { text-align: center; }
+.rich-surface :is(th, td)[data-align='right'] { text-align: right; }
+.rich-surface th { background: var(--admin-field-fill); font-weight: 650; }
+.rich-surface .selectedCell { background: var(--admin-button-fill); }
