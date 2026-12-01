@@ -9,21 +9,7 @@
   gap: .45rem;
 }
 
-.draft-editor .draft-back,
-.draft-editor .draft-assignees,
-.draft-reload {
-  justify-self: start;
-}
-
-.draft-editor .draft-back {
-  padding-inline: 0;
-  border-color: transparent;
-  color: var(--admin-focus);
-  display: inline-flex;
-  gap: .4rem;
-  align-items: center;
-  background: transparent;
-}
+.draft-reload { justify-self: start; }
 
 .draft-header output {
   color: var(--admin-muted);
@@ -31,17 +17,6 @@
 
 .draft-editor :is(a, p, output) {
   overflow-wrap: anywhere;
-}
-
-.draft-editor a {
-  color: var(--admin-focus);
-}
-
-.draft-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .65rem;
 }
 
 #draft-editor-heading {
@@ -61,7 +36,6 @@
 }
 
 .published-languages { color: var(--admin-text); }
-.draft-back > span { font-size: 1.4em; }
 
 .draft-language {
   display: flex;

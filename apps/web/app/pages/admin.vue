@@ -464,7 +464,7 @@ onBeforeUnmount(() => {
 
     <dialog v-if="workspaceOpen" ref="leaveDialog" class="admin-dialog admin-leave" aria-labelledby="admin-leave-title" @close="navigation.clearLeaveAction">
       <h2 id="admin-leave-title">{{ t('admin.leave_unsaved') }}</h2>
-      <form method="dialog">
+      <form method="dialog" class="admin-actions">
         <button type="submit" autofocus>{{ t('admin.stay_editing') }}</button>
         <button type="button" @click="navigation.completeNavigation">{{ t('admin.discard_changes') }}</button>
       </form>
@@ -483,7 +483,7 @@ onBeforeUnmount(() => {
           id="admin-step-up-password" name="password" type="password" autocomplete="current-password" required autofocus
           :readonly="identityPending" :aria-describedby="identityFailure ? 'admin-step-up-error' : undefined"
         >
-        <div class="admin-step-up-actions">
+        <div class="admin-actions">
           <button type="submit" :disabled="identityPending || identityLimited">{{ t('admin.unlock') }}</button>
           <button type="button" class="admin-secondary" :disabled="identityPending" @click="cancelIdentityConfirmation">{{ t('admin.cancel') }}</button>
         </div>

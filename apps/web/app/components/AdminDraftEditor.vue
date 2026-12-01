@@ -472,9 +472,9 @@ onBeforeUnmount(() => { active = false })
 <template>
   <section class="draft-editor" :aria-label="translate('admin.content_editor')" :aria-busy="busy">
     <header class="draft-header">
-      <div class="draft-bar draft-toolbar">
-        <button type="button" class="admin-secondary draft-back" :disabled="editorBusy || confirmation !== null" @click="hasChanges ? ask('close') : emit('close')">
-          <span aria-hidden="true">‹</span>{{ translate('admin.content_back') }}
+      <div class="admin-actions draft-toolbar">
+        <button type="button" class="admin-back" :disabled="editorBusy || confirmation !== null" @click="hasChanges ? ask('close') : emit('close')">
+          {{ translate('admin.content_back') }}
         </button>
         <button
           v-if="canEditDraft && !assignmentsOpen" ref="saveButton" type="submit" form="draft-material-form"
@@ -574,7 +574,10 @@ onBeforeUnmount(() => { active = false })
         <h2 id="draft-publication-heading" ref="publicationHeading" tabindex="-1">{{ translate('admin.content_publication_heading') }}</h2>
         <output v-if="feedback && publicationFeedback" ref="publicationResult" tabindex="-1">{{ translate(feedback) }}</output>
         <output v-if="!publicationRefreshRequired" id="draft-publication-next">{{ translate(publicationHint) }}</output>
-        <div v-if="(primaryAction && primaryAction !== 'save') || (metadata.actions.unpublish && draft.publication_id)" class="draft-bar">
+        <span v-if="primaryAction === 'publish' && directPublishLanguage" id="draft-publish-language" :lang="directPublishLanguage.code" :dir="directPublishLanguage.direction">
+          {{ directPublishLanguage.native_name }}
+        </span>
+        <div class="admin-actions">
           <button
             v-if="primaryAction === 'publish'" ref="publishButton" type="button" class="admin-primary" :disabled="locked"
             :aria-describedby="directPublishLanguage ? 'draft-publication-next draft-publish-language' : 'draft-publication-next'" @click="publish"
@@ -591,20 +594,16 @@ onBeforeUnmount(() => { active = false })
             v-else-if="primaryAction === 'adopt-schema'" type="button" class="admin-primary" :disabled="locked"
             aria-describedby="draft-publication-next" @click="transition('adopt-schema')"
           >{{ translate('admin.content_adopt_schema') }}</button>
-          <span v-if="primaryAction === 'publish' && directPublishLanguage" id="draft-publish-language" :lang="directPublishLanguage.code" :dir="directPublishLanguage.direction">
-            {{ directPublishLanguage.native_name }}
-          </span>
           <button
             v-if="metadata.actions.unpublish && draft.publication_id" ref="unpublishButton" type="button" class="admin-danger"
             :disabled="locked" @click="ask('unpublish')"
           >{{ translate('admin.content_unpublish') }}</button>
+          <button
+            ref="assignmentsButton" type="button" class="draft-assignees"
+            :disabled="locked || confirmation !== null" @click="assignmentsOpen = true"
+          >{{ translate('admin.assignees') }}</button>
         </div>
       </section>
-
-      <button
-        ref="assignmentsButton" type="button" class="admin-secondary draft-assignees"
-        :disabled="locked || confirmation !== null" @click="assignmentsOpen = true"
-      >{{ translate('admin.assignees') }}</button>
     </template>
   </section>
 </template>

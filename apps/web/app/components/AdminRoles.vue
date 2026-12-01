@@ -300,7 +300,7 @@ onMounted(() => { void run(() => load()) })
     <p v-if="feedback"><output>{{ translate(feedback) }}</output></p>
     <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
     <template v-if="!selected && !mode">
-      <div class="access-actions">
+      <div class="admin-actions">
         <button ref="createButton" type="button" class="access-primary" :disabled="controlsLocked" @click="startEdit('create')">{{ translate('admin.roles_create') }}</button>
         <button ref="reloadButton" type="button" class="access-quiet" :disabled="busy" @click="reload">{{ translate('admin.access_reload') }}</button>
         <button type="button" class="access-quiet" :disabled="busy" @click="emit('permission-texts')">{{ translate('admin.role_permission_texts') }}</button>
@@ -319,21 +319,21 @@ onMounted(() => { void run(() => load()) })
           </li>
         </ul>
       </section>
-      <div v-if="offset || next !== null" class="access-actions">
+      <div v-if="offset || next !== null" class="admin-actions">
         <button v-if="offset" type="button" :disabled="controlsLocked" @click="run(() => load(Math.max(0, offset - 20)))">{{ translate('previous') }}</button>
         <button v-if="next !== null" type="button" :disabled="controlsLocked" @click="run(() => load(next ?? 0))">{{ translate('next') }}</button>
       </div>
     </template>
     <section v-if="selected && !mode" aria-labelledby="access-role-title">
-      <div class="access-actions access-context">
-        <button type="button" class="access-back" :disabled="controlsLocked || Boolean(confirmCommand)" @click="backToDirectory">{{ translate('admin.roles_back') }}</button>
+      <div class="admin-actions access-context">
+        <button type="button" class="admin-back" :disabled="controlsLocked || Boolean(confirmCommand)" @click="backToDirectory">{{ translate('admin.roles_back') }}</button>
       </div>
       <header class="access-detail-header">
         <h2 id="access-role-title" ref="heading" tabindex="-1"><bdi>{{ roleDisplayName(selected, uiLanguage, roles) }}</bdi></h2>
         <span class="admin-state">{{ translate(`admin.access_state_${selected.state}`) }}</span>
       </header>
       <div v-show="!namesOpen" class="role-commands">
-        <div class="access-actions">
+        <div class="admin-actions">
           <button type="button" class="access-primary" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('edit')">{{ translate('admin.roles_edit') }}</button>
           <button v-if="actions.includes('enable')" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition('enable', $event)">{{ translate('admin.access_enable') }}</button>
           <button
@@ -341,7 +341,7 @@ onMounted(() => { void run(() => load()) })
             :disabled="busy || Boolean(confirmCommand)" @click="commandsOpen = !commandsOpen"
           >{{ translate('admin.roles_actions') }}</button>
         </div>
-        <div v-show="commandsOpen" id="role-other-commands" class="access-actions role-other-commands">
+        <div v-show="commandsOpen" id="role-other-commands" class="admin-actions role-other-commands">
           <button ref="namesButton" type="button" :disabled="busy || Boolean(confirmCommand)" @click="namesOpen = true">{{ translate('admin.role_names_title') }}</button>
           <button type="button" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('copy')">{{ translate('admin.roles_copy') }}</button>
           <template v-for="action in actions" :key="action">
@@ -460,7 +460,7 @@ onMounted(() => { void run(() => load()) })
 .role-directory h2, .role-summary h3, .role-editor h4 { margin-block: .25rem; }
 .role-directory h2 { font-size: 1.125rem; }
 .role-commands, .role-summary { margin-block: .75rem; }
-.role-commands .access-actions { align-items: flex-start; }
+.role-commands .admin-actions { align-items: flex-start; }
 .role-other-commands { margin-block-start: .5rem; }
 .role-summary section + section { margin-block-start: 1rem; }
 .role-summary ul { list-style: none; margin: 0; padding: 0; }

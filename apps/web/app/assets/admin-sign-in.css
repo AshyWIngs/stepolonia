@@ -190,12 +190,6 @@
   margin-block-start: 0;
 }
 
-:is(.admin-leave form, .admin-step-up-actions) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-}
-
 .admin-card {
   box-sizing: border-box;
   width: min(27rem, calc(100% - 2rem));

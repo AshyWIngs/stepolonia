@@ -121,14 +121,17 @@ onMounted(() => { void load() })
     <p v-if="error" role="alert">{{ translate(error) }}</p>
     <output v-if="feedback" ref="savedNotice" tabindex="-1">{{ translate(feedback) }}</output>
     <output v-if="busy">{{ translate('admin.working') }}</output>
-    <button v-if="conflicted" ref="conflictAction" type="button" class="admin-secondary" :disabled="busy" @click="load(true)">
-      {{ translate('admin.settings_scoped_reload') }}
-    </button>
-    <button v-else-if="!saved && error && error !== 'admin.access_denied'" type="button" class="admin-secondary" :disabled="busy" @click="load()">
+    <button v-if="!saved && error && error !== 'admin.access_denied'" type="button" :disabled="busy" @click="load()">
       {{ translate('admin.retry') }}
     </button>
     <form v-if="saved" ref="form" class="admin-domain" aria-describedby="session-policy-help" @input="feedback = ''" @submit.prevent="save">
-      <AdminDomainHeader :save-label="translate('admin.session_policy_save')" :disabled="!dirty || busy || conflicted" />
+      <AdminDomainHeader :save-label="translate('admin.session_policy_save')" :disabled="!dirty || busy || conflicted">
+        <template v-if="conflicted" #actions>
+          <button ref="conflictAction" type="button" :disabled="busy" @click="load(true)">
+            {{ translate('admin.settings_scoped_reload') }}
+          </button>
+        </template>
+      </AdminDomainHeader>
       <output v-if="reviewed && dirty">{{ translate('admin.settings_review_saved_values') }}</output>
       <div class="session-policy-fields">
         <AdminPolicyNumber
@@ -149,7 +152,6 @@ onMounted(() => { void load() })
 
 .session-policy p { margin: 0; }
 .session-policy form { margin-block-start: .25rem; }
-.session-policy button { justify-self: start; }
 
 .session-policy-fields {
   display: grid;

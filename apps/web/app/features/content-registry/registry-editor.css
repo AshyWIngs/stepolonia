@@ -92,17 +92,19 @@
   gap: .5rem;
 }
 .registry-fields-heading { flex-wrap: wrap; justify-content: space-between; }
-.registry-collection-metadata { align-items: center; }
 .registry-collection-header .builder-hint { flex-basis: 100%; }
 
 .registry-builder :is(h2, h3), .registry-builder .registry-field-definition {
   margin: 0;
 }
 
-.registry-collection-metadata, .registry-field-actions {
+.registry-collection-metadata {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: .5rem 1rem;
+  color: var(--admin-muted);
+  font-size: .875rem;
 }
 
 .registry-builder .builder-name { min-width: 0; overflow-wrap: anywhere; }
@@ -115,7 +117,7 @@
   min-width: 0;
 }
 
-.registry-builder .builder-metadata, .registry-builder .builder-hint, .registry-collection-metadata {
+.registry-builder .builder-metadata, .registry-builder .builder-hint {
   color: var(--admin-muted);
   font-size: .875rem;
 }

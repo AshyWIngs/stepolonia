@@ -108,7 +108,7 @@ onBeforeUnmount(() => {
       <bdi>{{ login }}</bdi> · {{ translate('admin.account_revoke_confirmation') }} <time :datetime="selected.created_at">{{ date(selected.created_at) }}</time>
       <strong v-if="selected.current"> · {{ translate('admin.account_current_session') }}</strong>
     </AdminConfirmationDialog>
-    <div class="access-actions">
+    <div class="admin-actions">
       <button v-if="failure || !loaded" type="button" :disabled="busy || Boolean(selected)" @click="run(() => load(offset))">{{ translate('admin.access_reload') }}</button>
       <button v-if="offset" type="button" :disabled="busy || Boolean(selected)" @click="run(() => load(offset - accountPageLimit))">{{ translate('previous') }}</button>
       <button v-if="hasLaterAccountPage(offset, sessions.length)" type="button" :disabled="busy || Boolean(selected)" @click="run(() => load(offset + accountPageLimit))">{{ translate('next') }}</button>

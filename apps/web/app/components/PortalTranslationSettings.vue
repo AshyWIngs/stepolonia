@@ -233,7 +233,7 @@ defineExpose({ showMissing, focusActive, focusRemoval })
           <option v-for="(label, choice) in groupLabels" :key="choice" :value="choice">{{ translate(label) }}</option>
         </select>
       </div>
-      <div class="catalog-actions">
+      <div class="admin-actions">
         <label v-if="props.messages" class="catalog-filter">
           <input v-model="missingOnly" type="checkbox" @change="selected = ''">
           {{ translate('admin.settings_missing_only') }}
@@ -284,13 +284,16 @@ defineExpose({ showMissing, focusActive, focusRemoval })
             </button>
           </li>
         </ul>
-        <div v-if="offset || filtered.length > pageSize" class="catalog-pagination">
+        <div v-if="offset || filtered.length > pageSize" class="admin-actions">
           <button type="button" :disabled="!offset" @click="offset -= pageSize">{{ translate('previous') }}</button>
           <button type="button" :disabled="offset + pageSize >= filtered.length" @click="offset += pageSize">{{ translate('next') }}</button>
         </div>
       </div>
       <div v-if="selected" class="catalog-editor">
-        <button type="button" class="catalog-back" @click="closeEditor">{{ translate('admin.settings_back_to_texts') }}</button>
+        <div class="admin-actions catalog-editor-actions">
+          <button type="button" class="admin-back" @click="closeEditor">{{ translate('admin.settings_back_to_texts') }}</button>
+          <slot name="publication" :editing="true" />
+        </div>
         <h3 :lang="messageLanguage(selected)" dir="auto">{{ messageName(selected) }}</h3>
         <small>{{ duplicateContexts.get(selected) ?? messageContext(selected) }}</small>
         <div class="catalog-values" :class="{ 'catalog-values--with-reference': selectedReference }">
@@ -315,7 +318,6 @@ defineExpose({ showMissing, focusActive, focusRemoval })
             />
           </div>
         </div>
-        <slot name="publication" :editing="true" />
         <slot v-if="!removalTarget" name="feedback" />
       </div>
       <p v-else class="catalog-empty-editor"><AdminIcon name="translations" />{{ translate('admin.settings_select_translation') }}</p>
@@ -347,12 +349,6 @@ defineExpose({ showMissing, focusActive, focusRemoval })
 }
 .catalog-toolbar .catalog-control { flex: 1 1 10rem; }
 .catalog-toolbar .catalog-search { flex: 3 1 17rem; }
-.catalog-toolbar button, .catalog-back, .catalog-options button, .catalog-pagination button {
-  justify-self: start;
-  min-block-size: var(--admin-control-size);
-  max-inline-size: 100%;
-  overflow-wrap: anywhere;
-}
 .catalog-options-toggle { display: inline-flex; align-items: center; gap: .4rem; }
 .catalog-applied { flex-basis: 100%; }
 .catalog-options {
@@ -360,12 +356,6 @@ defineExpose({ showMissing, focusActive, focusRemoval })
   border-block: 1px solid var(--admin-divider);
 }
 .catalog-options .catalog-control { flex: 0 1 16rem; }
-.catalog-actions, .catalog-pagination {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .4rem .7rem;
-}
 .catalog-filter { display: flex; align-items: center; min-block-size: var(--admin-control-size); gap: .5rem; }
 .catalog-filter input { inline-size: auto; margin: 0; }
 .catalog-list-pane { gap: .4rem; }
@@ -384,6 +374,7 @@ defineExpose({ showMissing, focusActive, focusRemoval })
 }
 .catalog-row-content small, .catalog-editor small, .catalog-editor-label span, .catalog-applied { color: var(--admin-muted); }
 .catalog-editor { gap: .45rem; }
+.catalog-editor-actions { justify-content: space-between; }
 .catalog-editor :is(h3, p) { margin: 0; overflow-wrap: anywhere; }
 .catalog-editor h3 { font-size: 1.25rem; }
 .catalog-editor textarea { resize: vertical; min-block-size: 7rem; }

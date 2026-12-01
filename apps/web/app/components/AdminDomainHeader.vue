@@ -5,7 +5,7 @@ defineProps<{ title?: string, headingId?: string, saveLabel?: string, disabled?:
 <template>
   <header class="admin-domain-header">
     <h3 v-if="title" :id="headingId">{{ title }}</h3>
-    <div v-if="saveLabel || $slots.actions" class="admin-domain-actions">
+    <div v-if="saveLabel || $slots.actions" class="admin-actions admin-domain-actions">
       <button v-if="saveLabel" type="submit" :disabled="disabled">{{ saveLabel }}</button>
       <slot name="actions" />
     </div>
@@ -33,11 +33,6 @@ defineProps<{ title?: string, headingId?: string, saveLabel?: string, disabled?:
 }
 
 .admin-domain-actions {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .5rem;
   margin-inline-start: auto;
-  min-inline-size: 0;
 }
 </style>

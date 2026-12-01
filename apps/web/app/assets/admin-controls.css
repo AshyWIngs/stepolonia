@@ -21,6 +21,20 @@
   outline-offset: 2px;
 }
 
+.admin-shell a[href] {
+  color: var(--admin-action);
+  text-decoration: underline;
+  text-underline-offset: .18em;
+}
+
+.admin-shell .admin-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .5rem;
+  min-inline-size: 0;
+}
+
 :where(.admin-shell) :is(.admin-card, dialog) :where(
   button, input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), select, textarea
 ) {
@@ -107,6 +121,31 @@
   background: var(--admin-error);
   color: var(--admin-card);
 }
+
+.admin-shell button:is(.access-quiet, .admin-back) {
+  background: transparent;
+  color: var(--admin-action);
+  font-weight: 550;
+}
+
+.admin-shell button.admin-back {
+  display: inline-flex;
+  align-items: center;
+  gap: .5rem;
+  padding-inline-start: .5rem;
+}
+
+.admin-back::before {
+  content: '';
+  flex: 0 0 auto;
+  inline-size: .42em;
+  block-size: .42em;
+  border-block-start: 1.5px solid;
+  border-inline-start: 1.5px solid;
+  transform: rotate(-45deg);
+}
+
+.admin-back:dir(rtl)::before { transform: rotate(45deg); }
 
 :where(.admin-shell) :is(.admin-card, dialog) button:is(:disabled, [aria-disabled='true']):not(.admin-record) {
   background: var(--admin-field-fill);

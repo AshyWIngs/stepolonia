@@ -15,7 +15,7 @@ onMounted(() => dialog.value?.showModal())
     <h2 :id="titleID">{{ title }}</h2>
     <div :id="descriptionID"><slot /></div>
     <p v-if="error" role="alert">{{ error }}</p>
-    <div class="confirmation-actions">
+    <div class="admin-actions confirmation-actions">
       <button type="button" autofocus :disabled="busy" @click="emit('cancel')">{{ cancelLabel }}</button>
       <button type="button" class="admin-primary" :disabled="busy || confirmDisabled" @click="emit('confirm')">{{ confirmLabel ?? title }}</button>
     </div>
@@ -36,5 +36,5 @@ onMounted(() => dialog.value?.showModal())
 .admin-confirmation::backdrop { background: rgb(0 0 0 / 55%); }
 .admin-confirmation h2 { margin-block: 0 .75rem; }
 .admin-confirmation [role="alert"] { color: var(--admin-error); }
-.confirmation-actions { display: flex; flex-wrap: wrap; gap: .5rem; margin-block-start: 1rem; }
+.confirmation-actions { margin-block-start: 1rem; }
 </style>

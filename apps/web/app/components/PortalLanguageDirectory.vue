@@ -243,7 +243,7 @@ function hasCatalog(entry: LanguageDirectoryEntry) {
         </ul>
       </div>
       <div v-if="draft" class="language-directory-editor">
-        <button v-if="selected" type="button" class="language-directory-back" :disabled="dirty || saving" @click="backToList">
+        <button v-if="selected" type="button" class="admin-back language-directory-back" :disabled="dirty || saving" @click="backToList">
           {{ translate('admin.language_directory_back') }}
         </button>
         <div v-if="selected" class="language-directory-detail-title">
@@ -273,7 +273,7 @@ id="language-directory-code" ref="codeInput" v-model="draft.code" :readonly="!!s
               <option value="rtl">{{ translate('admin.language_directory_rtl') }}</option>
             </select>
           </div>
-          <div class="language-directory-actions">
+          <div class="admin-actions language-directory-actions">
             <button v-if="dirty" type="submit" class="settings-primary" :disabled="conflict">{{ translate('admin.settings_save_changes') }}</button>
             <button v-if="dirty" type="button" @click="cancel">{{ translate('admin.cancel') }}</button>
             <small v-if="dirty">{{ translate('admin.draft_unsaved') }}</small>
@@ -308,7 +308,6 @@ id="language-directory-code" ref="codeInput" v-model="draft.code" :readonly="!!s
 .language-directory-back { justify-self: start; }
 .language-directory-form fieldset { margin: 0; padding: 0; border: 0; }
 .language-directory-form fieldset > div:not(.language-directory-actions) { display: grid; align-content: start; gap: .3rem; min-inline-size: 0; }
-.language-directory-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .45rem; }
 .language-directory-actions, .language-directory-form fieldset > p { grid-column: 1 / -1; }
 
 @media (min-width: 58rem) {

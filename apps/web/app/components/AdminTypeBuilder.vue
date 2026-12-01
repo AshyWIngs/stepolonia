@@ -335,7 +335,7 @@ onBeforeUnmount(() => {
 <template>
   <section class="builder registry-builder" :aria-busy="busy" aria-labelledby="admin-heading">
     <header class="registry-collection-header">
-      <button type="button" class="admin-secondary" :disabled="saving" @click="emit('close', collectionKey)">
+      <button type="button" class="admin-back" :disabled="saving" @click="emit('close', collectionKey)">
         {{ translate('admin.registry_back_to_collections') }}
       </button>
       <div v-if="collection" class="registry-collection-metadata">
@@ -365,7 +365,7 @@ onBeforeUnmount(() => {
       </div>
     </div>
     <form v-if="canEdit || collection" id="registry-fields" ref="form" class="registry-fields" @submit.prevent="save">
-      <button v-if="selectedField" type="button" class="admin-secondary" :disabled="busy" @click="backToFields">
+      <button v-if="selectedField" type="button" class="admin-back" :disabled="busy" @click="backToFields">
         {{ translate('admin.registry_back_to_fields') }}
       </button>
       <RegistryFieldEditor
@@ -414,7 +414,7 @@ onBeforeUnmount(() => {
           <input v-model="initialize" type="checkbox" :disabled="busy">
           {{ translate(collection ? 'admin.registry_new_field_access' : 'admin.registry_initial_access') }}
         </label>
-        <div class="registry-field-actions">
+        <div class="admin-actions">
           <button v-if="!collection || fieldsDirty" type="submit" :disabled="busy || conflict || limited || (!collection && iconInvalid)">
             {{ translate(collection ? 'admin.registry_save' : 'admin.registry_create') }}
           </button>
@@ -427,7 +427,7 @@ onBeforeUnmount(() => {
     <dialog ref="fieldExitDialog" class="admin-dialog" aria-labelledby="registry-field-exit-title">
       <div class="builder">
         <h2 id="registry-field-exit-title">{{ translate('admin.registry_field_unsaved') }}</h2>
-        <div class="registry-field-actions">
+        <div class="admin-actions">
           <button type="button" class="admin-secondary" autofocus @click="fieldExitDialog?.close()">{{ translate('admin.stay_editing') }}</button>
           <button type="button" class="admin-secondary" @click="keepFieldDraft">{{ translate('admin.registry_keep_field_draft') }}</button>
           <button type="button" class="admin-secondary" @click="discardFieldEdits">{{ translate('admin.discard_changes') }}</button>
@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
       <div class="builder">
         <h2 id="registry-availability-heading">{{ translate(collection.enabled ? 'admin.registry_disable' : 'admin.registry_enable') }}</h2>
         <p>{{ translate(collection.enabled ? 'admin.registry_disable_effect' : 'admin.registry_enable_effect') }}</p>
-        <div class="registry-field-actions">
+        <div class="admin-actions">
           <button type="button" class="admin-secondary" autofocus @click="availabilityDialog?.close()">{{ translate('admin.cancel') }}</button>
           <button type="button" :class="collection.enabled ? 'admin-danger-confirm' : 'admin-primary'" @click="changeAvailability">
             {{ translate(collection.enabled ? 'admin.registry_disable' : 'admin.registry_enable') }}

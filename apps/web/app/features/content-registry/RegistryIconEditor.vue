@@ -61,14 +61,16 @@ defineExpose({ focusInput, focusStatus })
         {{ translate('admin.registry_icon_invalid') }}
         <code>xmlns="{{ svgNamespace }}"</code>
       </p>
-      <button v-if="draft" type="button" class="admin-secondary" :disabled="busy" @click="clear">
-        {{ translate('admin.registry_icon_default') }}
-      </button>
       <p v-if="failure" role="alert">{{ translate(failure) }}</p>
       <output v-if="saved" ref="status" tabindex="-1">{{ translate('admin.registry_icon_saved') }}</output>
-      <button v-if="conflict" type="button" class="admin-secondary" :disabled="busy" @click="emit('reload')">
-        {{ translate('admin.settings_scoped_reload') }}
-      </button>
+      <div v-if="draft || conflict" class="admin-actions">
+        <button v-if="draft" type="button" :disabled="busy" @click="clear">
+          {{ translate('admin.registry_icon_default') }}
+        </button>
+        <button v-if="conflict" type="button" :disabled="busy" @click="emit('reload')">
+          {{ translate('admin.settings_scoped_reload') }}
+        </button>
+      </div>
     </div>
   </component>
 </template>

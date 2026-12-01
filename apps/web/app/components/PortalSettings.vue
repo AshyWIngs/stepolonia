@@ -466,7 +466,7 @@ onBeforeUnmount(() => {
       >
         <template v-if="scopeEdited" #actions><small>{{ translate('admin.draft_unsaved') }}</small></template>
       </AdminDomainHeader>
-      <div v-else class="settings-actions">
+      <div v-else class="admin-actions">
         <button type="submit" class="settings-primary" :disabled="busy || scopedBusy || conflict || pendingDraftConflict">
           {{ translate('admin.settings_apply_pending') }}
         </button>
@@ -531,7 +531,7 @@ onBeforeUnmount(() => {
     </form>
 
     <form v-if="editableSettings" v-show="page === 'translations'" class="admin-domain" aria-labelledby="admin-heading" @submit.prevent="!catalogTarget && saveScoped('catalogs')">
-      <div v-if="registryRepairRequired || registryKeysReloaded || editableSettings.has_draft && dirty" class="settings-actions">
+      <div v-if="registryRepairRequired || registryKeysReloaded || editableSettings.has_draft && dirty" class="admin-actions">
         <button v-if="registryRepairRequired && !registryKeysReloaded" type="button" data-catalog-recovery :disabled="scopedBusy" @click="publication.reloadCatalogRegistry(loadScopeEditors)">
           {{ translate('admin.settings_catalog_reload_keys') }}
         </button>
@@ -606,15 +606,8 @@ onBeforeUnmount(() => {
   border-radius: .25rem;
 }
 
-.settings-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-}
-
 .settings-rules-form { max-inline-size: 52rem; }
 .portal-settings :deep(.admin-domain-actions) { margin-inline-start: 0; }
-.portal-settings :deep(.admin-domain-header) { margin-block-start: .4rem; }
 .portal-settings :deep(label) { font-weight: 600; }
 .portal-settings :deep(:is(input, select, textarea)) { margin-block: 0; }
 .portal-settings :deep(button:not(.admin-record)) { justify-self: start; }
@@ -670,6 +663,4 @@ onBeforeUnmount(() => {
   padding: 0;
   border: 0;
 }
-
-.settings-actions button { overflow-wrap: break-word; }
 </style>

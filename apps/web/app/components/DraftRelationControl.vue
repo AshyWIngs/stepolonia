@@ -116,15 +116,14 @@ function choose(item: DraftSummary) {
           </button>
         </li>
       </ul>
+    </template>
+    <div v-if="(results && offset !== null) || editable" class="admin-actions">
       <button
-        v-if="offset !== null" type="button" class="admin-secondary" :disabled="pending"
+        v-if="results && offset !== null" type="button" :disabled="pending"
         @click="search(offset)"
       >{{ translate('admin.content_more_drafts') }}</button>
-    </template>
-    <button
-      v-if="editable" type="button" class="admin-secondary"
-      @click="emit('clear')"
-    >{{ translate('admin.content_clear_relation') }}</button>
+      <button v-if="editable" type="button" @click="emit('clear')">{{ translate('admin.content_clear_relation') }}</button>
+    </div>
   </fieldset>
 </template>
 

@@ -169,7 +169,7 @@ onMounted(() => { void load() })
           <input id="account-new-password" ref="passwordField" v-model="password" type="password" required :readonly="busy" autocomplete="new-password" aria-describedby="account-password-hint">
           <p id="account-password-hint">{{ translate('admin.users_initial_password_hint') }}</p>
           <p v-if="errorKey" role="alert">{{ translate(errorKey) }}</p>
-          <div class="access-actions">
+          <div class="admin-actions">
             <button type="submit" :disabled="busy">{{ translate('admin.account_change_password') }}</button>
             <button type="button" class="admin-secondary" :disabled="busy" @click="cancel">{{ translate('admin.cancel') }}</button>
           </div>
@@ -207,7 +207,7 @@ onMounted(() => { void load() })
             </button>
           </li>
         </ul>
-        <div class="access-actions">
+        <div class="admin-actions">
           <button v-if="offset" type="button" class="admin-secondary" :disabled="busy || Boolean(confirmation)" @click="run(() => loadSessions(offset - accountPageLimit))">{{ translate('previous') }}</button>
           <button v-if="hasLaterAccountPage(offset, sessions.length)" type="button" class="admin-secondary" :disabled="busy || Boolean(confirmation)" @click="run(() => loadSessions(offset + accountPageLimit))">{{ translate('next') }}</button>
           <button type="button" class="access-quiet" :disabled="busy || sessionsFailed || Boolean(confirmation)" @click="selectAction('all', $event)">{{ translate('admin.account_revoke_all') }}</button>

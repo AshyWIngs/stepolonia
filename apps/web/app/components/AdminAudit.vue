@@ -116,7 +116,7 @@ onBeforeUnmount(() => { active = false })
         </details>
       </li>
     </ol>
-    <div v-if="!failure" class="access-actions">
+    <div v-if="!failure" class="admin-actions">
       <button v-if="offset" type="button" :disabled="busy" @click="load(offset - accountPageLimit)">{{ translate('previous') }}</button>
       <button v-if="hasLaterAccountPage(offset, items.length)" type="button" :disabled="busy" @click="load(offset + accountPageLimit)">{{ translate('next') }}</button>
     </div>

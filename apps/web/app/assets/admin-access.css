@@ -5,6 +5,8 @@
   overflow-wrap: anywhere;
 }
 
+.access-panel > button { justify-self: start; }
+
 .access-panel h2, .access-panel p {
   margin: .25rem 0;
 }
@@ -18,22 +20,7 @@
   color: var(--admin-error);
 }
 
-.access-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5rem;
-}
-
 .access-context { margin-block-end: .75rem; }
-.access-panel :is(button.access-quiet, button.access-back) {
-  border-color: transparent;
-  background: transparent;
-  color: var(--admin-action);
-  font-weight: 550;
-}
-.access-panel button.access-back { padding-inline-start: 0; }
-.access-back::before { content: ''; display: inline-block; inline-size: .45em; block-size: .45em; margin-inline: .2em .55em; border-block-start: 1.5px solid; border-inline-start: 1.5px solid; transform: rotate(-45deg); }
-.access-back:dir(rtl)::before { transform: rotate(45deg); }
 
 .access-directory {
   list-style: none;

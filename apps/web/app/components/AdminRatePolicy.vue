@@ -192,14 +192,16 @@ onBeforeUnmount(() => {
       >
         <div class="rate-editor-header">
           <h2 :id="`rate-${editor.saved.scope}-heading`" tabindex="-1">{{ translate(`admin.rate_${editor.saved.scope}`) }}</h2>
-          <AdminDomainHeader :save-label="translate('admin.rate_policy_save')" :disabled="busy || !hasChanges(editor) || editor.conflicted || Boolean(editor.retrySeconds)" />
+          <AdminDomainHeader :save-label="translate('admin.rate_policy_save')" :disabled="busy || !hasChanges(editor) || editor.conflicted || Boolean(editor.retrySeconds)">
+            <template v-if="editor.conflicted" #actions>
+              <button class="rate-domain-reload" type="button" :disabled="busy || Boolean(editor.retrySeconds)" @click="reload(editor)">
+                {{ translate('admin.rate_policy_reload') }}
+              </button>
+            </template>
+          </AdminDomainHeader>
         </div>
         <output v-if="editor.feedback" class="rate-domain-status" tabindex="-1">{{ translate(editor.feedback) }}</output>
         <p v-if="editor.failure" class="rate-domain-error" role="alert" tabindex="-1">{{ failureMessage(editor) }}</p>
-        <button
-          v-if="editor.conflicted" class="rate-domain-reload" type="button" :disabled="busy || Boolean(editor.retrySeconds)"
-          @click="reload(editor)"
-        >{{ translate('admin.rate_policy_reload') }}</button>
         <output v-if="editor.reviewed && hasChanges(editor)">{{ translate('admin.settings_review_saved_values') }}</output>
         <div class="rate-fields">
           <AdminPolicyNumber
@@ -249,5 +251,4 @@ onBeforeUnmount(() => {
 .rate-editor-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
 .rate-editor-header h2 { margin: 0; }
 
-.rate-domain-reload { justify-self: start; }
 </style>

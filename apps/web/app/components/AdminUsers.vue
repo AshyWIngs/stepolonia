@@ -334,14 +334,14 @@ onMounted(() => { void load() })
       >
       <p id="access-create-password-hint" :role="creationError === 'password' ? 'alert' : undefined">{{ translate('admin.users_initial_password_hint') }}</p>
       <p v-if="creationError === 'login'" id="access-create-error" role="alert">{{ translate('admin.users_login_conflict') }}</p>
-      <div class="access-actions">
+      <div class="admin-actions">
         <button type="submit" :disabled="usersLocked">{{ translate('admin.users_create') }}</button>
         <button type="button" :disabled="usersBusy" @click="cancelCreation">{{ translate('admin.cancel') }}</button>
       </div>
     </form>
     <output v-if="usersBusy">{{ translate('admin.working') }}</output>
     <template v-if="!creating && !selected">
-      <div class="access-actions">
+      <div class="admin-actions">
         <button ref="createButton" type="button" class="access-primary" :disabled="usersLocked" @click="startCreation">{{ translate('admin.users_create') }}</button>
         <button type="button" class="access-quiet" :disabled="usersLocked" @click="reload">{{ translate('admin.access_reload') }}</button>
       </div>
@@ -356,14 +356,14 @@ onMounted(() => { void load() })
           </button>
         </li>
       </ul>
-      <div v-if="pageOffset || nextOffset !== null" class="access-actions">
+      <div v-if="pageOffset || nextOffset !== null" class="admin-actions">
         <button v-if="pageOffset" type="button" :disabled="usersLocked" @click="load(Math.max(0, pageOffset - 20))">{{ translate('previous') }}</button>
         <button v-if="nextOffset !== null" type="button" :disabled="usersLocked" @click="load(nextOffset)">{{ translate('next') }}</button>
       </div>
     </template>
     <section v-if="selected" aria-labelledby="access-target-account">
-      <div class="access-actions access-context">
-        <button type="button" class="access-back" :disabled="usersLocked" @click="backToDirectory">{{ translate('admin.users_back') }}</button>
+      <div class="admin-actions access-context">
+        <button type="button" class="admin-back" :disabled="usersLocked" @click="backToDirectory">{{ translate('admin.users_back') }}</button>
         <button type="button" class="access-quiet" :disabled="usersLocked" @click="reload">{{ translate('admin.access_reload') }}</button>
       </div>
       <header class="access-detail-header">
@@ -383,7 +383,7 @@ onMounted(() => { void load() })
           <button v-if="membershipFailure !== 'admin.access_denied'" type="button" :disabled="usersLocked" @click="retryAssignments(selected)">{{ translate('admin.retry') }}</button>
         </template>
       </section>
-      <div v-if="selected.state !== 'pending'" class="access-actions">
+      <div v-if="selected.state !== 'pending'" class="admin-actions">
         <button v-if="!membership && !membershipFailure" type="button" class="access-primary" :disabled="usersBusy || sessionsConfirming || Boolean(confirmation)" @click="openMembership">{{ translate('admin.users_view_roles') }}</button>
         <button v-if="selected.state === 'active'" type="button" :disabled="usersBusy || sessionsConfirming || Boolean(confirmation)" :aria-expanded="sessionsOpen" @click="sessionsOpen = !sessionsOpen">{{ translate('admin.account_sessions') }}</button>
         <button ref="stateCommand" type="button" class="access-quiet" :disabled="usersLocked" @click="openConfirmation(selected.state === 'active' ? 'disable' : 'activate')">

@@ -88,10 +88,10 @@ onBeforeUnmount(() => { active = false })
         </li>
       </ul>
     </AdminConfirmationDialog>
-    <div class="access-actions">
+    <div class="admin-actions">
       <button v-if="set" ref="reviewButton" type="button" class="admin-primary" :disabled="busy || !changes.length" @click="confirm = true">{{ translate('admin.assignees_save') }}</button>
       <button v-if="failure" type="button" :disabled="busy" @click="load">{{ translate('admin.access_reload') }}</button>
-      <button type="button" class="admin-secondary" :disabled="busy" @click="emit('close')">{{ translate('admin.content_editor') }}</button>
+      <button type="button" class="admin-back" :disabled="busy" @click="emit('close')">{{ translate('admin.content_editor') }}</button>
     </div>
   </section>
 </template>
