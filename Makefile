@@ -76,7 +76,7 @@ resource-test:
 	python3 scripts/test-resources.py
 
 # Scan image archives without exposing the Docker socket or secrets.
-# An unavailable CVE database fails the check. High and Critical findings fail even without a fix.
+# An unavailable CVE database fails the check. Only the recorded PR 64 findings may be accepted.
 image-audit: lint build
 	$(MAKE) --no-print-directory ci-image-audit
 
@@ -100,8 +100,14 @@ ci-image-audit:
 	    --env GRYPE_DB_REQUIRE_UPDATE_CHECK=true --env GRYPE_DB_MAX_UPDATE_CHECK_FREQUENCY=0s \
 	    --env GRYPE_DB_MAX_ALLOWED_BUILT_AGE=72h $(GRYPE_IMAGE) docker-archive:/scan/image.tar --fail-on high --output json \
 	    > "reports/images/$$name.json" 2> "reports/images/$$name.log" \
-	    || { cat "reports/images/$$name.log"; \
-	         echo "FAIL: CVE audit $$image; findings: reports/images/$$name.json"; status=1; }; \
+	    || { scan_status=$$?; cat "reports/images/$$name.log"; \
+	         if [ "$$scan_status" -eq 2 ] && [ "$${VERIFY_ACCEPT_RECORDED_FINDINGS:-}" = 1 ] && \
+	            python3 scripts/check_recorded_cves.py "$$image" \
+	              < "reports/images/$$name.json" 3< "reports/images/$$name.log"; then \
+	           echo "ACCEPTED_RISK: PR 64 recorded OpenSSL findings for $$image"; \
+	         else \
+	           echo "FAIL: CVE audit $$image (scanner exit $$scan_status); findings: reports/images/$$name.json"; status=1; \
+	         fi; }; \
 	done; exit $$status
 
 docker-check:
