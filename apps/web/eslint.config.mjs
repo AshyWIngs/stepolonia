@@ -28,10 +28,13 @@ function restrictFeatureSources(name, files, ignores, features) {
     files: files.map(pattern => [pattern, '**/*.vue']),
     ignores,
     rules: {
-      'vue/no-restricted-syntax': ['error', ...patterns.map(({ regex, message }) => ({
-        selector: `VDocumentFragment > VElement > VStartTag > VAttribute[directive=false][key.name="src"][value.value=/${regex.replaceAll('/', String.raw`\u002f`)}/]`,
-        message,
-      }))],
+      'vue/no-restricted-syntax': ['error', ...patterns.map(({ regex, message }) => {
+        const attributePattern = regex.replaceAll('/', String.raw`\u002f`)
+        return {
+          selector: `VDocumentFragment > VElement > VStartTag > VAttribute[directive=false][key.name="src"][value.value=/${attributePattern}/]`,
+          message,
+        }
+      })],
     },
   }]
 }
