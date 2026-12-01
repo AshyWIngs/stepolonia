@@ -214,22 +214,22 @@
   box-shadow: none;
 }
 
-.admin-card h1, .admin-card :deep(h1:not(.home-intro *)) {
+.admin-card h1, .admin-card :deep(h1:not(.public-site *)) {
   margin: 0 0 1.25rem;
   color: var(--admin-text);
   font: 680 clamp(1.6rem, 3vw, 2.4rem)/1.15 system-ui, sans-serif;
   letter-spacing: -.035em;
 }
 
-.admin-shell :deep(:is(h2, h3, h4):not(.home-intro *)) {
+.admin-shell :deep(:is(h2, h3, h4):not(.public-site *)) {
   font-family: inherit;
   font-weight: 650;
   line-height: 1.3;
   letter-spacing: -.018em;
 }
-.admin-shell :deep(h2:not(.home-intro *)) { font-size: 1.25rem; }
-.admin-shell :deep(h3:not(.home-intro *)) { font-size: 1.05rem; }
-.admin-shell :deep(li:not(.home-intro *)) { line-height: 1.45; }
+.admin-shell :deep(h2:not(.public-site *)) { font-size: 1.25rem; }
+.admin-shell :deep(h3:not(.public-site *)) { font-size: 1.05rem; }
+.admin-shell :deep(li:not(.public-site *)) { line-height: 1.45; }
 .admin-card .admin-login-form { gap: .45rem; }
 .admin-card .admin-login-form button { margin-block-start: .7rem; }
 
@@ -248,7 +248,7 @@
   gap: 0.55rem;
 }
 
-:is(.admin-card, .admin-step-up) p:not(.home-intro *) {
+:is(.admin-card, .admin-step-up) p:not(.public-site *) {
   line-height: 1.5;
 }
 

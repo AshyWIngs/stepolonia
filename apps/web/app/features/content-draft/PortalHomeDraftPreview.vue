@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import { onMounted, ref, useId } from 'vue'
-import type { PortalHomeDraftIntro } from './portal-home-draft'
+import type { PortalHomePreviewData } from './portal-home-draft'
 
-defineProps<{
-  intro: PortalHomeDraftIntro
-  language: { code: string, native_name: string, direction: 'ltr' | 'rtl' }
-  accent: string
+defineProps<PortalHomePreviewData & {
   translate: (key: string) => string
 }>()
 const emit = defineEmits<{ close: [] }>()
@@ -25,8 +22,12 @@ onMounted(() => dialog.value?.showModal())
         <button type="submit" autofocus>{{ translate('admin.close') }}</button>
       </form>
     </header>
-    <div class="public-site home-draft-surface" :style="{ '--site-accent': accent }">
+    <div class="public-site home-draft-surface" :lang="catalog.language.code" :dir="catalog.language.direction" :style="{ '--site-accent': accent }">
       <PortalHomeIntro v-bind="intro" :language="language.code" :direction="language.direction" draft />
+      <PortalHomeSections
+        v-if="layout" v-bind="layout" :language="language.code" :direction="language.direction"
+        :translate="key => catalog.messages[key] ?? translate(key)" preview
+      />
     </div>
   </dialog>
 </template>

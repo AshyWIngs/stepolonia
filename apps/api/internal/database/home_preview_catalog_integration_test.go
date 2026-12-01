@@ -52,7 +52,6 @@ func TestDomainMigrationsHomePreviewUpgradeIntegration(t *testing.T) {
 	_, err = provider.UpTo(ctx, portalHomeVersion)
 	requireNoError(t, err)
 	requireNoError(t, CheckSchema(ctx, db))
-	requireNoError(t, GrantRuntime(ctx, db, runtime))
 	reader := homePreviewRuntimeReader(t, ctx, db, runtime)
 	input, version := homePreviewPublishedFixture(t, ctx, db)
 	previousPublication := homePreviewAdminCatalog(t, ctx, reader, "fr")
@@ -169,8 +168,14 @@ func homePreviewPublishedFixture(t *testing.T, ctx context.Context, db *sql.DB) 
 
 func homePreviewRuntimeReader(t *testing.T, ctx context.Context, db *sql.DB, role string) *siteconfig.Reader {
 	t.Helper()
-	_, err := db.ExecContext(ctx, "ALTER ROLE "+pgx.Identifier{role}.Sanitize()+" LOGIN")
-	requireNoError(t, err)
+	runtime := pgx.Identifier{role}.Sanitize()
+	tx := beginRoleTx(t, ctx, db, "")
+	execSQL(t, ctx, tx, "ALTER ROLE "+runtime+" LOGIN")
+	execSQL(t, ctx, tx, "GRANT USAGE ON SCHEMA public TO "+runtime)
+	// The predecessor has only the existing site settings read models.
+	execSQL(t, ctx, tx, `GRANT SELECT ON public.public_site, public.public_ui_languages, public.public_ui_messages,
+public.public_language_flags, public.public_slug_rules TO `+runtime)
+	requireNoError(t, tx.Commit())
 	config := testpostgres.AdminConfig(t)
 	config.User = role
 	requireNoError(t, db.QueryRowContext(ctx, `SELECT current_database()`).Scan(&config.Database))

@@ -1,6 +1,7 @@
 import { usePublicApi } from './usePublicApi'
 import { usePublicSite } from './usePublicSite'
 import { contentRedirect, contentPath, contentType, contentPageSize, publicError, type ContentNamespace } from '~/utils/public-content'
+import type { HomeSection } from '~/utils/portal-home'
 
 export function usePublicContent() {
   const { client, request } = usePublicApi()
@@ -29,21 +30,26 @@ export function usePublicContent() {
     return { items: data.items, nextOffset: data.next_offset, language: selected, languages }
   }
 
+  async function homeSections(code: string): Promise<HomeSection[]> {
+    const sections = await Promise.all((['events', 'articles'] as const).map(async (namespace) => {
+      const { data, response } = await request(() => client.listContent({
+        path: { type_key: contentType(namespace) }, query: { language: code, limit: 3 },
+      }))
+      if (response.status === 404) return null
+      if (!data) throw publicError(response.status)
+      return { namespace, items: data.items }
+    }))
+    return sections.filter(section => section !== null)
+  }
+
   async function home(code: string) {
     const { selected, languages } = await language(code)
-    const [intro, sections] = await Promise.all([
+    const [{ data, response }, sections] = await Promise.all([
       request(() => client.getHomeIntro({ query: { language: selected.code } })),
-      Promise.all((['events', 'articles'] as const).map(async (namespace) => {
-        const { data, response } = await request(() => client.listContent({
-          path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: 3 },
-        }))
-        if (response.status === 404) return null
-        if (!data) throw publicError(response.status)
-        return { namespace, items: data.items }
-      })),
+      homeSections(selected.code),
     ])
-    if (!intro.data) throw publicError(intro.response.status)
-    return { language: selected, languages, intro: intro.data.intro, sections: sections.filter(section => section !== null) }
+    if (!data) throw publicError(response.status)
+    return { language: selected, languages, intro: data.intro, sectionOrder: data.section_order, sections }
   }
 
   async function collectionAvailable(namespace: ContentNamespace, language: string) {
@@ -68,5 +74,5 @@ export function usePublicContent() {
     return { kind: 'content' as const, item: result.data, language: selected, languages }
   }
 
-  return { list, detail, home, listLanguages, collectionAvailable }
+  return { list, detail, home, homeSections, listLanguages, collectionAvailable }
 }

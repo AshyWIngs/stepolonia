@@ -87,6 +87,8 @@ The one-shot `db-tools` container uses the target database's owner secret. The r
 
 To designate a homepage introduction, create a collection through the Registry API with key `portal_home` and namespace `collection-portal-home`. Use the standard title and slug fields and add a required public localized Markdown field named `body`. Create a draft in that collection and run `python3 scripts/db_tools.py --site example.test bind-portal-home ITEM_ID` as the installation's database operator. Editors open the bound draft from its collection, translate it, and publish it through the regular editorial workflow. The binding survives changes to the draft's slugs.
 
+To let editors arrange the homepage sections, add `home_sections_order` as an optional public localized enum with codes `events_first` and `articles_first`. Provide a display label for each editorial language and grant editors access to the new field. For an existing homepage, adopt the new schema and review all currently published translations before the first publication on that schema. After that, publishing a translation updates its section order. Events appear first when no order is published.
+
 `ACTION=down` removes the application schema and its data. It requires `DISPOSABLE=1` and the test harness's ownership marker. The project, database, volume, `stage12_` database prefix, and database metadata token must agree. Recover persistent data from a separately managed backup.
 
 Migrations install `en`, `ru`, `pl` and `kk` as disabled language entries. Import preserves the enabled state of existing languages. Initialization enables the starter catalogs together with the first publication.

@@ -19,40 +19,57 @@ func (PublicHomeIntro) TransformSchema(_ huma.Registry, schema *huma.Schema) *hu
 	return schema
 }
 
-func (r *PublicReader) GetHomeIntro(ctx context.Context, language string) (*PublicHomeIntro, error) {
+type HomeSectionOrder string
+
+const (
+	HomeEventsFirst   HomeSectionOrder = "events_first"
+	HomeArticlesFirst HomeSectionOrder = "articles_first"
+)
+
+type PublicHome struct {
+	Intro        *PublicHomeIntro `json:"intro" doc:"Published introduction, or null when no introduction is available in this language."`
+	SectionOrder HomeSectionOrder `json:"section_order" enum:"events_first,articles_first" doc:"Order of the homepage sections in this language. Events appear first if no order is published."`
+}
+
+func (r *PublicReader) GetHomeIntro(ctx context.Context, language string) (PublicHome, error) {
 	code, err := normalizeLanguage(language)
 	if err != nil {
-		return nil, err
+		return PublicHome{}, err
 	}
 	tx, err := r.begin(ctx)
 	if err != nil {
-		return nil, homeIntroReadError(err)
+		return PublicHome{}, homeIntroReadError(err)
 	}
 	defer func() { _ = tx.Rollback() }()
 
 	var published bool
-	var title, body sql.NullString
+	var title, body, sectionOrder sql.NullString
 	err = tx.QueryRowContext(ctx, `
-SELECT intro.language_code IS NOT NULL, intro.title, intro.body
+SELECT intro.language_code IS NOT NULL, intro.title, intro.body, layout.section_order
 FROM public.public_languages AS language
 LEFT JOIN public.public_home_intro AS intro ON intro.language_code = language.code
-WHERE language.code = $1`, code).Scan(&published, &title, &body)
+LEFT JOIN public.public_home_section_order AS layout ON layout.language_code = language.code
+WHERE language.code = $1`, code).Scan(&published, &title, &body, &sectionOrder)
 	if errors.Is(err, sql.ErrNoRows) {
-		return nil, problem(NotFound, contentNotFoundCode)
+		return PublicHome{}, problem(NotFound, contentNotFoundCode)
 	}
 	if err != nil {
-		return nil, homeIntroReadError(err)
+		return PublicHome{}, homeIntroReadError(err)
 	}
 	if published && (!title.Valid || !body.Valid) {
-		return nil, problem(Unavailable, invalidPublicProjectionCode)
+		return PublicHome{}, problem(Unavailable, invalidPublicProjectionCode)
 	}
 	if err = tx.Commit(); err != nil {
-		return nil, homeIntroReadError(err)
+		return PublicHome{}, homeIntroReadError(err)
 	}
-	if !published {
-		return nil, nil
+	home := PublicHome{SectionOrder: HomeEventsFirst}
+	if HomeSectionOrder(sectionOrder.String) == HomeArticlesFirst {
+		home.SectionOrder = HomeArticlesFirst
 	}
-	return &PublicHomeIntro{Title: title.String, Body: body.String}, nil
+	if published {
+		home.Intro = &PublicHomeIntro{Title: title.String, Body: body.String}
+	}
+	return home, nil
 }
 
 func homeIntroReadError(err error) error {

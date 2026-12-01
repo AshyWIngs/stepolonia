@@ -57,9 +57,13 @@ func TestHomeIntroOpenAPI(t *testing.T) {
 	assertPublicResponses(t, operation, "200", "400", "404", "503")
 	registry := spec.Components.Schemas
 	envelope := registry.SchemaFromRef(operation.Responses["200"].Content[jsonMediaType].Schema.Ref)
-	assertPublicFields(t, registry, envelope, "intro")
-	if !slices.Equal(envelope.Required, []string{"intro"}) {
-		t.Fatal("intro must be present in every successful response")
+	assertPublicFields(t, registry, envelope, "intro", "section_order")
+	if !slices.Equal(envelope.Required, []string{"intro", "section_order"}) {
+		t.Fatal("intro and section order must be present in every successful response")
+	}
+	order := envelope.Properties["section_order"]
+	if order.Type != huma.TypeString || !slices.Equal(order.Enum, []any{"events_first", "articles_first"}) {
+		t.Fatalf("unexpected section order contract: %+v", order)
 	}
 	options := envelope.Properties["intro"].OneOf
 	if len(options) != 2 || options[0].Ref == "" || options[1].Type != huma.TypeNull {

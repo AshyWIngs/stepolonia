@@ -72,8 +72,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Get the published homepage introduction
-         * @description Returns the homepage introduction in the exact requested content language. An active language without a published introduction returns intro null. The response requires no session and is served with Cache-Control: no-store.
+         * Get the published homepage introduction and section order
+         * @description Returns the homepage introduction and section order in the exact requested content language. An active language without a published introduction returns intro null. Events appear first without a published order. The response requires no session and is served with Cache-Control: no-store.
          */
         get: operations["getHomeIntro"];
         put?: never;
@@ -224,10 +224,15 @@ export interface components {
              */
             status: string;
         };
-        /** @description The published homepage introduction or null for an active content language without a published introduction. */
+        /** @description The published homepage introduction and the order of the homepage sections for an active content language. */
         HomeIntroResponse: {
-            /** @description Published introduction, or null when no publication is available in this language. */
+            /** @description Published introduction, or null when no introduction is available in this language. */
             intro: components["schemas"]["PublicHomeIntro"] | null;
+            /**
+             * @description Order of the homepage sections in this language. Events appear first if no order is published.
+             * @enum {string}
+             */
+            section_order: "events_first" | "articles_first";
         };
         /** @description Published UI language metadata used for catalog selection and text direction. */
         Language: {
@@ -1020,7 +1025,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description The published introduction in the requested language, or intro null when it is absent. */
+            /** @description The introduction and section order in the requested language. Intro is null when absent. */
             200: {
                 headers: {
                     [name: string]: unknown;

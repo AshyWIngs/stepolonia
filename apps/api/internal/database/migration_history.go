@@ -7,10 +7,11 @@ import (
 )
 
 const (
-	initialSettingsVersion int64 = 7
-	contentImagesVersion   int64 = 8
-	portalHomeVersion      int64 = 9
-	finalMigrationVersion  int64 = 10
+	initialSettingsVersion  int64 = 7
+	contentImagesVersion    int64 = 8
+	portalHomeVersion       int64 = 9
+	homePreviewVersion      int64 = 10
+	homeSectionOrderVersion int64 = 11
 )
 
 type migrationEvent struct {
@@ -28,7 +29,7 @@ func migrationVersion(events []migrationEvent) (int64, error) {
 		current = next
 	}
 	switch current {
-	case 0, initialSettingsVersion, contentImagesVersion, portalHomeVersion, finalMigrationVersion:
+	case 0, initialSettingsVersion, contentImagesVersion, portalHomeVersion, homePreviewVersion, homeSectionOrderVersion:
 		return current, nil
 	default:
 		return 0, fmt.Errorf("partial Goose migration set at version %d; recreate the disposable database", current)
@@ -63,7 +64,7 @@ func readMigrationVersion(ctx context.Context, db *sql.DB) (int64, error) {
 }
 
 func nextMigrationVersion(current int64, index int, event migrationEvent) (int64, error) {
-	if event.version < 0 || event.version > finalMigrationVersion {
+	if event.version < 0 || event.version > homeSectionOrderVersion {
 		return 0, fmt.Errorf("unsupported Goose migration version %d", event.version)
 	}
 	if event.version == 0 {

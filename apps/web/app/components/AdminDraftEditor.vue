@@ -4,11 +4,13 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { components } from '@stepolonia/sdk'
 import { commandDraft, readDraft, saveDraft, uploadContentImage } from '~/utils/admin-content'
 import type { DraftCommand, DraftDisplayTitle, DraftSummary, EditableDraft, EditorMetadata } from '~/utils/admin-content'
-import { draftPatch, ownValue } from '~/utils/draft-edit-buffer'
+import { draftPatch, ownValue, savedFieldValue } from '~/utils/draft-edit-buffer'
 import { homePath } from '~/utils/public-content'
+import { homeSectionOrder, homeSectionOrders, type HomeSectionOrder } from '~/utils/portal-home'
 import { DraftFields } from '~/features/content-draft/DraftFields'
-import { portalHomeDraftIntro, type PortalHomeDraftIntro } from '~/features/content-draft/portal-home-draft'
+import { portalHomeDraftIntro, portalHomeDraftOrder, portalHomeOrderField, type PortalHomePreviewData } from '~/features/content-draft/portal-home-draft'
 import PortalHomeDraftPreview from '~/features/content-draft/PortalHomeDraftPreview.vue'
+import PortalHomeSectionOrder from '~/features/content-draft/PortalHomeSectionOrder.vue'
 import type { SlugRule } from '~/utils/slug-suggestion'
 
 const props = defineProps<{
@@ -36,8 +38,9 @@ const form = ref<HTMLFormElement | null>(null)
 const publicationHeading = ref<HTMLElement | null>(null)
 const saveButton = ref<HTMLButtonElement | null>(null)
 const homePreviewButton = ref<HTMLButtonElement>()
-const homePreview = ref<{ intro: PortalHomeDraftIntro, language: components['schemas']['Language'], accent: string }>()
+const homePreview = ref<PortalHomePreviewData>()
 const { client: publicClient, request: publicRequest } = usePublicApi()
+const { homeSections } = usePublicContent()
 const draftFeedback = ref<HTMLOutputElement | null>(null)
 const publishButton = ref<HTMLButtonElement>()
 const unpublishButton = ref<HTMLButtonElement>()
@@ -91,6 +94,8 @@ const needsSave = computed(() => edits.value.size > 0 || Boolean(missingAddress.
 const homePreviewLanguage = computed(() => props.portalHome ? props.languages.find(locale => locale.code === selectedLanguage.value) : undefined)
 const homePreviewSaved = computed(() => homePreviewLanguage.value && portalHomeDraftIntro(draft.value, metadata.value, homePreviewLanguage.value.code))
 const homePreviewHint = computed(() => needsSave.value ? 'admin.home_preview_save' : !homePreviewSaved.value ? 'admin.home_preview_incomplete' : '')
+const homeOrderField = computed(() => props.portalHome ? portalHomeOrderField(localeFields.value) : undefined)
+const genericLocaleFields = computed(() => visibleLocaleFields.value.filter(field => field !== homeOrderField.value))
 const canEditDraft = computed(() => metadata.value?.fields.some(field => field.editable) === true)
 const hasTranslation = computed(() => fields.activeLanguage(selectedLanguage.value) && Boolean(ownValue(draft.value?.locales, selectedLanguage.value)))
 const publishLanguages = computed(() => {
@@ -229,21 +234,34 @@ function changeDraftLanguage() {
   emit('language-changed', selectedLanguage.value)
 }
 
+function changeHomeOrder(order: HomeSectionOrder) {
+  const field = homeOrderField.value
+  const language = selectedLanguage.value
+  if (!draft.value || !field?.editable || !fields.activeLanguage(language)) return
+  const saved = savedFieldValue(draft.value, field, language)
+  fields.edit(field, language, order === homeSectionOrders[0] && saved === undefined ? undefined : order)
+}
+
 async function openHomePreview() {
   const language = homePreviewLanguage.value
   const version = draft.value?.version
   if (!language || !homePreviewSaved.value || editorBusy.value || needsSave.value || conflict.value) return
   await run(async () => {
-    const [saved, site] = await Promise.all([
-      readDraft(props.typeKey, props.itemId),
+    const [site, sections] = await Promise.all([
       publicRequest(() => publicClient.getSite({ query: { lang: language.code } })),
+      homeOrderField.value ? homeSections(language.code) : undefined,
     ])
+    if (!active || selectedLanguage.value !== language.code) return
+    const saved = await readDraft(props.typeKey, props.itemId)
     if (!active || selectedLanguage.value !== language.code) return
     if (saved.draft.version !== version) throw new AdminContentError(409)
     const intro = portalHomeDraftIntro(saved.draft, saved.metadata, language.code)
     if (!intro) throw new AdminContentError(403)
     if (!site.data) throw new AdminContentError(503)
-    homePreview.value = { intro, language, accent: site.data.settings.accent }
+    const order = portalHomeDraftOrder(saved.draft, saved.metadata, language.code)
+    const layout = order && sections ? { order, sections } : undefined
+    homePreview.value = { intro, language, layout,
+      catalog: { language: site.data.language, messages: site.data.messages }, accent: site.data.settings.accent }
   })
   if (active && failure.value) await nextTick(() => errorNotice.value?.focus())
 }
@@ -607,10 +625,15 @@ onBeforeUnmount(() => { active = false })
           <p v-if="selectedLanguage && !fields.activeLanguage(selectedLanguage)">{{ translate('admin.content_language_disabled') }}</p>
           <template v-if="selectedLanguage">
             <DraftFieldControl
-              v-for="field in visibleLocaleFields" :key="`${field.field_id}/${selectedLanguage}`" :field="field" v-bind="fields.description(field)"
+              v-for="field in genericLocaleFields" :key="`${field.field_id}/${selectedLanguage}`" :field="field" v-bind="fields.description(field)"
               :class="{ 'draft-title-field': field.key === 'title' }"
               :value="fields.valueFor(field, selectedLanguage)" :upload-image="(file, signal) => uploadImage(field.field_id, selectedLanguage, file, signal)" :locked="busy || confirmation !== null" :invalid="invalid.has(field.field_id)" :translate="translate"
               @change="fields.edit(field, selectedLanguage, $event)" @clear-relation="fields.clearRelation(field, selectedLanguage)"
+            />
+            <PortalHomeSectionOrder
+              v-if="homeOrderField" :label="fields.description(homeOrderField).label"
+              :value="homeSectionOrder(fields.valueFor(homeOrderField, selectedLanguage))" :translate="translate"
+              :disabled="!homeOrderField.editable || !fields.activeLanguage(selectedLanguage)" @change="changeHomeOrder"
             />
           </template>
           <p v-if="!hasChanges && localeReady(selectedLanguage)">{{ translate('admin.content_locale_ready') }}</p>

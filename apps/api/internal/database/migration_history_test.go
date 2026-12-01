@@ -4,11 +4,11 @@ import "testing"
 
 func TestMigrationHistory(t *testing.T) {
 	full := []migrationEvent{{0, true}}
-	for version := int64(1); version <= 10; version++ {
+	for version := int64(1); version <= 11; version++ {
 		full = append(full, migrationEvent{version, true})
 	}
 	rolledBack := append([]migrationEvent{}, full...)
-	for version := int64(10); version > 0; version-- {
+	for version := int64(11); version > 0; version-- {
 		rolledBack = append(rolledBack, migrationEvent{version, false})
 	}
 	cases := []struct {
@@ -19,21 +19,22 @@ func TestMigrationHistory(t *testing.T) {
 	}{
 		{name: "fresh"},
 		{name: "baseline", events: []migrationEvent{{0, true}}},
-		{name: "full", events: full, version: 10},
+		{name: "full", events: full, version: 11},
 		{name: "rolled back", events: rolledBack},
-		{name: "reapply", events: append(append([]migrationEvent{}, rolledBack...), full[1:]...), version: 10},
+		{name: "reapply", events: append(append([]migrationEvent{}, rolledBack...), full[1:]...), version: 11},
 		{name: "old monolith", events: []migrationEvent{{0, true}, {1, true}}, invalid: true},
 		{name: "partial domain set", events: full[:3], invalid: true},
 		{name: "previous four-domain set", events: full[:5], invalid: true},
 		{name: "previous six-domain set", events: full[:7], invalid: true},
 		{name: "gap at max four", events: []migrationEvent{{0, true}, {1, true}, {3, true}, {4, true}}, invalid: true},
 		{name: "out of order at max four", events: []migrationEvent{{0, true}, {2, true}, {1, true}, {3, true}, {4, true}}, invalid: true},
-		{name: "unknown", events: append(append([]migrationEvent{}, full...), migrationEvent{11, true}), invalid: true},
-		{name: "duplicate", events: append(append([]migrationEvent{}, full...), migrationEvent{10, true}), invalid: true},
+		{name: "unknown", events: append(append([]migrationEvent{}, full...), migrationEvent{12, true}), invalid: true},
+		{name: "duplicate", events: append(append([]migrationEvent{}, full...), migrationEvent{11, true}), invalid: true},
 		{name: "eligible initial-settings predecessor", events: full[:8], version: 7},
 		{name: "eligible images predecessor", events: full[:9], version: 8},
 		{name: "eligible homepage predecessor", events: full[:10], version: 9},
-		{name: "rolled back to homepage predecessor", events: append(append([]migrationEvent{}, full...), migrationEvent{10, false}), version: 9},
+		{name: "eligible homepage preview predecessor", events: full[:11], version: 10},
+		{name: "rolled back to homepage preview predecessor", events: append(append([]migrationEvent{}, full...), migrationEvent{11, false}), version: 10},
 		{name: "out of order down", events: append(append([]migrationEvent{}, full...), migrationEvent{3, false}), invalid: true},
 		{name: "repeated baseline", events: []migrationEvent{{0, true}, {0, true}}, invalid: true},
 		{name: "negative", events: []migrationEvent{{-1, true}}, invalid: true},

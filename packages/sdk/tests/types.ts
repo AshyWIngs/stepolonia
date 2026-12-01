@@ -19,7 +19,7 @@ export async function checkClientTypes(client: ReturnType<typeof createPublicCli
   void client.listLanguages()
   const home = await client.getHomeIntro({ query: { language: 'pl' } })
   const intro: { title: string; body: string } | null | undefined = home.data?.intro
-  const emptyHome: NonNullable<typeof home.data> = { intro: null }
+  const emptyHome: NonNullable<typeof home.data> = { intro: null, section_order: 'events_first' }
   // @ts-expect-error Home intro requires the requested language.
   void client.getHomeIntro({ query: {} })
   void client.listContent({ path: { type_key: 'article' }, query: { language: 'pl' } })
