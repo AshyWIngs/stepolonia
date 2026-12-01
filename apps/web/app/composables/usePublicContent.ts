@@ -29,6 +29,19 @@ export function usePublicContent() {
     return { items: data.items, nextOffset: data.next_offset, language: selected, languages }
   }
 
+  async function home(code: string) {
+    const { selected, languages } = await language(code)
+    const sections = await Promise.all((['events', 'articles'] as const).map(async (namespace) => {
+      const { data, response } = await request(() => client.listContent({
+        path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: 3 },
+      }))
+      if (response.status === 404) return null
+      if (!data) throw publicError(response.status)
+      return { namespace, items: data.items }
+    }))
+    return { language: selected, languages, sections: sections.filter(section => section !== null) }
+  }
+
   async function collectionAvailable(namespace: ContentNamespace, language: string) {
     const { data } = await request(() => client.listContent({
       path: { type_key: contentType(namespace) }, query: { language, limit: 1 },
@@ -51,5 +64,5 @@ export function usePublicContent() {
     return { kind: 'content' as const, item: result.data, language: selected, languages }
   }
 
-  return { list, detail, listLanguages, collectionAvailable }
+  return { list, detail, home, listLanguages, collectionAvailable }
 }

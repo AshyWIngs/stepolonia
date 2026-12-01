@@ -37,7 +37,7 @@ useHead(() => ({
   <section v-if="data" :lang="publication?.language.code" :dir="publication?.language.direction">
     <PublicSiteHeader :namespace="namespace" :languages="data.languages" :current="data.language" :current-path="listPath" />
     <ContentCollectionNav :namespace="namespace" :language="data.language.code" />
-    <h1>{{ t(contentCollectionTitle(namespace)) }}</h1>
+    <h1 tabindex="-1">{{ t(contentCollectionTitle(namespace)) }}</h1>
     <ul v-if="data.items.length" class="article-list" :lang="data.language.code" :dir="data.language.direction">
       <li v-for="article in data.items" :key="article.item_id">
         <h2><NuxtLink :to="contentPath(namespace, article.language, article.slug)">{{ contentTitle(article) }}</NuxtLink></h2>

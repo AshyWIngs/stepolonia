@@ -51,6 +51,10 @@ function publishedHTML(html) {
 }
 
 async function checkSSR() {
+  const home = await documentResponse('/fr', 200)
+  assert.ok(home.html.includes('/fr/events/stage32-event') && home.html.includes(currentPath))
+  assert.match(home.html, /<time\b[^>]*\bdatetime="2027-05-03T15:00:00Z"/u)
+  assert.ok(!home.html.includes('private-event-secret'))
   const event = await documentResponse('/fr/events/stage32-event', 200)
   assert.ok(event.html.includes('Stage 3.2 Event'))
   assert.match(event.html, /aria-hidden="true"[^>]+data-current-language="fr"/u)
@@ -156,8 +160,9 @@ async function checkCollectionNavigation(page) {
   const events = navigation.getByRole('link', { name: 'Fixture ru events', exact: true })
   const articles = navigation.getByRole('link', { name: 'Fixture ru articles', exact: true })
   await page.goto(`${base}/`)
-  await page.waitForURL(`${base}/fr/articles`)
-  assert.equal(await articles.getAttribute('aria-current'), 'page')
+  await page.waitForURL(`${base}/fr`)
+  assert.equal(await navigation.locator('a[href="/fr"]').getAttribute('aria-current'), 'page')
+  assert.ok(await page.getByRole('link', { name: 'Stage 3.2 Event', exact: true }).isVisible())
   await checkPublicTheme(page, events)
   await events.focus()
   assert.ok(await events.evaluate(link => link === document.activeElement && link.offsetHeight >= 44))
@@ -165,13 +170,17 @@ async function checkCollectionNavigation(page) {
   await page.waitForURL(`${base}/fr/events`)
   await page.getByRole('heading', { name: 'Fixture ru events', level: 1, exact: true }).waitFor()
   assert.equal(await events.getAttribute('aria-current'), 'page')
-  await page.getByRole('link', { name: 'Stage 3.2 Event', exact: true }).click()
+  await page.getByRole('link', { name: 'Stage 3.2 Event', exact: true }).press('Enter')
   await page.waitForURL(`${base}/fr/events/stage32-event`)
-  await page.getByRole('heading', { name: 'Stage 3.2 Event', level: 1, exact: true }).waitFor()
+  await page.getByRole('heading', { name: 'Stage 3.2 Event', level: 1, exact: true }).and(page.locator(':focus')).waitFor()
   assert.ok(await page.locator('.site-content-language').getByText('Français', { exact: true }).isVisible())
   assert.equal(await events.getAttribute('aria-current'), 'location')
+  const interrupted = page.waitForEvent('requestfailed', request => new URL(request.url()).pathname === '/api/v1/content/event')
+  await page.route(/\/api\/v1\/content\/event\?/u, route => route.abort(), { times: 1 })
   await articles.click()
   await page.waitForURL(`${base}/fr/articles`)
+  await interrupted
+  await articles.and(page.locator('[aria-current="page"]')).waitFor()
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
   await page.getByRole('link', { name: articleTitle, exact: true }).click()
   await page.waitForURL(`${base}${currentPath}`)
@@ -179,6 +188,8 @@ async function checkCollectionNavigation(page) {
   assert.equal(await articles.getAttribute('aria-current'), 'location')
   assert.equal(await events.getAttribute('href'), '/fr/events')
   assert.equal(await page.locator('html').getAttribute('data-public-theme'), 'dark')
+  await navigation.locator('a[href="/fr"]').click()
+  await page.waitForURL(`${base}/fr`)
 }
 
 async function checkPublicTheme(page, events) {
@@ -231,7 +242,7 @@ async function entryRedirect(origin, headers, language, signal = AbortSignal.tim
   })
   response.resume()
   assert.ok([302, 307].includes(response.statusCode), `Entry redirect: ${response.statusCode}`)
-  assert.equal(new URL(response.headers.location, origin).pathname, `/${language}/articles`)
+  assert.equal(new URL(response.headers.location, origin).pathname, `/${language}`)
   assert.match(response.headers['cache-control'] ?? '', /no-store/u)
 }
 
@@ -408,7 +419,7 @@ async function checkLanguageBrowser() {
     const resumed = await browser.newContext({ locale: 'ru-RU', storageState: await context.storageState() })
     const resumedPage = await resumed.newPage()
     await resumedPage.goto(`${base}/`)
-    await resumedPage.waitForURL(`${base}/en/articles`)
+    await resumedPage.waitForURL(`${base}/en`)
     await resumedPage.goto(`${base}${currentPath}`)
     await resumedPage.getByRole('heading', { name: articleTitle, exact: true }).waitFor()
     assert.equal(await resumedPage.locator('html').getAttribute('lang'), 'ru')
@@ -446,18 +457,19 @@ async function checkOtherInstallation() {
     const otherHost = new URL(origin)
     otherHost.hostname = 'localhost'
     await page.goto(otherHost.href)
-    await page.waitForURL(`${otherHost.origin}/pl/articles`)
+    await page.waitForURL(`${otherHost.origin}/pl`)
     assert.equal(await page.locator('html').getAttribute('lang'), 'pl')
     assert.ok(!(await page.content()).includes(articleTitle))
     const navigation = page.getByRole('navigation', { name: 'Fixture pl navigation', exact: true })
-    assert.deepEqual(await navigation.getByRole('link').allTextContents(), ['Fixture pl articles'])
+    assert.equal(await navigation.getByRole('link', { name: 'Fixture pl articles', exact: true }).count(), 1)
+    assert.equal(await navigation.locator('a[href="/pl/events"]').count(), 0)
     assert.equal(await page.getByTestId('language-switcher').locator('a[data-language="fr"]').count(), 0)
     await selectContentLanguage(page, 'pl')
     const saved = await context.cookies()
     assert.equal(saved.find(cookie => cookie.domain === 'localhost')?.value, 'pl')
     assert.equal(saved.find(cookie => cookie.domain === '127.0.0.1')?.value, 'en')
     await page.goto(`${base}/`)
-    await page.waitForURL(`${base}/en/articles`)
+    await page.waitForURL(`${base}/en`)
   }
   finally {
     await browser.close()
@@ -674,8 +686,7 @@ else if (mode === '--config-unavailable') {
   console.log('PASS: invalid language configuration is a safe 503')
 }
 else if (mode === '--unavailable' || mode === '--api-unavailable') {
-  await documentResponse(currentPath, 503)
-  await documentResponse('/fr/articles', 503)
+  await Promise.all([currentPath, '/fr/articles', '/fr'].map(path => documentResponse(path, 503)))
   console.log('PASS: SSR returns safe 503 when the API or database is unavailable')
 }
 else if (mode === '--restored') {

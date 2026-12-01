@@ -5,13 +5,13 @@ import type { components } from '@stepolonia/sdk'
 import { usePortalLanguagePreference } from '~/composables/usePortalLanguagePreference'
 import { usePublicTheme } from '~/composables/usePublicTheme'
 import { usePublicUi } from '~/composables/usePublicUi'
-import { contentPath, type ContentNamespace } from '~/utils/public-content'
+import { contentPath, homePath, type ContentNamespace } from '~/utils/public-content'
 
 type Language = components['schemas']['LanguageDTO']
 
 const props = defineProps<{
   languages: Language[]
-  namespace: ContentNamespace
+  namespace?: ContentNamespace
   current: Language
   currentPath?: string
   translations?: { language: string, slug: string }[]
@@ -27,14 +27,17 @@ const { publication, t } = usePublicUi()
 const theme = usePublicTheme()
 const site = publication?.settings
 const publishedLanguages = new Set(publication?.languages.map(language => language.code))
+function languageHref(code: string, slug?: string) {
+  if (code === props.current.code && props.currentPath) return props.currentPath
+  return props.namespace ? contentPath(props.namespace, code, slug) : homePath(code)
+}
 const choices = computed(() => {
   const slugs = new Map(props.translations?.map(translation => [translation.language, translation.slug]))
   return props.languages
     .filter(language => publishedLanguages.has(language.code) && (!props.translations || slugs.has(language.code)))
     .map(language => ({
       ...language,
-      href: language.code === props.current.code && props.currentPath
-        ? props.currentPath : contentPath(props.namespace, language.code, slugs.get(language.code)),
+      href: languageHref(language.code, slugs.get(language.code)),
     }))
 })
 const hasAlternateLanguage = computed(() => choices.value.some(language => language.code !== props.current.code))
@@ -83,8 +86,8 @@ onMounted(() => {
 <template>
   <header class="site-header">
     <div class="site-identity" :lang="site?.default_language">
-      <p v-if="site?.tagline" class="eyebrow">{{ site.tagline }}</p>
-      <NuxtLink to="/" class="site-name">{{ site?.title }}</NuxtLink>
+      <p v-if="namespace && site?.tagline" class="eyebrow">{{ site.tagline }}</p>
+      <NuxtLink :to="homePath(current.code)" class="site-name">{{ site?.title }}</NuxtLink>
     </div>
     <div v-if="publication" ref="preferences" class="site-preferences">
       <LanguageSwitcher
@@ -95,7 +98,7 @@ onMounted(() => {
       />
       <ThemeSwitcher v-model="theme" :translate="t" />
     </div>
-    <div v-if="site?.description || site?.notice" class="site-blurb" :lang="site.default_language">
+    <div v-if="namespace && (site?.description || site?.notice)" class="site-blurb" :lang="site.default_language">
       <p v-if="site.description" class="site-description">{{ site.description }}</p>
       <p v-if="site.notice" class="note">{{ site.notice }}</p>
     </div>

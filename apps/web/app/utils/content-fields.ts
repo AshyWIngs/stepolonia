@@ -30,6 +30,12 @@ function formattingLocale(language: string): string {
   catch { return 'en' }
 }
 
+export function formatContentDate(value: string, language: string, timeStyle?: 'long'): string {
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) throw publicError(503)
+  return new Intl.DateTimeFormat(formattingLocale(language), { dateStyle: 'medium', timeStyle, timeZone: 'UTC' }).format(date)
+}
+
 export function formatContentValue(field: Exclude<PublicField, { kind: 'boolean' }>, language: string): string {
   if (field.kind === 'integer' || field.kind === 'decimal') {
     const point = field.value.indexOf('.')
@@ -37,11 +43,7 @@ export function formatContentValue(field: Exclude<PublicField, { kind: 'boolean'
     return new Intl.NumberFormat(formattingLocale(language), { maximumFractionDigits: fractionDigits })
       .format(field.value as Intl.StringNumericLiteral)
   }
-  if (field.kind === 'datetime') {
-    const date = new Date(field.value)
-    if (Number.isNaN(date.getTime())) throw publicError(503)
-    return new Intl.DateTimeFormat(formattingLocale(language), { dateStyle: 'medium', timeStyle: 'long', timeZone: 'UTC' }).format(date)
-  }
+  if (field.kind === 'datetime') return formatContentDate(field.value, language, 'long')
   return field.kind === 'enum' ? readableContentKey(field.value) : field.value
 }
 

@@ -61,6 +61,7 @@ func createEventRuntimeFixture(t *testing.T, s *Service) {
 	input.Key = eventTypeKey
 	input.RouteNamespace = eventsNamespace
 	input.Fields = append(input.Fields,
+		Definition{Key: "starts_at", Kind: kindDatetime, Scope: scopeShared, Visibility: visibilityPublic},
 		Definition{Key: fixtureFeaturedFieldKey, Kind: kindBoolean, Scope: scopeShared, Visibility: visibilityPublic,
 			DisplayLabels: json.RawMessage(`{"fr":{"label":"À la une"},"ru":{"label":"Другой язык"}}`)},
 		Definition{Key: "price", Kind: kindDecimal, Scope: scopeShared, Visibility: visibilityPublic,
@@ -72,7 +73,16 @@ func createEventRuntimeFixture(t *testing.T, s *Service) {
 	must(t, err)
 	state := createTestDraft(t, s, schema.TypeID, map[string]ValuePatch{"fr": fullLocale("stage32-event")})
 	title := ValuePatch{Values: map[string]FieldValue{titleFieldKey: stringValue("Stage 3.2 Event")}}
-	state, err = s.SaveDraft(ctx, Actor{}, state.ItemID, state.Version, DraftPatch{SchemaNo: 1, Shared: map[string]FieldValue{fixtureFeaturedFieldKey: {kindBoolean, json.RawMessage(`true`)}, "price": {kindDecimal, json.RawMessage(`"123456789012.123456"`)}, "secret": stringValue("private-event-secret")}, Locales: map[string]ValuePatch{"fr": title}})
+	state, err = s.SaveDraft(ctx, Actor{}, state.ItemID, state.Version, DraftPatch{
+		SchemaNo: 1,
+		Shared: map[string]FieldValue{
+			"starts_at":             {kindDatetime, json.RawMessage(`"2027-05-03T15:00:00Z"`)},
+			fixtureFeaturedFieldKey: {kindBoolean, json.RawMessage(`true`)},
+			"price":                 {kindDecimal, json.RawMessage(`"123456789012.123456"`)},
+			"secret":                stringValue("private-event-secret"),
+		},
+		Locales: map[string]ValuePatch{"fr": title},
+	})
 	must(t, err)
 	state = readyTestDraft(t, s, state, "fr")
 	_, err = s.Publish(ctx, Actor{}, state.ItemID, state.Version, 1, []string{"fr"})
