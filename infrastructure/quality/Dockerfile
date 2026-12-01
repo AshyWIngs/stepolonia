@@ -1,7 +1,7 @@
 FROM golang:1.27.4-alpine3.24 AS go-base
 # Apply the same builder updates as the API image.
 RUN apk upgrade --no-cache musl zlib \
-    && apk add --no-cache --upgrade 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1'
+    && apk add --no-cache --upgrade 'libcrypto3>=3.5.9-r2' 'libssl3>=3.5.9-r2'
 
 FROM go-base AS go-tool
 # Rebuild 2.15.0 with the patched Go toolchain.
