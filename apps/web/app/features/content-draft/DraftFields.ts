@@ -80,11 +80,12 @@ export class DraftFields {
         ? this.context.translate(`admin.content_field_${field.key}`)
         : field.key),
       help: labels?.help || this.fieldHelp(field, builtIn),
+      relationLanguage: field.kind === 'relation' ? this.selectedLanguage.value || this.context.defaultLanguage : undefined,
     }
   }
 
   private fieldHelp(field: EditorField, builtIn: boolean) {
-    if (field.kind === 'relation') return this.context.translate('admin.content_relation_help')
+    if (field.kind === 'relation' && field.editable && field.relation_target) return this.context.translate('admin.content_relation_help')
     if (builtIn && field.key === 'slug' && field.config.slug) return this.context.translate('admin.content_field_slug_help')
     return undefined
   }

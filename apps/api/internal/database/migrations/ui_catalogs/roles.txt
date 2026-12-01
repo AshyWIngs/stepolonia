@@ -185,10 +185,10 @@ Delegowanie uprawnień do treści
 Материалдарға құқықтарды беру
 
 admin.permission.users.create
-Create accounts and issue invitations
-Tworzenie kont i wysyłanie zaproszeń
-Создание учётных записей и выдача приглашений
-Тіркелгі жасау және шақыру беру
+Create accounts
+Tworzenie kont
+Создание учётных записей
+Тіркелгілер жасау
 
 admin.permission.users.read
 View accounts
@@ -363,6 +363,78 @@ Save role
 Zapisz rolę
 Сохранить роль
 Рөлді сақтау
+
+admin.roles_list_refreshed
+Role list refreshed. Your changes are still in the editor.
+Odświeżono listę ról. Twoje zmiany nadal są w edytorze.
+Список ролей обновлён. Ваши правки остались в редакторе.
+Рөлдер тізімі жаңартылды. Өзгерістеріңіз өңдегіште қалды.
+
+admin.roles_conflict
+Your changes are still in the editor. Review the latest role before saving again.
+Twoje zmiany nadal są w edytorze. Sprawdź aktualną wersję roli przed ponownym zapisem.
+Ваши правки остались в редакторе. Сверьте их с актуальной версией роли перед сохранением.
+Өзгерістеріңіз өңдегіште қалды. Қайта сақтамас бұрын рөлдің соңғы нұсқасын тексеріңіз.
+
+admin.roles_review_latest
+Review latest role
+Sprawdź aktualną wersję roli
+Сверить с актуальной ролью
+Рөлдің соңғы нұсқасын тексеру
+
+admin.roles_merge_explanation
+Keep your edits to the name or rules shown below and keep the latest version of everything else. Review the combined draft before saving.
+Zachowaj swoje zmiany w nazwie lub regułach pokazanych poniżej oraz aktualną wersję pozostałych danych. Sprawdź połączony szkic przed zapisaniem.
+Сохраните в черновике свои правки названия и правил, показанных ниже. Остальные данные будут взяты из актуальной роли. Проверьте объединённый черновик перед сохранением.
+Төмендегі атау мен ережелерге енгізген өзгерістеріңізді нобайда қалдырыңыз. Қалған деректер соңғы нұсқадан алынады. Сақтау алдында біріктірілген нобайды тексеріңіз.
+
+admin.roles_keep_changes
+Keep my changes in the draft
+Zachowaj moje zmiany w szkicu
+Оставить мои правки в черновике
+Өзгерістерімді нобайда қалдыру
+
+admin.roles_latest_name
+Current name
+Aktualna nazwa
+Текущее название
+Ағымдағы атау
+
+admin.roles_draft_name
+Your draft name
+Twoja nazwa w szkicu
+Ваше название в черновике
+Нобайдағы атауыңыз
+
+admin.roles_latest_rule
+Current rule
+Aktualna reguła
+Текущее правило
+Ағымдағы ереже
+
+admin.roles_draft_rule
+Your draft rule
+Twoja reguła w szkicu
+Ваше правило в черновике
+Нобайдағы ережеңіз
+
+admin.roles_rule_present
+Granted
+Przyznano
+Разрешено
+Рұқсат берілді
+
+admin.roles_rule_absent
+Not granted
+Nie przyznano
+Не разрешено
+Рұқсат берілмеді
+
+admin.roles_name_in_use
+This role name is already in use. Choose a different name.
+Ta nazwa roli jest już używana. Wybierz inną.
+Это название роли уже используется. Выберите другое.
+Бұл рөл атауы қолданыста. Басқа атау таңдаңыз.
 
 admin.roles_duplicate
 A grant for this operation and scope already exists.

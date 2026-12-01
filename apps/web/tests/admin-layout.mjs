@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { eachInOrder } from './admin-access.mjs'
-import { admin, assertFit, collectionButton, heading, origin, readPublicSite, selectInterfaceLanguage, waitForFlag } from './admin-browser-helpers.mjs'
+import { admin, assertFit, heading, origin, readPublicSite, selectInterfaceLanguage, waitForFlag } from './admin-browser-helpers.mjs'
 import { assertStablePreferences, chooseTheme, headerGeometry } from './header-preferences.mjs'
 
 export async function verifyNestedNavigation(page) {
@@ -42,9 +42,10 @@ export async function assertPublishedLocales(page) {
   await language.locator('button[data-language="kk"]').press('Escape')
   assert.equal(await language.getAttribute('open'), null)
   assert.ok(await summary.evaluate(element => element === document.activeElement))
-  await eachInOrder([['kk', 'Кіру'], ['ru', 'Вход'], ['pl', 'Zaloguj się']], async ([locale, name]) => {
+  await eachInOrder([['kk', 'Кіру', 'Кіру'], ['ru', 'Вход', 'Войти'], ['pl', 'Zaloguj się', 'Zaloguj się']], async ([locale, title, action]) => {
     await selectInterfaceLanguage(page, locale)
-    await heading(page, name).waitFor()
+    await heading(page, title).waitFor()
+    await page.getByRole('button', { name: action, exact: true }).waitFor()
     await waitForFlag(summary, flags[locale])
   })
   const localized = await page.reload()
@@ -98,40 +99,32 @@ export async function verifyWorkspaceGeometry(page) {
 
 export async function verifyCompactNavigation(page) {
   await page.setViewportSize({ width: 320, height: 844 })
-  const rail = page.locator('.admin-nav-rail')
-  await rail.waitFor()
-  const controls = await rail.getByRole('button').evaluateAll(buttons =>
-    buttons.map(button => {
-      const { width, height, top } = button.getBoundingClientRect()
-      return { width, height, top, icon: Boolean(button.querySelector('svg[aria-hidden="true"]')) }
-    }),
-  )
-  assert.equal(controls.length, 5)
-  for (const control of controls) {
-    assert.ok(control.width >= 44 && control.height >= 44 && control.icon)
-    assert.ok(Math.abs(control.top - controls[0].top) <= 1)
-  }
-  const content = rail.getByRole('button', { name: 'Content', exact: true })
-  assert.equal(await content.getAttribute('title'), 'Content')
-  await content.press('Enter')
-  const article = collectionButton(page, 'content', 'Article')
-  await article.waitFor()
-  assert.equal(await content.getAttribute('aria-expanded'), 'true')
-  assert.equal(await article.locator('svg.admin-icon').count(), 1)
-  await page.waitForFunction(() => document.activeElement?.matches('#admin-nav-content button:first-child:focus-visible'))
-  assert.ok(await article.evaluate(button => button === document.activeElement))
-  await page.keyboard.press('Escape')
-  assert.equal(await content.getAttribute('aria-expanded'), 'false')
-  assert.ok(await content.evaluate(button => button === document.activeElement))
-
-  const names = page.getByRole('button', { name: 'Section names', exact: true })
-  await names.click()
-  await rail.waitFor({ state: 'hidden' })
-  assert.equal(await names.getAttribute('aria-pressed'), 'true')
-  await page.locator('.admin-nav-parent').getByText('Content', { exact: true }).waitFor()
+  const navigation = page.locator('.admin-navigation')
+  const sections = navigation.getByRole('button', { name: 'Sections', exact: true })
+  const translations = navigation.getByRole('button', { name: 'Languages and translations', exact: true })
+  await sections.waitFor()
+  assert.equal(await sections.getAttribute('aria-expanded'), 'false')
+  assert.equal(await translations.isVisible(), false)
+  await sections.press('Enter')
+  await translations.press('Enter')
+  const languages = navigation.getByRole('button', { name: 'Languages', exact: true })
+  await languages.waitFor()
+  await languages.press('Escape')
+  assert.equal(await sections.getAttribute('aria-expanded'), 'false')
+  assert.ok(await sections.evaluate(button => button === document.activeElement))
+  const polish = page.getByRole('button', { name: /^Polski pl\b/u })
+  await polish.click()
+  await page.getByLabel('Language name', { exact: true }).and(page.locator(':focus')).waitFor()
+  await page.getByRole('button', { name: 'Back to languages', exact: true }).click()
+  await polish.and(page.locator(':focus')).waitFor()
+  await sections.press('Enter')
+  await navigation.getByRole('button', { name: 'URL replacements', exact: true }).press('Enter')
+  await page.getByRole('searchbox', { name: 'Search rules', exact: true }).waitFor()
+  await sections.press('Enter')
+  await navigation.getByRole('button', { name: 'Interface texts', exact: true }).press('Enter')
+  await heading(page, 'Interface texts').waitFor()
+  assert.equal(await sections.getAttribute('aria-expanded'), 'false')
   await assertFit(page)
-  await names.click()
-  await rail.waitFor()
   await page.setViewportSize({ width: 768, height: 1024 })
 }
 

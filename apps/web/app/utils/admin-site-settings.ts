@@ -13,6 +13,8 @@ export const portalSettingsPages = {
   appearance: { section: 'settings', label: 'admin.settings_appearance' },
   languages: { section: 'localization', label: 'admin.settings_languages' },
   translations: { section: 'localization', label: 'common.interface_texts' },
+  'language-preferences': { section: 'localization', label: 'admin.settings_locale_defaults_heading' },
+  'address-rules': { section: 'localization', label: 'admin.slug_rules_title' },
 } as const
 
 export type PortalSettingsPage = keyof typeof portalSettingsPages

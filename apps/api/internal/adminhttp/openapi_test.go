@@ -96,8 +96,6 @@ func checkRegistryOperation(t *testing.T, doc privateDocument, path string, rt r
 	switch {
 	case isRegistryOperation(rt.operationID):
 		checkManagedCollectionExample(t, op, rt)
-	case rt.operationID == accountFactorOperation:
-		checkFactorRequestExamples(t, doc, op, rt)
 	case securityPolicyRequestSchema(rt.operationID) != nil:
 		checkSecurityPolicyExample(t, op, rt.operationID)
 	default:
@@ -120,21 +118,6 @@ func checkSecurityPolicyExample(t *testing.T, op privateOperation, operationID s
 	}
 	if !decodeSessionPolicy(raw, new(sessionPolicyInput)) {
 		t.Fatal("documented session policy example rejected by transport")
-	}
-}
-
-func checkFactorRequestExamples(t *testing.T, doc privateDocument, op privateOperation, rt route) {
-	t.Helper()
-	media := op.RequestBody.Content[jsonMediaType]
-	schema := doc.Components.Schemas[strings.TrimPrefix(media.Schema.Ref, schemaPrefix)]
-	if schema == nil || len(schema.OneOf) != 2 {
-		t.Fatal("replacement requires preparation and confirmation request variants")
-	}
-	for _, variant := range schema.OneOf {
-		raw, err := json.Marshal(variant.Examples[0])
-		if err != nil || variant.AdditionalProperties != false || !allowedObject(raw, rt.fields, false) {
-			t.Fatal("replacement example rejected by its JSON boundary")
-		}
 	}
 }
 
@@ -228,13 +211,20 @@ func checkCredentialProperties(t *testing.T, doc privateDocument, rt route, body
 	}
 	for _, field := range fields {
 		property := schema.Properties[field]
-		if property == nil || len(property.Description) < 30 || example[field] == "" || example[field] == nil {
+		if property == nil || len(property.Description) < 30 || !validCredentialExample(field, property, example[field]) {
 			t.Fatalf("missing credential description/example for %s %s", rt.operationID, field)
 		}
 	}
 	if len(schema.Properties) != len(fields) || len(example) != len(fields) {
 		t.Fatalf("credential fields drifted from dispatch registry: %s", rt.operationID)
 	}
+}
+
+func validCredentialExample(field string, schema *huma.Schema, example any) bool {
+	if field == testPasswordField {
+		return schema.WriteOnly && example == "" && schema.Default == nil && len(schema.Examples) == 0
+	}
+	return example != nil && example != ""
 }
 
 func TestPrivateOpenAPIExamplesValidateAgainstSchemas(t *testing.T) {
@@ -245,7 +235,7 @@ func TestPrivateOpenAPIExamplesValidateAgainstSchemas(t *testing.T) {
 		registry.Map()[name] = schema
 	}
 	for name, schema := range doc.Components.Schemas {
-		if len(schema.Description) < 40 || len(schema.Examples) == 0 {
+		if len(schema.Description) < 40 || len(schema.Examples) == 0 && !isPasswordRequestSchema(name) {
 			t.Fatalf("schema lacks meaningful metadata: %s", name)
 		}
 		for _, example := range schema.Examples {
@@ -256,6 +246,17 @@ func TestPrivateOpenAPIExamplesValidateAgainstSchemas(t *testing.T) {
 		for _, op := range methods {
 			checkResponseExamples(t, registry, path, op)
 		}
+	}
+}
+
+const testPasswordField = "password"
+
+func isPasswordRequestSchema(name string) bool {
+	switch name {
+	case "authLoginRequest", "authStepUpRequest", "usersCreateRequest", "accountChangePasswordRequest":
+		return true
+	default:
+		return false
 	}
 }
 
@@ -346,9 +347,9 @@ func TestCSRFRegistryPreservesMethodBoundary(t *testing.T) {
 	}
 }
 
-func TestPrivateOnboardingOpenAPIDenialBudget(t *testing.T) {
+func TestPrivateUserCreationOpenAPIDenialBudget(t *testing.T) {
 	doc, _ := readPrivateDocument(t)
-	for _, path := range []string{"/api/v1/admin/users", "/api/v1/admin/users/{id}/onboarding-token"} {
+	for _, path := range []string{"/api/v1/admin/users"} {
 		response, ok := doc.Paths[path]["post"].Responses["429"]
 		if !ok {
 			t.Fatalf("missing denial-budget status for %s", path)
@@ -368,17 +369,15 @@ func TestPrivateOnboardingOpenAPIDenialBudget(t *testing.T) {
 func TestPrivateDocumentationGroupsOperations(t *testing.T) {
 	doc, _ := readPrivateDocument(t)
 	expected := map[string][]string{
-		"authentication-sessions":  {"authCSRF", "authLogin", "authVerifyMFA", "authStepUp", "authLogout"},
-		"account-recovery":         {"authRecover", "authCompleteRecovery", "authCancelRecovery"},
-		"account-enrollment":       {"authStartEnrollment", "authCompleteEnrollment"},
-		"users":                    {"usersCreate", "usersIssueOnboardingToken", "usersList", "usersGet", "usersActivate", "usersDisable", "usersReadRoleMemberships", "usersReplaceRoles"},
+		"authentication-sessions":  {"authCSRF", "authLogin", "authStepUp", "authLogout"},
+		"users":                    {"usersCreate", "usersList", "usersGet", "usersActivate", "usersDisable", "usersReadRoleMemberships", "usersReplaceRoles"},
 		expectedRolesTag:           {"rolesList", "rolesGet", "rolesReadGrantOptions", "rolesCreate", "rolesEdit", "rolesApplyChanges", "rolesSetDisplayName", "rolesCopy", "rolesDelete"},
 		"portal-settings":          {"settingsReadEditable", "settingsApply", "settingsApplyAppearance", "settingsApplyLanguageFlag", "settingsApplyDetails", "settingsApplyLocaleDefaults", "settingsApplySlugRules", "settingsApplyCatalog", "settingsExportLanguages", "settingsExportLanguageDefinition", "settingsSaveLanguage", "settingsSetLanguageAvailability"},
 		"administration-interface": {"adminUIEntry", "adminUICatalog"},
 		"security-policy":          {"readSessionPolicy", "replaceSessionPolicy", "readRatePolicies", "replaceRatePolicy"},
 		"content-assignments":      {"contentReadAssignees", "contentReplaceAssignees"},
 		"content-drafts":           {"contentCreateDraft", "contentListDrafts", "contentListReadableTypes", "contentGetDraftSchema", "contentGetDraft", "contentSaveDraft", "contentMarkSharedReady", "contentMarkReady", "contentPublish", "contentAdoptDraftSchema", "contentUnpublish"},
-		"account-security":         {"accountReadProfile", "accountChangePassword", "accountReplaceFactor", "accountRegenerateRecoveryCodes", "accountListSessions", "accountListTargetSessions", "accountRevokeSession", "accountRevokeAllSessions", "listSecurityAudit"},
+		"account-security":         {"accountReadProfile", "accountChangePassword", "accountListSessions", "accountListTargetSessions", "accountRevokeSession", "accountRevokeAllSessions", "listSecurityAudit"},
 		"content-registry":         {"registryListRenderers", "registryReadCollection", "registryCreateCollection", "registryReviseCollection", "registrySetCollectionAvailability", "registrySaveCollectionIcon", "registrySaveCollectionFields"},
 	}
 	for _, tc := range roleStateCases {
@@ -442,16 +441,12 @@ func checkRequiredCredentials(t *testing.T, registry huma.Registry, op privateOp
 	case replaceRatePolicyOperation:
 		checkRatePolicyRequiredFields(t, registry, schema, media.Example.(map[string]any))
 		return
-	case accountFactorOperation:
-		validatePrivateValue(t, registry, schema, op.OperationID, map[string]any{})
-		privateSchemaRejects(t, registry, schema, map[string]any{"replacement_token": strings.Repeat("A", 80)})
-		return
-	case "authLogout", "authCancelRecovery", accountCodesOperation, revokeSessionOperation, revokeAllSessionsOperation:
+	case "authLogout", revokeSessionOperation, revokeAllSessionsOperation:
 		validatePrivateValue(t, registry, schema, op.OperationID, map[string]any{})
 		return
 	}
 	privateSchemaRejects(t, registry, schema, map[string]any{})
-	example := media.Example.(map[string]any)
+	example := requestExampleForValidation(t, registry, schema, op.OperationID, media.Example.(map[string]any))
 	for field := range schema.Properties {
 		if optionalRequestField(op.OperationID, field) {
 			if op.OperationID != registryFieldChangesOperation && op.OperationID != catalogSettingsOperation {
@@ -469,6 +464,21 @@ func checkRequiredCredentials(t *testing.T, registry huma.Registry, op privateOp
 		privateSchemaRejects(t, registry, schema, missing)
 		checkInvalidFieldValues(t, registry, schema, op.OperationID, field, missing)
 	}
+}
+
+func requestExampleForValidation(t *testing.T, registry huma.Registry, schema *huma.Schema, operation string, example map[string]any) map[string]any {
+	t.Helper()
+	if !isPasswordRequestSchema(operation + "Request") {
+		return example
+	}
+	privateSchemaRejects(t, registry, schema, example)
+	if example[testPasswordField] != "" || len(schema.Examples) != 0 {
+		t.Fatal("documented credential command must start with a blank password field")
+	}
+	input := copyWithoutField(example, testPasswordField)
+	input[testPasswordField] = "Private test-only account password"
+	validatePrivateValue(t, registry, schema, operation, input)
+	return input
 }
 
 func checkRatePolicyRequiredFields(t *testing.T, registry huma.Registry, schema *huma.Schema, example map[string]any) {
@@ -543,31 +553,22 @@ func copyWithoutField(example map[string]any, omitted string) map[string]any {
 func TestPrivateCredentialConstraints(t *testing.T) {
 	doc, _ := readPrivateDocument(t)
 	registry := privateRegistry(doc)
-	for field, cases := range map[string][]struct {
-		path           string
-		valid, invalid []any
-	}{
-		"code": {
-			{"/mfa/verify", []any{"000001"}, []any{"12345", "1234567", "１２３４５６", "abcdef"}},
-			{"/recovery", []any{"0123456789abcdef0123456789abcdef"}, []any{""}},
-		},
-		"token":    {{"/enrollment", []any{syntheticOnboardingToken}, []any{strings.Repeat("a", 42), strings.Repeat("a", 44), strings.Repeat("!", 43)}}},
-		"password": {{"/enrollment", []any{strings.Repeat("界", 15), strings.Repeat("🔐", 128)}, []any{strings.Repeat("a", 14), strings.Repeat("a", 129)}}},
-	} {
-		for _, tc := range cases {
-			op := doc.Paths[authPrefix+tc.path]["post"]
-			schema := registry.SchemaFromRef(op.RequestBody.Content[jsonMediaType].Schema.Ref).Properties[field]
-			for _, valid := range tc.valid {
-				validatePrivateValue(t, registry, schema, tc.path+"/"+field, valid)
-			}
-			for _, invalid := range tc.invalid {
-				privateSchemaRejects(t, registry, schema, invalid)
-			}
-		}
+	create := doc.Paths[usersPath]["post"]
+	createSchema := registry.SchemaFromRef(create.RequestBody.Content[jsonMediaType].Schema.Ref)
+	password := createSchema.Properties[testPasswordField]
+	if password == nil || !password.WriteOnly || len(password.Examples) != 0 || password.Default != nil {
+		t.Fatal("creation password missing or exposed")
 	}
-	schema := registry.SchemaFromRef(doc.Paths[onboardingTokenPath]["post"].RequestBody.Content[jsonMediaType].Schema.Ref)
-	for _, invalid := range []any{0, -1, 1.5} {
-		privateSchemaRejects(t, registry, schema, map[string]any{"expected_version": invalid})
+	for _, valid := range []string{strings.Repeat("界", 15), strings.Repeat("🔐", 128)} {
+		validatePrivateValue(t, registry, password, usersPath+"/password", valid)
+	}
+	for _, invalid := range []string{strings.Repeat("a", 14), strings.Repeat("a", 129)} {
+		privateSchemaRejects(t, registry, password, invalid)
+	}
+	stepUp := doc.Paths[authPrefix+"/step-up"]["post"]
+	stepUpSchema := registry.SchemaFromRef(stepUp.RequestBody.Content[jsonMediaType].Schema.Ref)
+	if !slices.Equal(stepUpSchema.Required, []string{testPasswordField}) || len(stepUpSchema.Properties) != 1 {
+		t.Fatal("step-up must accept only the existing password")
 	}
 }
 
@@ -606,7 +607,7 @@ func checkErrorCodeConstraints(t *testing.T, registry huma.Registry, media priva
 
 func TestPrivateSessionErrorCodesPreserveGenericFailures(t *testing.T) {
 	doc, _ := readPrivateDocument(t)
-	for _, path := range []string{authPrefix + "/csrf", authPrefix + "/logout", authPrefix + "/recovery/cancel"} {
+	for _, path := range []string{authPrefix + "/csrf", authPrefix + "/logout"} {
 		for _, op := range doc.Paths[path] {
 			media := op.Responses["401"].Content["application/problem+json"]
 			codes := media.Schema.AllOf[1].Properties["code"].Enum
@@ -654,9 +655,9 @@ func TestPrivateLifecycleProjectionAndPaginationContract(t *testing.T) {
 		t.Fatal("missing bounded pagination contract")
 	}
 	safeState := doc.Components.Schemas[safeUserSchema].Properties["state"].Enum
-	pendingState := doc.Components.Schemas[pendingUserSchema].Properties["state"].Enum
-	if len(safeState) != 3 || !slices.Contains(safeState, any("active")) || len(pendingState) != 1 || pendingState[0] != "pending" {
-		t.Fatal("safe lifecycle projection changed pending-only onboarding contract")
+	create := doc.Paths[usersPath]["post"].Responses["200"].Content[jsonMediaType].Schema
+	if len(safeState) != 3 || !slices.Contains(safeState, any(accountActiveFixtureState)) || create.Ref != schemaPrefix+safeUserSchema {
+		t.Fatal("account creation must use the safe projection")
 	}
 }
 

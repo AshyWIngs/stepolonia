@@ -71,10 +71,10 @@ Zapis zastosuje także wcześniej zapisane zmiany w tych sekcjach.
 Сақтағанда осы бөлімдердегі бұрын сақталған өзгерістер де қолданылады.
 
 admin.settings_remove_catalog
-Remove interface translations
-Usuń tłumaczenia interfejsu
-Убрать переводы интерфейса
-Интерфейс аудармаларын алып тастау
+Unpublish interface translations
+Wycofaj tłumaczenia interfejsu
+Снять переводы интерфейса с публикации
+Интерфейс аудармаларын жарияланымнан алу
 
 admin.settings_conflict
 Settings changed in another session. Reload before saving again.
@@ -185,10 +185,10 @@ Tylko brakujące tłumaczenia
 Тек аударылмаған мәтіндер
 
 admin.settings_confirm_remove_catalog
-Remove this language and its translations from the draft?
-Usunąć ten język i jego tłumaczenia ze szkicu?
-Удалить этот язык и его переводы из черновика?
-Бұл тілді және оның аудармаларын нобайдан алып тастау керек пе?
+This unpublishes all interface translations for this language and discards any unsaved edits to them.
+Ta operacja wycofa wszystkie tłumaczenia interfejsu w tym języku i odrzuci ich niezapisane zmiany.
+Все переводы интерфейса для этого языка будут сняты с публикации. Несохранённые правки переводов будут отброшены.
+Осы тілдегі барлық интерфейс аудармалары жарияланымнан алынып, сақталмаған өзгерістері жойылады.
 
 admin.settings_complete_catalog
 Fill in the missing texts or remove this language.
@@ -373,8 +373,38 @@ Wyłącz język
 admin.language_directory_edit_catalog
 Edit interface translations
 Edytuj tłumaczenia interfejsu
-Заполнить переводы интерфейса
+Редактировать переводы интерфейса
 Интерфейс аудармаларын өңдеу
+
+admin.language_directory_back
+Back to languages
+Wróć do języków
+Назад к языкам
+Тілдерге қайту
+
+admin.settings_current_color
+Current color
+Aktualny kolor
+Текущий цвет
+Ағымдағы түс
+
+admin.settings_selected_color
+Selected color
+Wybrany kolor
+Выбранный цвет
+Таңдалған түс
+
+admin.settings_page_heading
+Page heading
+Nagłówek strony
+Заголовок страницы
+Бет тақырыбы
+
+admin.settings_button_label
+Button label
+Etykieta przycisku
+Подпись кнопки
+Түйме жазуы
 
 admin.language_directory_invalid
 Enter a valid language code, both names and a writing direction.

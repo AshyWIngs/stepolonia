@@ -39,7 +39,8 @@ func TestAdminDraftListHTTPSIntegration(t *testing.T) {
 	assertDraftListPage(t, read(collection+"?limit=1&offset=1", http.StatusOK), nil, lastListedDraft)
 	assertDraftListPage(t, read(collection+"?offset=2", http.StatusOK), nil)
 
-	for _, query := range []string{"?limit=0", "?limit=101", "?offset=10001", "?offset=-1", "?limit=1&limit=2", "?sort=note", "?limit=%ZZ"} {
+	for _, query := range []string{"?limit=0", "?limit=101", "?offset=10001", "?offset=-1", "?limit=1&limit=2", "?sort=note", "?limit=%ZZ",
+		"?q=%20", "?q=%00", "?q=%FF", "?q=one&q=two", "?item_id=no", "?q=one&item_id=" + draftEditItem} {
 		read(collection+query, http.StatusBadRequest)
 	}
 	read(draftHTTPPrefix+"missing", http.StatusNotFound)
@@ -56,6 +57,9 @@ func TestAdminDraftListAuthorizesPresentationHTTPSIntegration(t *testing.T) {
 	f := newPublicationFixture(t, publicationEventType, publicationEventsNamespace)
 	assigned := f.prepareDraft(t)
 	unassigned := f.prepareDraft(t)
+	if assigned < unassigned {
+		assigned, unassigned = unassigned, assigned
+	}
 	f.command(t, f.author, assigned, sharedReadyCommand, sharedReadyBody, http.StatusOK)
 	f.command(t, f.author, assigned, localeReadyCommand, localeReadyBody, http.StatusOK)
 	f.command(t, f.publisher, assigned, publishCommand, publishBody, http.StatusOK)
@@ -73,34 +77,65 @@ func TestAdminDraftListAuthorizesPresentationHTTPSIntegration(t *testing.T) {
  SELECT gen_random_uuid(),role_id,'content.items.read','content',$1,'any' FROM public.user_roles WHERE user_id=$2`,
 		f.typeID, authorID)
 	requireNoError(t, err)
+	_, err = f.owner.Exec(`UPDATE public.content_draft_locales
+ SET scalar_values=jsonb_set(scalar_values,'{title}','"Hidden target title"')
+ WHERE item_id=$1 AND locale_code='pl'`, unassigned)
+	requireNoError(t, err)
 
-	read := func() map[string]draftPresentationResponse {
+	read := func(query string) []draftPresentationResponse {
 		t.Helper()
 		var response struct {
 			Items      []draftPresentationResponse `json:"items"`
 			NextOffset *int                        `json:"next_offset"`
 		}
 		body := sendDraftRequest(t, f.server, http.MethodGet, f.author.Token, draftHTTPRequest{
-			path: draftHTTPPrefix + f.typeKey, status: http.StatusOK,
+			path: draftHTTPPrefix + f.typeKey + query, status: http.StatusOK,
 		})
 		decoder := json.NewDecoder(strings.NewReader(body))
 		decoder.DisallowUnknownFields()
 		requireNoError(t, decoder.Decode(&response))
-		if len(response.Items) != 2 || response.NextOffset != nil || strings.Contains(body, editorialNote) {
+		if (query == "" && response.NextOffset != nil) || strings.Contains(body, editorialNote) || strings.Contains(body, "Hidden target title") {
 			t.Fatalf("unexpected presentation page: %s", body)
 		}
+		return response.Items
+	}
+	all := func() map[string]draftPresentationResponse {
+		t.Helper()
+		items := read("")
+		if len(items) != 2 {
+			t.Fatalf("expected both items, found %d", len(items))
+		}
 		return map[string]draftPresentationResponse{
-			response.Items[0].ItemID: response.Items[0], response.Items[1].ItemID: response.Items[1],
+			items[0].ItemID: items[0], items[1].ItemID: items[1],
 		}
 	}
 
-	assertDraftPresentation(t, read(), assigned, unassigned, []string{"pl"})
+	assertDraftPresentation(t, all(), assigned, unassigned, []string{"pl"})
+	assertDraftTitleLookup(t, read, assigned, unassigned)
 	_, err = f.owner.Exec(`UPDATE public.languages SET is_enabled=false WHERE code='pl'`)
 	requireNoError(t, err)
-	assertDraftPresentation(t, read(), assigned, unassigned, nil)
+	assertDraftPresentation(t, all(), assigned, unassigned, nil)
 	_, err = f.owner.Exec(`UPDATE public.languages SET is_enabled=true WHERE code='pl'`)
 	requireNoError(t, err)
-	assertDraftPresentation(t, read(), assigned, unassigned, nil)
+	assertDraftPresentation(t, all(), assigned, unassigned, nil)
+}
+
+func assertDraftTitleLookup(t *testing.T, read func(string) []draftPresentationResponse, assigned, unassigned string) {
+	t.Helper()
+	firstPage := read("?limit=1")
+	matches := read("?limit=1&q=%C4%84")
+	if len(firstPage) != 1 || firstPage[0].ItemID != unassigned || len(matches) != 1 || matches[0].ItemID != assigned {
+		t.Fatal("title search did not find the authorized title beyond the ordinary first page")
+	}
+	for _, filter := range []string{"?q=Hidden+target", "?q=%25", "?item_id=" + unassigned} {
+		if got := read(filter); len(got) != 0 {
+			t.Fatalf("filtered lookup exposed a titleless or nonmatching item for %s", filter)
+		}
+	}
+	found := read("?item_id=" + assigned)
+	if len(found) != 1 || found[0].Titles["pl"] != editorialTitle {
+		t.Fatal("item lookup failed to resolve the readable title")
+	}
 }
 
 type draftPresentationResponse struct {

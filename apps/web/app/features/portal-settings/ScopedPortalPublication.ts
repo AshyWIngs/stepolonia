@@ -102,13 +102,13 @@ export class ScopedPortalPublication {
     return this.rateLimitedScopes.value.has(this.scopeKey(scope)) ? 'admin.limited' : ''
   }
 
-  async save(scope: ScopedSettingsSection, prepare: (editable: EditablePortal, code: string) => Promise<boolean>) {
+  async save(scope: ScopedSettingsSection, prepare: (editable: EditablePortal, code: string) => Promise<boolean>, removeCatalog = false) {
     const editable = this.options.settings.value
     if (!editable || this.saveBlocked(scope)) return false
     this.reportedScope.value = scope
     const code = scope === 'catalogs' ? this.catalogCode() : this.options.site.flagLanguage.value
     if (!await prepare(editable, code)) return false
-    const input = this.input(editable, scope, code)
+    const input = this.input(editable, scope, code, removeCatalog)
     if (!input) return false
     this.busy.value = true
     this.options.started()
@@ -117,7 +117,7 @@ export class ScopedPortalPublication {
     try {
       const result = await saveScopedPortalSetting(scope, this.options.csrf(), input)
       if (!this.options.isActive()) return false
-      this.commit(editable, scope, code, result)
+      this.commit(editable, scope, code, result, removeCatalog)
       this.notice.value = 'admin.settings_saved'
       this.options.published()
     } catch (error: unknown) {
@@ -128,18 +128,18 @@ export class ScopedPortalPublication {
     return true
   }
 
-  private input(editable: EditablePortal, scope: ScopedSettingsSection, code: string): ScopedSettingsInput | undefined {
+  private input(editable: EditablePortal, scope: ScopedSettingsSection, code: string, removeCatalog: boolean): ScopedSettingsInput | undefined {
     if (scope === 'slug-rules') return this.options.slugRules.input(editable)
-    if (scope === 'catalogs') return this.options.catalogs.catalogInput(editable, code)
+    if (scope === 'catalogs') return this.options.catalogs.catalogInput(editable, code, removeCatalog)
     return this.options.site.input(editable, scope, code)
   }
 
-  private commit(editable: EditablePortal, scope: ScopedSettingsSection, code: string, result: SaveResult) {
+  private commit(editable: EditablePortal, scope: ScopedSettingsSection, code: string, result: SaveResult, removeCatalog: boolean) {
     if (result.previousVersion === editable.version) editable.version = result.version
     editable.published_id = result.publicationID
     this.options.savedValueDifferences.value.delete(this.scopeKey(scope))
     if (scope === 'slug-rules') this.options.slugRules.commit(editable, result.scopeVersion)
-    else if (scope === 'catalogs') this.options.catalogs.commitCatalog(editable, code, result.scopeVersion)
+    else if (scope === 'catalogs') this.options.catalogs.commitCatalog(editable, code, result.scopeVersion, removeCatalog)
     else this.options.site.commit(editable, scope, code, result)
   }
 

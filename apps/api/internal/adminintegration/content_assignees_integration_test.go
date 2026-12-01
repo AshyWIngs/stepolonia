@@ -45,8 +45,8 @@ func newAssigneeFixture(t *testing.T) assigneeFixture {
 	}
 	manager := activeAccount("assigning-manager@example.test")
 	recipient := activeAccount("assigned-reader@example.test")
-	managerRole := createAssignedTestRole(t, f.state, "Assignment manager", lifecycleHTTPActiveState, manager.user.ID)
-	reader := createAssignedTestRole(t, f.state, "Assignment reader", lifecycleHTTPActiveState, recipient.user.ID)
+	managerRole := createAssignedTestRole(t, f.state, "Assignment manager", activeRoleFixtureState, manager.user.ID)
+	reader := createAssignedTestRole(t, f.state, "Assignment reader", activeRoleFixtureState, recipient.user.ID)
 	_, err := f.state.db.Exec(`WITH types AS (
  INSERT INTO public.content_types(id,key,route_namespace) VALUES
  ($1,$2,'assignment-articles'),($3,$4,'assignment-events') RETURNING id

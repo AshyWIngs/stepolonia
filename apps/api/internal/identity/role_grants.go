@@ -4,6 +4,8 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -141,7 +143,9 @@ func queryRoleGrants(ctx context.Context, tx *sql.Tx, role string) ([]RoleGrant,
 	rows, err := tx.QueryContext(ctx, `SELECT g.operation,g.scope,COALESCE(g.type_id::text,''),COALESCE(t.key,''),
  COALESCE(g.object_scope,''),g.can_delegate,COALESCE(g.target_scope,''),COALESCE(g.object_ceiling,''),
  g.may_delegate_content,array_to_json(g.delegate_operations)::text,
- COALESCE((SELECT json_agg(f.field_id::text ORDER BY f.field_id)::text FROM public.grant_fields f WHERE f.grant_id=g.id),'[]')
+ COALESCE((SELECT json_object_agg(f.field_id::text,cf.key)::text
+ FROM public.grant_fields f JOIN public.content_fields cf ON cf.type_id=f.type_id AND cf.field_id=f.field_id
+ WHERE f.grant_id=g.id),'{}')
  FROM public.role_grants g LEFT JOIN public.content_types t ON t.id=g.type_id
  WHERE g.role_id=$1 ORDER BY g.operation,g.type_id,g.object_scope,g.id`, role)
 	if err != nil {
@@ -157,9 +161,10 @@ func queryRoleGrants(ctx context.Context, tx *sql.Tx, role string) ([]RoleGrant,
 		if err = json.Unmarshal([]byte(operations), &g.DelegateOperations); err != nil {
 			return nil, err
 		}
-		if err = json.Unmarshal([]byte(fields), &g.FieldIDs); err != nil {
+		if err = json.Unmarshal([]byte(fields), &g.fieldKeys); err != nil {
 			return nil, err
 		}
+		g.FieldIDs = slices.Sorted(maps.Keys(g.fieldKeys))
 		if err = g.validate(); err != nil {
 			return nil, ErrSecurityUnavailable
 		}

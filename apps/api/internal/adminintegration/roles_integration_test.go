@@ -13,6 +13,8 @@ const (
 	rolesArchivedState     = "archived"
 )
 
+const activeRoleFixtureState = "active"
+
 func rolesInput(name string, grants ...identity.RoleGrant) identity.RoleInput {
 	if grants == nil {
 		grants = []identity.RoleGrant{}
@@ -114,7 +116,7 @@ func TestAuthRolesEnvelopeIntegration(t *testing.T) {
 }
 
 func TestAuthRolesOwnGrowthIntegration(t *testing.T) {
-	for _, state := range []string{lifecycleHTTPActiveState, lifecycleDisabledState, rolesArchivedState} {
+	for _, state := range []string{activeRoleFixtureState, lifecycleDisabledState, rolesArchivedState} {
 		t.Run(state, func(t *testing.T) {
 			f := newRestrictedAuthHTTPFixture(t).state
 			full := authFull(t, f)

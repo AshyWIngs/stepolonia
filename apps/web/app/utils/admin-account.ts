@@ -5,8 +5,6 @@ const root = '/api/v1/admin'
 export interface AccountProfile {
   id: string
   login: string
-  mfa_enabled: boolean
-  recovery_codes_remaining: number
 }
 
 export interface AccountSession {
@@ -25,15 +23,10 @@ export interface AuditEntry {
   reason?: string
   actor_id?: string
   target_id?: string
+  actor_login?: string
+  target_login?: string
   request_id?: string
 }
-
-export interface FactorPreparation {
-  secret: string
-  replacement_token: string
-}
-
-interface RecoveryCodes { recovery_codes: string[] }
 
 export const accountPageLimit = 20
 const maxPageOffset = 10_000
@@ -65,16 +58,4 @@ export function revokeAllSessions(csrf: string) {
 
 export function changePassword(password: string, csrf: string) {
   return administrationCommand(`${root}/me/password`, csrf, { password })
-}
-
-export function prepareFactor(csrf: string) {
-  return administrationRequest<FactorPreparation>(`${root}/me/mfa/replace`, csrf, 'POST', {})
-}
-
-export function completeFactor(replacement_token: string, code: string, csrf: string) {
-  return administrationRequest<RecoveryCodes>(`${root}/me/mfa/replace`, csrf, 'POST', { replacement_token, code })
-}
-
-export function regenerateCodes(csrf: string) {
-  return administrationRequest<RecoveryCodes>(`${root}/me/recovery-codes`, csrf, 'POST', {})
 }

@@ -10,7 +10,7 @@ async function openIdentityChallenge(page, path, button) {
     csrf = route.request().headers()['x-csrf-token']
     return route.fulfill({ status: 403, json: { code: 'step_up_required' } })
   }
-  const dialog = page.getByRole('dialog', { name: 'Confirm your identity', exact: true })
+  const dialog = page.getByRole('dialog', { name: 'Confirm your password', exact: true })
   await page.route(path, requireConfirmation)
   try {
     await button.click()
@@ -27,47 +27,67 @@ async function openIdentityChallenge(page, path, button) {
 async function confirmIdentityInBrowser(page, dialog, csrf) {
   const path = '**/api/v1/admin/auth/step-up'
   const password = dialog.getByLabel('Password', { exact: true })
-  const code = dialog.getByLabel('Verification code', { exact: true })
-  const confirm = dialog.getByRole('button', { name: 'Confirm identity', exact: true })
+  assert.equal(await dialog.locator('input').count(), 1)
+  const confirm = dialog.getByRole('button', { name: 'Confirm password', exact: true })
   const reject = route => route.fulfill({ status: 401, json: { code: 'invalid_credentials' } })
   await page.route(path, reject, { times: 1 })
   await password.fill('Invalid test password')
-  await code.fill('123456')
   await confirm.click()
   await dialog.getByRole('alert').getByText('We could not verify your credentials. Check your entries and try again.').waitFor()
   assert.equal(await password.inputValue(), '')
-  assert.equal(await code.inputValue(), '')
   assert.ok(csrf, 'The original protected request carried a CSRF token')
-  // Exercise the browser workflow independently of the server's TOTP replay checks.
   await page.route(path, (route) => {
-    assert.deepEqual(route.request().postDataJSON(), { password: 'Valid test password', code: '654321' })
+    assert.deepEqual(route.request().postDataJSON(), { password: 'Valid test password' })
     return route.fulfill({ status: 200, json: { csrf_token: csrf } })
   }, { times: 1 })
-  await password.evaluate((element) => {
-    element.value = 'Valid test password'
-    element.form.elements.namedItem('code').value = '654321'
-  })
+  await password.fill('Valid test password')
   await confirm.click()
   await dialog.waitFor({ state: 'hidden' })
-  await page.getByRole('status').getByText('Identity confirmed. Repeat the action to continue.').waitFor()
+  await page.getByRole('status').getByText('Password confirmed. Repeat the action to continue.').waitFor()
+}
+
+async function openCollectionSettings(page) {
+  const toggle = page.getByText('Collection settings', { exact: true })
+  if (!await toggle.evaluate(summary => summary.parentElement.open)) await toggle.click()
 }
 
 async function verifyTranslatedTitleHint(page, field) {
-  await field.locator('summary').click()
   await page.locator('#registry-translation-language').selectOption('pl')
   await field.getByPlaceholder('Tytuł', { exact: true }).waitFor()
 }
 
-export async function verifyTypeBuilder(page) {
+async function verifyCollectionNavigation(page) {
   await openSection(page, 'Structure')
-  await collectionButton(page, 'registry', 'Article').click()
+  await collectionButton(page, 'registry', 'Collections').click()
+  const article = page.getByRole('list', { name: 'Collections', exact: true }).getByRole('button', { name: /^Article/u })
+  await article.click()
+  const titleRow = page.getByRole('button', { name: 'Title', exact: true })
+  await titleRow.waitFor()
+  assert.equal(await page.getByRole('button', { name: 'URL slug', exact: true }).count(), 0)
+  await titleRow.click()
   const titleField = page.getByRole('group', { name: 'Title', exact: true })
   await titleField.waitFor()
-  assert.equal(await titleField.locator('summary').getByText('title', { exact: true }).count(), 0)
   await verifyTranslatedTitleHint(page, titleField)
-  assert.equal(await page.getByRole('group', { name: 'URL slug', exact: true }).count(), 0)
-  assert.equal(await page.locator('.builder-field summary').getByText('slug', { exact: true }).count(), 0)
-  await collectionButton(page, 'registry', 'Collections').click()
+  await page.getByRole('button', { name: 'Back to collections', exact: true }).click()
+  await article.waitFor()
+  assert.ok(await article.evaluate(element => element === document.activeElement))
+
+  const schema = '**/api/v1/admin/content-types/article'
+  const intercepted = Promise.withResolvers()
+  const holdSchema = route => intercepted.resolve(route)
+  await page.route(schema, holdSchema)
+  const [request] = await Promise.all([intercepted.promise, page.waitForRequest(schema), article.click()])
+  try {
+    await collectionButton(page, 'registry', 'Collections').click()
+    await page.getByRole('button', { name: 'Create collection', exact: true }).waitFor()
+  } finally {
+    await request.continue()
+    await page.unroute(schema, holdSchema)
+  }
+}
+
+export async function verifyTypeBuilder(page) {
+  await verifyCollectionNavigation(page)
   await page.getByRole('button', { name: 'Create collection', exact: true }).click()
   const renderer = page.getByRole('combobox', { name: 'Collection template', exact: true })
   await renderer.selectOption({ label: 'Event' })
@@ -95,6 +115,7 @@ export async function verifyTypeBuilder(page) {
   await page.getByText('Current schema 2', { exact: true }).waitFor()
   await page.getByText('Collection changes saved.', { exact: true }).waitFor()
   await page.getByRole('group', { name: 'subtitle', exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Back to fields', exact: true }).click()
   await verifyFieldTranslations(page, save)
   const articleSchema = '**/api/v1/admin/content-types/article'
   await page.route(articleSchema, route => route.fulfill({ status: 503, json: { code: 'security_unavailable' } }))
@@ -102,11 +123,11 @@ export async function verifyTypeBuilder(page) {
   await page.getByRole('alert').waitFor()
   assert.equal(await page.getByRole('button', { name: 'Save collection changes', exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: 'Create collection', exact: true }).count(), 0)
-  assert.equal(await page.locator('summary').getByText('subtitle', { exact: true }).count(), 0)
+  assert.equal(await page.getByRole('button', { name: 'subtitle', exact: true }).count(), 0)
   await page.unroute(articleSchema)
   await page.getByRole('button', { name: 'Reload collection', exact: true }).click()
-  await page.getByRole('group', { name: 'Title', exact: true }).waitFor()
-  assert.equal(await page.locator('summary').getByText('subtitle', { exact: true }).count(), 0)
+  await page.getByRole('button', { name: 'Title', exact: true }).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'subtitle', exact: true }).count(), 0)
   assert.equal(await page.getByRole('button', { name: 'Close', exact: true }).count(), 0)
 }
 
@@ -126,12 +147,51 @@ async function createNamedCollection(page, name, configure) {
   return created
 }
 
+async function verifyMobileFieldDraft(page) {
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 844 })
+  try {
+    const options = page.getByLabel('Allowed values, separated by commas', { exact: true })
+    await options.pressSequentially('red,blue')
+    const back = page.getByRole('button', { name: 'Back to fields', exact: true })
+    await back.click()
+    const confirmation = page.getByRole('dialog', { name: 'Leave this field with unsaved changes?', exact: true })
+    await confirmation.getByRole('button', { name: 'Keep editing', exact: true }).click()
+    assert.equal(await options.inputValue(), 'red,blue')
+    await back.click()
+    await confirmation.getByRole('button', { name: 'Keep in collection draft', exact: true }).click()
+    const row = page.getByRole('button', { name: 'priority', exact: true })
+    await row.waitFor()
+    assert.ok(await row.evaluate(element => element === document.activeElement))
+    await row.press('Enter')
+    await page.getByRole('heading', { name: 'priority', exact: true }).waitFor()
+    assert.equal(await options.inputValue(), 'red, blue')
+    await back.click()
+    await assertFit(page)
+  } finally {
+    if (viewport) await page.setViewportSize(viewport)
+  }
+}
+
+async function verifySavedEnum(page) {
+  await page.getByRole('button', { name: 'priority', exact: true }).click()
+  const editor = page.getByRole('group', { name: 'priority', exact: true })
+  await editor.getByText('red, blue', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Back to fields', exact: true }).click()
+}
+
 export async function verifyCustomCollection(page, context) {
   const name = 'Community notices'
   const svg = '<svg xmlns="http://w3.org" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>'
   const created = await createNamedCollection(page, name, async () => {
+    await openCollectionSettings(page)
     await page.getByLabel('Collection icon (SVG)', { exact: true }).fill(svg)
+    await page.getByRole('button', { name: 'Add optional field', exact: true }).click()
+    await page.getByLabel('Field key', { exact: true }).fill('priority')
+    await page.getByLabel('Field type', { exact: true }).selectOption('enum')
+    await verifyMobileFieldDraft(page)
   })
+  await verifySavedEnum(page)
   const structureIcon = collectionButton(page, 'registry', name).locator('.admin-icon--custom')
   await structureIcon.waitFor()
   const mask = await structureIcon.evaluate(icon => getComputedStyle(icon).maskImage)
@@ -155,10 +215,22 @@ export async function verifyCustomCollection(page, context) {
     type: created.type_key, namespace: created.route_namespace, label: name, slugBase: 'community-notice',
     title: 'Community notice', keepPublished: true,
   })
-  await verifyRelatedCollectionSSR(page, context, name, target)
+  await verifyRelatedCollectionSSR(page, context, name, target, available.items)
+  await verifyCollectionAvailability(page, context, name, target)
+  await collectionButton(page, 'content', name).click()
+  await page.getByRole('button', { name: /Community notice.*English/u }).click()
+  const priority = page.getByLabel('priority', { exact: true })
+  await priority.selectOption('red')
+  await priority.selectOption('blue')
+  await priority.selectOption('')
+  await page.getByRole('button', { name: 'Back to drafts', exact: true }).click()
+  await verifyCollectionIconReset(page, name, created, mask)
+}
 
+async function verifyCollectionAvailability(page, context, name, target) {
   await openSection(page, 'Structure')
   await collectionButton(page, 'registry', name).click()
+  await openCollectionSettings(page)
   const disable = page.getByRole('button', { name: 'Disable collection', exact: true })
   await disable.click()
   let dialog = page.getByRole('dialog', { name: 'Disable collection', exact: true })
@@ -174,21 +246,20 @@ export async function verifyCustomCollection(page, context) {
   assert.equal((await context.request.get(new URL(target.path, origin).href)).status(), 200)
 
   await openSection(page, 'Structure')
-  await page.getByText('Disabled collections', { exact: true }).click()
-  await page.locator('.admin-collection-overview').getByRole('button', { name, exact: true }).click()
+  await collectionButton(page, 'registry', 'Collections').click()
+  await page.getByRole('list', { name: 'Collections', exact: true }).getByRole('button', { name: /^Community notices/u }).click()
+  await openCollectionSettings(page)
   await page.getByRole('button', { name: 'Enable collection', exact: true }).click()
   dialog = page.getByRole('dialog', { name: 'Enable collection', exact: true })
   await dialog.getByRole('button', { name: 'Enable collection', exact: true }).click()
   await page.getByRole('status').getByText('Collection enabled.', { exact: true }).waitFor()
   await openSection(page, 'Content')
-  await collectionButton(page, 'content', name).click()
-  await page.getByRole('button', { name: /Community notice.*English/u }).waitFor()
-  await verifyCollectionIconReset(page, name, created, mask)
 }
 
 async function verifyCollectionIconReset(page, name, collection, previousMask) {
   await openSection(page, 'Structure')
   await collectionButton(page, 'registry', name).click()
+  await openCollectionSettings(page)
   const input = page.getByLabel('Collection icon (SVG)', { exact: true })
   assert.match(await page.locator('#registry-icon-help').textContent(), /viewBox="0 0 24 24"\s*·\s*20 × 20 px/u)
   const save = page.getByRole('button', { name: 'Save icon', exact: true })
@@ -258,8 +329,8 @@ async function verifyParallelIconConflict(page, path, currentLabel) {
 }
 
 async function verifyCollectionIconSaveWithPendingField(page, path, save, schemaNo) {
+  await page.getByRole('button', { name: 'Title', exact: true }).click()
   const title = page.getByRole('group', { name: 'Title', exact: true })
-  await title.locator('summary').click()
   const label = title.getByRole('textbox', { name: 'Field label', exact: true })
   const newLabel = 'Notice title'
   await label.fill(newLabel)
@@ -276,7 +347,7 @@ async function verifyCollectionIconSaveWithPendingField(page, path, save, schema
   const result = await (await reset).json()
   assert.equal(result.icon_svg, '')
   assert.match(result.icon_version, /^[0-9a-f]{64}$/u)
-  assert.equal((await page.locator('.builder-schema h3').textContent()).trim(), `Current schema ${schemaNo}`)
+  await page.getByText(`Current schema ${schemaNo}`, { exact: true }).waitFor()
   assert.equal(await page.getByRole('group', { name: newLabel, exact: true }).getByRole('textbox', { name: 'Field label', exact: true }).inputValue(), newLabel)
   const fieldsPath = path.replace(/\/icon$/u, '/fields')
   const fields = waitForContentMutation(page, fieldsPath, 'POST', 200)
@@ -290,22 +361,48 @@ async function verifyCollectionIconSaveWithPendingField(page, path, save, schema
   await verifyParallelIconConflict(page, fieldsPath, newLabel)
 }
 
-async function verifyRelatedCollectionSSR(page, context, targetName, target) {
+async function verifyRelatedCollectionSSR(page, context, targetName, target, items) {
   const sourceName = 'Notice directory'
-  const source = await createNamedCollection(page, sourceName, async () => {
-    await page.getByRole('button', { name: 'Add optional field', exact: true }).click()
-    const field = page.locator('.builder-field').last()
-    await field.locator('input[id^="registry-key-"]').fill('related_notice')
-    await field.locator('select[id^="registry-kind-"]').selectOption('relation')
-    await field.locator('select[id^="registry-visibility-"]').selectOption('public')
-    await field.locator('select[id^="registry-target-"]').selectOption({ label: targetName })
+  const collections = '**/api/v1/admin/content-types?offset=*'
+  const wantedCollection = items.find(item => item.display_name === targetName)
+  assert.ok(wantedCollection)
+  const paginatedTargets = route => route.fulfill({
+    status: 200,
+    json: new URL(route.request().url()).searchParams.get('offset') === '0'
+      ? { items: items.filter(item => item !== wantedCollection), next_offset: 20 }
+      : { items: [wantedCollection], next_offset: null },
   })
+  await page.route(collections, paginatedTargets)
+  let source
+  try {
+    source = await createNamedCollection(page, sourceName, () => setRelationField(page, targetName))
+  } finally {
+    await page.unroute(collections, paginatedTargets)
+  }
+  await verifyRelationMaterial(page, context, source, sourceName, target)
+}
+
+async function setRelationField(page, targetName) {
+  await page.getByRole('button', { name: 'Add optional field', exact: true }).click()
+  await page.getByLabel('Field key', { exact: true }).fill('related_notice')
+  await page.getByLabel('Field type', { exact: true }).selectOption('relation')
+  await page.getByLabel('Visibility', { exact: true }).selectOption('public')
+  await page.getByRole('button', { name: 'Load more collections', exact: true }).click()
+  await page.getByLabel('Target collection', { exact: true }).selectOption({ label: targetName })
+}
+
+async function verifyRelationMaterial(page, context, source, sourceName, target) {
   await createContentDraftWithKeyboard(page, source.type_key, sourceName)
   const editor = page.getByRole('region', { name: 'Draft editor', exact: true })
   await editor.getByLabel(/^Title(?: \(|$)/).fill('Notice directory')
-  await editor.getByLabel('related_notice', { exact: true }).fill(target.id)
+  const relation = editor.getByRole('group', { name: 'related_notice', exact: true })
+  const search = relation.getByRole('searchbox', { name: 'related_notice', exact: true })
+  await search.fill('Community not')
+  await search.press('Enter')
+  await relation.getByRole('button', { name: 'Community notice', exact: true }).click()
   await editor.getByRole('button', { name: 'Save draft', exact: true }).click()
   await editor.getByText('Draft saved.', { exact: true }).waitFor()
+  await relation.getByRole('status').getByText('Community notice', { exact: true }).waitFor()
   await editor.getByRole('button', { name: 'Publish translations', exact: true }).click()
   const published = editor.getByRole('link', { name: 'English', exact: true })
   await published.waitFor()
@@ -316,10 +413,9 @@ async function verifyRelatedCollectionSSR(page, context, targetName, target) {
 }
 
 async function verifyFieldTranslations(page, save) {
+  await page.getByRole('button', { name: 'Title', exact: true }).click()
   const field = page.getByRole('group', { name: 'Title', exact: true })
-  const summary = field.locator('summary')
-  await summary.click()
-  assert.ok(await summary.getByText('Required', { exact: true }).isVisible())
+  assert.ok(await field.getByText('Required', { exact: true }).isVisible())
   const language = page.getByLabel('Field translation language', { exact: true })
   const label = field.getByLabel('Field label', { exact: true })
   await language.selectOption('ru')
@@ -338,14 +434,13 @@ async function verifyCollectionAccessChallenge(page, initial, create) {
   const challenge = () => openIdentityChallenge(page, '**/api/v1/admin/content-types', create)
   const { dialog } = await challenge()
   await dialog.getByLabel('Password', { exact: true }).fill('Cancel this confirmation')
-  await dialog.getByLabel('Verification code', { exact: true }).fill('123456')
+  assert.equal(await dialog.locator('input[autocomplete="one-time-code"]').count(), 0)
   await page.keyboard.press('Escape')
   await dialog.waitFor({ state: 'hidden' })
   assert.equal(await page.locator('#admin-step-up-password').count(), 0)
   assert.ok(await create.evaluate(element => element === document.activeElement))
   const { csrf } = await challenge()
   assert.equal(await dialog.getByLabel('Password', { exact: true }).inputValue(), '')
-  assert.equal(await dialog.getByLabel('Verification code', { exact: true }).inputValue(), '')
   await confirmIdentityInBrowser(page, dialog, csrf)
   assert.ok(await initial.isChecked())
   assert.ok(await create.isVisible())

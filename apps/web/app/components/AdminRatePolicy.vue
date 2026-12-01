@@ -12,7 +12,7 @@ interface PolicyEditor {
   feedback: string
   conflicted: boolean
   retrySeconds?: number
-  review: RateField[]
+  reviewed: boolean
 }
 
 const props = defineProps<{ csrf: string, translate: (key: string) => string }>()
@@ -24,6 +24,7 @@ const emit = defineEmits<{
 
 const editors = ref<PolicyEditor[]>([])
 const bounds = ref<RateBounds>()
+const selectedScope = ref<RateScope>('credentials')
 const timers = new Map<RateScope, ReturnType<typeof setTimeout>>()
 const stepUp = () => emit('step-up')
 const sessionChanged = () => emit('session-changed')
@@ -41,7 +42,7 @@ function draftFor(policy: RatePolicy): RateDraft {
 }
 
 function editorFor(saved: RatePolicy): PolicyEditor {
-  return { saved, draft: draftFor(saved), failure: '', feedback: '', conflicted: false, review: [] }
+  return { saved, draft: draftFor(saved), failure: '', feedback: '', conflicted: false, reviewed: false }
 }
 
 function fieldLabel(scope: RateScope, field: RateField) {
@@ -57,11 +58,17 @@ function load() {
   })
 }
 
+async function selectScope(scope: RateScope) {
+  selectedScope.value = scope
+  await nextTick()
+  document.getElementById(`rate-${scope}-heading`)?.focus()
+}
+
 function rebase(editor: PolicyEditor, saved: RatePolicy) {
   const changed = fieldsForRateScope(saved.scope).filter(field => editor.saved[field] !== editor.draft[field])
   const draft = draftFor(saved)
   for (const field of changed) draft[field] = editor.draft[field]
-  editor.review = changed.filter(field => saved[field] !== editor.saved[field] && saved[field] !== draft[field])
+  editor.reviewed = true
   editor.saved = saved
   editor.draft = draft
   editor.conflicted = false
@@ -161,75 +168,68 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <section class="access-panel" aria-labelledby="rate-policy-heading" :aria-busy="busy">
-    <h2 id="rate-policy-heading">{{ translate('admin.rate_limits') }}</h2>
+  <section class="access-panel" aria-labelledby="admin-heading" :aria-busy="busy">
     <p v-if="loadError" role="alert">{{ translate(loadError) }}</p>
     <output v-if="busy && !bounds">{{ translate('admin.working') }}</output>
     <button v-if="!bounds && loadError && loadError !== 'admin.access_denied'" type="button" :disabled="busy" @click="load">
       {{ translate('admin.retry') }}
     </button>
-    <div v-if="bounds" class="rate-domains">
+    <template v-if="bounds">
+      <ul class="rate-scopes">
+        <li v-for="editor in editors" :key="editor.saved.scope">
+          <button
+            type="button" :disabled="busy" :aria-pressed="selectedScope === editor.saved.scope" :aria-controls="`rate-${editor.saved.scope}-policy`"
+            :aria-describedby="hasChanges(editor) ? `rate-${editor.saved.scope}-unsaved` : undefined" @click="selectScope(editor.saved.scope)"
+          >
+            {{ translate(`admin.rate_${editor.saved.scope}`) }}
+          </button>
+          <span v-if="hasChanges(editor)" :id="`rate-${editor.saved.scope}-unsaved`" class="access-state">{{ translate('admin.draft_unsaved') }}</span>
+        </li>
+      </ul>
       <form
-        v-for="editor in editors" :key="editor.saved.scope" class="admin-domain" :data-rate-scope="editor.saved.scope"
-        :aria-labelledby="`rate-${editor.saved.scope}-heading`" @submit.prevent="save(editor)"
+        v-for="editor in editors" v-show="selectedScope === editor.saved.scope" :id="`rate-${editor.saved.scope}-policy`" :key="editor.saved.scope"
+        class="admin-domain" :data-rate-scope="editor.saved.scope" :aria-labelledby="`rate-${editor.saved.scope}-heading`" @input="editor.feedback = ''" @submit.prevent="save(editor)"
       >
-        <AdminDomainHeader
-          :title="translate(`admin.rate_${editor.saved.scope}`)" :heading-id="`rate-${editor.saved.scope}-heading`"
-          :save-label="translate('admin.rate_policy_save')"
-          :disabled="busy || !hasChanges(editor) || editor.conflicted || Boolean(editor.retrySeconds)"
-        />
+        <div class="rate-editor-header">
+          <h2 :id="`rate-${editor.saved.scope}-heading`" tabindex="-1">{{ translate(`admin.rate_${editor.saved.scope}`) }}</h2>
+          <AdminDomainHeader :save-label="translate('admin.rate_policy_save')" :disabled="busy || !hasChanges(editor) || editor.conflicted || Boolean(editor.retrySeconds)" />
+        </div>
         <output v-if="editor.feedback" class="rate-domain-status" tabindex="-1">{{ translate(editor.feedback) }}</output>
         <p v-if="editor.failure" class="rate-domain-error" role="alert" tabindex="-1">{{ failureMessage(editor) }}</p>
         <button
           v-if="editor.conflicted" class="rate-domain-reload" type="button" :disabled="busy || Boolean(editor.retrySeconds)"
           @click="reload(editor)"
         >{{ translate('admin.rate_policy_reload') }}</button>
-        <details v-if="editor.review.length && hasChanges(editor)" open>
-          <summary>{{ translate('admin.settings_review_saved_values') }}</summary>
-          <dl>
-            <div v-for="field in editor.review" :key="field">
-              <dt>{{ fieldLabel(editor.saved.scope, field) }}</dt>
-              <dd>{{ editor.saved[field] }}</dd>
-            </div>
-          </dl>
-        </details>
+        <p v-if="editor.reviewed && hasChanges(editor)" role="status">{{ translate('admin.settings_review_saved_values') }}</p>
         <div class="rate-fields">
-          <div v-for="field in fieldsForRateScope(editor.saved.scope)" :key="field" class="rate-field">
-            <label :for="`rate-${editor.saved.scope}-${field}`">{{ fieldLabel(editor.saved.scope, field) }}</label>
-            <input
-              :id="`rate-${editor.saved.scope}-${field}`" v-model.number="editor.draft[field]" :name="field" type="number"
-              :min="bounds[field].minimum" :max="bounds[field].maximum" step="1" required :readonly="busy"
-              :aria-describedby="field === 'hash_jobs' ? 'rate-hash-help' : undefined"
-            >
-          </div>
+          <AdminPolicyNumber
+            v-for="field in fieldsForRateScope(editor.saved.scope)" :id="`rate-${editor.saved.scope}-${field}`" :key="field"
+            v-model="editor.draft[field]" :saved="editor.saved[field]" :label="fieldLabel(editor.saved.scope, field)" :name="field"
+            :min="bounds[field].minimum" :max="bounds[field].maximum" :busy="busy" :translate="translate"
+            :help-id="field === 'hash_jobs' ? 'rate-hash-help' : undefined"
+          />
         </div>
         <p v-if="editor.saved.scope === 'credentials'" id="rate-hash-help">{{ translate('admin.rate_hash_help') }}</p>
       </form>
-    </div>
+    </template>
   </section>
 </template>
 
 <style scoped>
 @import '../assets/admin-access.css';
 
-.rate-domains,
 .rate-fields {
   display: grid;
-  gap: .75rem;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 1rem 2rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
 }
 
-.rate-domains {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, max(27rem, calc((100% - .75rem) / 2))), 1fr));
-  align-items: start;
-}
-
-.rate-field {
-  display: grid;
-  align-content: start;
-  gap: .25rem;
-  min-inline-size: 0;
-}
+.rate-scopes { display: flex; flex-wrap: wrap; gap: .25rem .75rem; list-style: none; margin: 0; padding: 0; border-block-end: 1px solid var(--admin-divider); }
+.rate-scopes li { display: grid; gap: .125rem; align-content: start; }
+.rate-scopes button { text-align: start; border-color: transparent; border-radius: 0; }
+.rate-scopes button[aria-pressed="true"] { border-block-end: 3px solid var(--admin-action); background: var(--admin-tint); font-weight: 650; }
+.rate-editor-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; }
+.rate-editor-header h2 { margin: 0; }
 
 .rate-domain-reload { justify-self: start; }
 </style>

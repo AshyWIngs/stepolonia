@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ title?: string, headingId?: string, saveLabel?: string, disabled?: boolean }>()
+defineProps<{ title?: string, headingId?: string, saveLabel?: string, showSaveLabel?: boolean, disabled?: boolean }>()
 </script>
 
 <template>
@@ -7,10 +7,11 @@ defineProps<{ title?: string, headingId?: string, saveLabel?: string, disabled?:
     <h3 v-if="title" :id="headingId">{{ title }}</h3>
     <div v-if="saveLabel || $slots.actions" class="admin-domain-actions">
       <button
-        v-if="saveLabel" type="submit" class="admin-domain-save" :disabled="disabled"
+        v-if="saveLabel" type="submit" class="admin-domain-save" :class="{ 'admin-domain-save--label': showSaveLabel }" :disabled="disabled"
         :aria-label="saveLabel" :title="saveLabel"
       >
         <AdminIcon name="save" />
+        <span v-if="showSaveLabel">{{ saveLabel }}</span>
       </button>
       <slot name="actions" />
     </div>
@@ -20,10 +21,6 @@ defineProps<{ title?: string, headingId?: string, saveLabel?: string, disabled?:
 <style>
 .admin-domain {
   min-inline-size: 0;
-  padding: clamp(.75rem, 2vw, 1.25rem);
-  border: 1px solid var(--admin-border);
-  border-radius: .65rem;
-  background: var(--admin-card);
 }
 
 .admin-domain-header {
@@ -73,5 +70,17 @@ defineProps<{ title?: string, headingId?: string, saveLabel?: string, disabled?:
 .admin-domain-save:focus-visible {
   outline: 3px solid var(--admin-focus);
   outline-offset: 3px;
+}
+
+.admin-domain-header button.admin-domain-save--label {
+  display: inline-flex;
+  gap: .5rem;
+  inline-size: auto;
+  block-size: auto;
+  min-block-size: 44px;
+  max-inline-size: 100%;
+  padding: .5rem .75rem;
+  text-align: start;
+  overflow-wrap: anywhere;
 }
 </style>

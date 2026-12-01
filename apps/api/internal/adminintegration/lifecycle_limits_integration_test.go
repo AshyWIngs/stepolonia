@@ -36,11 +36,9 @@ func TestAuthLifecycleCapacityIntegration(t *testing.T) {
 	}
 }
 
-func TestAuthLifecycleOperationalFactorsIntegration(t *testing.T) {
+func TestAuthLifecycleOperationalPasswordIntegration(t *testing.T) {
 	cases := []struct{ name, query string }{
-		{"missing totp", `DELETE FROM public.mfa_totp WHERE user_id=$1`},
-		{"unconfirmed totp", `UPDATE public.mfa_totp SET confirmed_at=NULL WHERE user_id=$1`},
-		{"no recovery", `UPDATE public.recovery_codes SET consumed_at=clock_timestamp() WHERE user_id=$1`},
+		{"missing password", `UPDATE public.users SET password_hash=NULL WHERE id=$1`},
 		{"unsupported password", `UPDATE public.users SET password_hash='$argon2id$unsupported-login-password-hash-0000000' WHERE id=$1`},
 	}
 	for _, tc := range cases {

@@ -12,9 +12,12 @@ const confirm = ref(false)
 const busy = ref(false)
 const failure = ref('')
 const heading = ref<HTMLElement>()
-const additions = computed(() => chosen.value.filter(id => !set.value?.assignee_ids.includes(id)).length)
-const removals = computed(() => set.value?.assignee_ids.filter(id => !chosen.value.includes(id)).length ?? 0)
-watch([() => additions.value + removals.value > 0, busy], ([dirty, saving]) => {
+const reviewButton = ref<HTMLButtonElement>()
+const changes = computed(() => {
+  const saved = set.value
+  return saved?.options.filter(account => chosen.value.includes(account.id) !== saved.assignee_ids.includes(account.id)) ?? []
+})
+watch([() => changes.value.length > 0, busy], ([dirty, saving]) => {
   emit('editing-state', { dirty, busy: saving })
 })
 let active = true
@@ -39,6 +42,12 @@ function load() {
   })
 }
 
+async function cancelReview() {
+  confirm.value = false
+  await nextTick()
+  reviewButton.value?.focus()
+}
+
 function save() {
   const current = set.value
   if (!current || !confirm.value) return
@@ -59,7 +68,7 @@ onBeforeUnmount(() => { active = false })
 <template>
   <section class="access-panel" aria-labelledby="draft-assignee-heading" :aria-busy="busy">
     <h3 id="draft-assignee-heading" ref="heading" tabindex="-1">{{ translate('admin.assignees') }}</h3>
-    <p v-if="failure" role="alert">{{ translate(failure) }}</p>
+    <p v-if="failure && !confirm" role="alert">{{ translate(failure) }}</p>
     <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
     <fieldset v-if="set" :disabled="busy || confirm">
       <legend>{{ translate('admin.assignees_choose') }}</legend>
@@ -68,15 +77,19 @@ onBeforeUnmount(() => { active = false })
         {{ account.login }} · {{ translate(`admin.access_state_${account.state}`) }}
       </label>
     </fieldset>
-    <div v-if="confirm" class="access-confirm">
-      <p>{{ translate('admin.assignees_confirm') }} +{{ additions }} / −{{ removals }}</p>
-      <div class="access-actions">
-        <button type="button" :disabled="busy" @click="save">{{ translate('admin.verify') }}</button>
-        <button type="button" :disabled="busy" @click="confirm = false">{{ translate('admin.cancel') }}</button>
-      </div>
-    </div>
+    <AdminConfirmationDialog
+      v-if="confirm" :title="translate('admin.assignees_confirm')" :confirm-label="translate('admin.assignees_apply')"
+      :cancel-label="translate('admin.cancel')" :busy="busy" :error="failure ? translate(failure) : undefined"
+      @confirm="save" @cancel="cancelReview"
+    >
+      <ul class="assignee-changes">
+        <li v-for="account in changes" :key="account.id">
+          {{ chosen.includes(account.id) ? '+' : '−' }} <bdi>{{ account.login }}</bdi>
+        </li>
+      </ul>
+    </AdminConfirmationDialog>
     <div class="access-actions">
-      <button v-if="set && !confirm" type="button" :disabled="busy || additions + removals === 0" @click="confirm = true">{{ translate('admin.assignees_save') }}</button>
+      <button v-if="set" ref="reviewButton" type="button" :disabled="busy || !changes.length" @click="confirm = true">{{ translate('admin.assignees_save') }}</button>
       <button v-if="failure" type="button" :disabled="busy" @click="load">{{ translate('admin.access_reload') }}</button>
       <button type="button" class="admin-secondary" :disabled="busy" @click="emit('close')">{{ translate('admin.content_editor') }}</button>
     </div>
@@ -85,4 +98,6 @@ onBeforeUnmount(() => { active = false })
 
 <style scoped>
 @import '../assets/admin-access.css';
+
+.assignee-changes { margin: 0; padding: 0; list-style: none; }
 </style>

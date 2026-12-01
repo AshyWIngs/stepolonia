@@ -5,33 +5,24 @@ import (
 	"net/http"
 	"reflect"
 	"strings"
-	"time"
 
 	"stepolonia/apps/api/internal/identity"
 )
 
-// OnboardingService supplies authorized user commands and restricted self-enrollment.
-// It is separate from AuthService so authentication-only consumers remain valid.
-type OnboardingService interface {
-	CreateUser(context.Context, identity.AuthRequest, string) (identity.User, error)
-	IssueOnboardingToken(context.Context, identity.AuthRequest, string, int64) (identity.OnboardingToken, error)
-	StartEnrollment(context.Context, identity.AuthRequest, string, string) (identity.Enrollment, error)
-	CompleteEnrollment(context.Context, identity.AuthRequest, string) ([]string, error)
+// UserCreationService supplies the authorized account creation command.
+type UserCreationService interface {
+	CreatePasswordUser(context.Context, identity.AuthRequest, string, string) (identity.User, error)
 }
 
-var _ OnboardingService = (*identity.AuthService)(nil)
+var _ UserCreationService = (*identity.AuthService)(nil)
 
 const (
-	usersPath              = "/api/v1/admin/users"
-	onboardingTokenPath    = usersPath + "/{id}/onboarding-token"
-	enrollmentPath         = "/enrollment"
-	enrollmentCompletePath = "/enrollment/complete"
+	usersPath = "/api/v1/admin/users"
 )
 
 const (
-	createUserOperation      = "usersCreate"
-	issueOnboardingOperation = "usersIssueOnboardingToken"
-	expectedVersionField     = "expected_version"
+	createUserOperation  = "usersCreate"
+	expectedVersionField = "expected_version"
 )
 
 var userRoutes = map[string][]route{
@@ -39,10 +30,8 @@ var userRoutes = map[string][]route{
 	activateUserPath: {activateUserRoute},
 	disableUserPath:  {disableUserRoute},
 	userRolesPath:    {readUserRolesRoute, replaceUserRolesRoute},
-	usersPath: {listUsersRoute, {kind: fullKind, fields: requestFields(createUserInput{}), method: http.MethodPost, operationID: createUserOperation, summary: "Create a pending account", response: pendingUserSchema,
-		description: "Requires an active full session, effective users.create permission and strong authentication no older than five minutes. Creates a pending account without credentials, roles or sessions. The actor and permissions come exclusively from the verified server session. The successful write and audit commit atomically."}},
-	onboardingTokenPath: {{kind: fullKind, fields: expectedVersionField, method: http.MethodPost, operationID: issueOnboardingOperation, summary: "Issue or replace a pending user's onboarding token", response: "OnboardingToken",
-		description: "Requires an active full session, effective users.create permission and strong authentication no older than five minutes. The target must still be pending and expected_version must match its current version under the write mutex. Atomically revokes the previous onboarding token and restricted enrollment and returns a new 24-hour one-time token only after audit commits. Deliver it over a verified external channel; never place it in a URL or log."}},
+	usersPath: {listUsersRoute, {kind: fullKind, fields: requestFields(passwordSignInInput{}), method: http.MethodPost, operationID: createUserOperation, summary: "Create an account with a password", response: safeUserSchema,
+		description: "Requires a full session, the current CSRF token, users.create permission and password authentication no older than five minutes. Creates an active account with the supplied password and no roles or sessions. The write and audit commit atomically. The response does not contain the password or hash."}},
 }
 
 func resolveRoute(path, method string, draftEditorEnabled bool) (route, routeTarget, bool) {
@@ -141,8 +130,6 @@ func userRoutePath(path string) (string, string) {
 	}
 	if len(segments) == 2 {
 		switch segments[1] {
-		case "onboarding-token":
-			return onboardingTokenPath, segments[0]
 		case "activate":
 			return activateUserPath, segments[0]
 		case "disable":
@@ -156,73 +143,18 @@ func userRoutePath(path string) (string, string) {
 	return "", ""
 }
 
-type pendingUserResponse struct {
-	ID      string `json:"id" format:"uuid" doc:"Stable pending account UUID."`
-	Login   string `json:"login" doc:"Normalized account login identifier."`
-	State   string `json:"state" enum:"pending" doc:"Pending until the account completes its own enrollment."`
-	Version int64  `json:"version" minimum:"1" doc:"Current optimistic concurrency version for this account."`
-}
-
-type onboardingTokenResponse struct {
-	Token     string              `json:"token" doc:"One-time random onboarding token. Only its digest is persisted."`
-	ExpiresAt time.Time           `json:"expires_at" doc:"Server expiry, 24 hours after issuance."`
-	User      pendingUserResponse `json:"user"`
-}
-
-func userResponse(user identity.User) pendingUserResponse {
-	return pendingUserResponse{ID: user.ID, Login: user.Login, State: user.State, Version: user.Version}
-}
-
-func (h *handler) executeUser(w http.ResponseWriter, r *http.Request, path, userID string, req identity.AuthRequest, input credentials) {
-	service, ok := h.service.(OnboardingService)
+func (h *handler) executeCreateUser(w http.ResponseWriter, r *http.Request, req identity.AuthRequest, input credentials) {
+	service, ok := h.service.(UserCreationService)
 	if !ok {
 		writeError(w, identity.ErrSecurityUnavailable)
 		return
 	}
-	if path == usersPath {
-		user, err := service.CreateUser(r.Context(), req, input.Login)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		respond(w, userResponse(user))
-		return
-	}
-	out, err := service.IssueOnboardingToken(r.Context(), req, userID, input.ExpectedVersion)
+	user, err := service.CreatePasswordUser(r.Context(), req, input.Login, input.Password)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	respond(w, onboardingTokenResponse{Token: out.Token, ExpiresAt: out.ExpiresAt, User: userResponse(out.User)})
-}
-
-func (h *handler) executeEnrollment(w http.ResponseWriter, r *http.Request, path string, req identity.AuthRequest, input credentials) {
-	service, ok := h.service.(OnboardingService)
-	if !ok {
-		writeError(w, identity.ErrSecurityUnavailable)
-		return
-	}
-	if path == enrollmentPath {
-		out, err := service.StartEnrollment(r.Context(), req, input.Token, input.Password)
-		if err != nil {
-			writeError(w, err)
-			return
-		}
-		setSession(w, out.SessionTokens)
-		respond(w, recoveryEnrollmentResponse{CSRFToken: out.CSRF, Secret: out.Secret})
-		return
-	}
-	codes, err := service.CompleteEnrollment(r.Context(), req, input.Code)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	clearCookies(w)
-	respond(w, recoveryCodesResponse{RecoveryCodes: codes})
-}
-
-type createUserInput struct {
-	Login string `json:"login"`
+	respond(w, safeUser(user))
 }
 
 func requestFields(input any) string {
@@ -232,15 +164,6 @@ func requestFields(input any) string {
 		fields[i] = strings.Split(typ.Field(i).Tag.Get("json"), ",")[0]
 	}
 	return strings.Join(fields, ",")
-}
-
-func isOnboardingRoute(path string) bool {
-	switch path {
-	case usersPath, onboardingTokenPath, enrollmentPath, enrollmentCompletePath:
-		return true
-	default:
-		return false
-	}
 }
 
 func routeMethods(path string) string {

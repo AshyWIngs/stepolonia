@@ -33,7 +33,7 @@ type replaceContentAssigneesInput struct {
 var replaceContentAssigneesRoute = route{
 	kind: fullKind, fields: requestFields(replaceContentAssigneesInput{}), method: http.MethodPut,
 	operationID: replaceContentAssigneesOperation, summary: "Replace a content item's assignees", response: contentAssigneesSchema,
-	description: "Requires a full session, CSRF, strong authentication no older than five minutes and content.items.assign with any scope on the item's actual type. The server checks the type, item version, active recipients and the actor's delegation envelope under the shared security mutex. Adding oneself and increasing one's effective access are forbidden. Assignees, item version and audit commit atomically.",
+	description: "Requires a full session, CSRF, password authentication no older than five minutes and content.items.assign with any scope on the item's actual type. The server checks the type, item version, active recipients and the actor's delegation envelope under the shared security mutex. Adding oneself and increasing one's effective access are forbidden. Assignees, item version and audit commit atomically.",
 }
 
 func contentAssigneesTarget(path string) (routeTarget, bool) {

@@ -84,7 +84,7 @@ func TestUserRolesRejectsInvalidBodiesBeforeService(t *testing.T) {
 func TestUserRolesRequiresSameOriginFullSessionAndCSRF(t *testing.T) {
 	service := &fakeUserRoles{}
 	server := newAdminTLSServer(t, service)
-	for _, kind := range []string{"", preauthKind, loginKind, recoveryKind, enrollmentKind} {
+	for _, kind := range []string{"", preauthKind} {
 		req := roleRequest(t, server, http.MethodPut, userRolesTestPath, clearUserRolesBody, kind)
 		lifecycleResponse(t, server, req, http.StatusUnauthorized)
 	}

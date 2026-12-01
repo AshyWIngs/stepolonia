@@ -18,6 +18,7 @@ export interface AccessRole {
   version: number
   grants: RoleGrant[]
   collection_keys?: Record<string, string>
+  field_keys?: Record<string, Record<string, string>>
   display_names?: Record<string, string>
 }
 
@@ -70,7 +71,6 @@ export interface AssigneeSet {
   max_assignees: number
 }
 
-interface OnboardingToken { token: string, expires_at: string, user: AccessUser }
 interface Page<T> { items: T[], next_offset: number | null }
 
 export type RoleAction = 'enable' | 'disable' | 'archive' | 'restore' | 'delete'
@@ -83,12 +83,8 @@ export function listAccessUsers(offset = 0) {
   return administrationRequest<Page<AccessUser>>(`${usersPath}?offset=${offset}`)
 }
 
-export function createAccessUser(login: string, csrf: string) {
-  return administrationRequest<AccessUser>(usersPath, csrf, 'POST', { login })
-}
-
-export function issueInvitation(user: AccessUser, csrf: string) {
-  return administrationRequest<OnboardingToken>(`${recordPath(usersPath, user.id)}/onboarding-token`, csrf, 'POST', { expected_version: user.version })
+export function createAccessUser(login: string, password: string, csrf: string) {
+  return administrationRequest<AccessUser>(usersPath, csrf, 'POST', { login, password })
 }
 
 export function changeUserState(user: AccessUser, command: 'activate' | 'disable', csrf: string) {
@@ -135,8 +131,12 @@ export function createAccessRole(name: string, grants: RoleGrant[], csrf: string
 
 type GrantKey = Pick<RoleGrant, 'operation' | 'type_id' | 'object_scope'>
 
-function grantKey(grant: RoleGrant): GrantKey {
+function grantKey(grant: GrantKey): GrantKey {
   return { operation: grant.operation, type_id: grant.type_id, object_scope: grant.object_scope }
+}
+
+export function rolePolicyGrantKey(grant: GrantKey) {
+  return JSON.stringify(grantKey(grant))
 }
 
 function grantFingerprint(grant: RoleGrant) {
@@ -148,9 +148,9 @@ function grantFingerprint(grant: RoleGrant) {
 }
 
 export function accessRoleChanges(role: AccessRole, name: string, grants: RoleGrant[]) {
-  const previous = new Map(role.grants.map(grant => [JSON.stringify(grantKey(grant)), grant]))
+  const previous = new Map(role.grants.map(grant => [rolePolicyGrantKey(grant), grant]))
   const upsert = grants.filter((grant) => {
-    const key = JSON.stringify(grantKey(grant))
+    const key = rolePolicyGrantKey(grant)
     const before = previous.get(key)
     previous.delete(key)
     return !before || grantFingerprint(before) !== grantFingerprint(grant)
@@ -161,6 +161,13 @@ export function accessRoleChanges(role: AccessRole, name: string, grants: RoleGr
     upsert: upsert.length ? upsert : undefined,
     remove: remove.length ? remove : undefined,
   }
+}
+
+export function applyRoleChanges(role: AccessRole, changes: ReturnType<typeof accessRoleChanges>) {
+  const grants = new Map(role.grants.map(grant => [rolePolicyGrantKey(grant), grant]))
+  for (const key of changes.remove ?? []) grants.delete(rolePolicyGrantKey(key))
+  for (const grant of changes.upsert ?? []) grants.set(rolePolicyGrantKey(grant), grant)
+  return { name: changes.name ?? role.name, grants: [...grants.values()] }
 }
 
 export function changeAccessRole(role: AccessRole, change: ReturnType<typeof accessRoleChanges>, csrf: string) {

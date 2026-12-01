@@ -36,7 +36,7 @@ func TestAuthSwaggerDocumentationBrowserIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 110*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, nodeExecutable, "-e", qaSwaggerBrowserScript)
-	command.Env = append(os.Environ(), "QA_SWAGGER_ORIGIN="+server.URL, "QA_SWAGGER_LOGIN="+bootstrapTestLogin, "QA_SWAGGER_PASSWORD="+bootstrapTestPassphrase, "QA_SWAGGER_CODE="+bootstrapCode(t, f.state.db, f.state.secret), "QA_SWAGGER_ITEM_ID="+itemID)
+	command.Env = append(os.Environ(), "QA_SWAGGER_ORIGIN="+server.URL, "QA_SWAGGER_LOGIN="+bootstrapTestLogin, "QA_SWAGGER_PASSWORD="+bootstrapTestPassphrase, "QA_SWAGGER_ITEM_ID="+itemID)
 	output, err := command.CombinedOutput()
 	if ctx.Err() != nil {
 		t.Fatalf("Swagger Chromium real-auth scenario exceeded its deadline: %s", output)
@@ -124,12 +124,12 @@ const assert = require('node:assert/strict');
   assert.deepEqual(Object.keys(privateSpec.paths[collectionAvailability]||{}),['patch']);
   assert.deepEqual(Object.keys(privateSpec.paths[contentDraft]||{}).sort(),['get','patch']);
   assert.deepEqual(Object.keys(privateSpec.paths[contentAssignees]||{}).sort(),['get','put']);
-  const userPaths=['/api/v1/admin/users','/api/v1/admin/users/{id}','/api/v1/admin/users/{id}/onboarding-token','/api/v1/admin/users/{id}/activate','/api/v1/admin/users/{id}/disable',userRoles];
+  const userPaths=['/api/v1/admin/users','/api/v1/admin/users/{id}','/api/v1/admin/users/{id}/activate','/api/v1/admin/users/{id}/disable',userRoles];
   assert(userPaths.every(p=>privateSpec.paths[p]),'Missing private user operation');
   assert.deepEqual(Object.keys(privateSpec.paths['/api/v1/admin/users']).sort(),['get','post']);
   assert.deepEqual(Object.keys(privateSpec.paths[userRoles]).sort(),['get','put']);
   const accountReads=['/api/v1/admin/me','/api/v1/admin/sessions','/api/v1/admin/users/{id}/sessions','/api/v1/admin/audit'];
-  const accountWrites=['/api/v1/admin/me/password','/api/v1/admin/me/mfa/replace','/api/v1/admin/me/recovery-codes','/api/v1/admin/sessions/{id}/revoke','/api/v1/admin/sessions/revoke-all'];
+  const accountWrites=['/api/v1/admin/me/password','/api/v1/admin/sessions/{id}/revoke','/api/v1/admin/sessions/revoke-all'];
   const sessionPolicy='/api/v1/admin/security/session-policy';
   const ratePolicy='/api/v1/admin/security/rate-policy';
   assert.deepEqual(Object.keys(privateSpec.paths[sessionPolicy]||{}).sort(),['get','put']);
@@ -185,17 +185,12 @@ const assert = require('node:assert/strict');
   assert.equal(pre.csrf_token.length,43);
   const credentials={login:process.env.QA_SWAGGER_LOGIN,password:process.env.QA_SWAGGER_PASSWORD};
   await operation('authLogin',credentials,'A'.repeat(43),403);
-  const restricted=await operation('authLogin',credentials,pre.csrf_token,200);
-  assert.notEqual(restricted.csrf_token,pre.csrf_token);
+  const full=await operation('authLogin',credentials,pre.csrf_token,200);
+  assert.notEqual(full.csrf_token,pre.csrf_token);
   let cookies=await context.cookies(origin);
-  assert(cookies.some(c=>c.name==='__Host-sp_login'&&c.httpOnly&&c.secure&&c.sameSite==='Strict'));
-  assert(!cookies.some(c=>c.name==='__Host-sp_session'));
-  await operation('authVerifyMFA',{code:process.env.QA_SWAGGER_CODE},pre.csrf_token,403);
-  const full=await operation('authVerifyMFA',{code:process.env.QA_SWAGGER_CODE},restricted.csrf_token,200);
-  assert.notEqual(full.csrf_token,restricted.csrf_token);
-  cookies=await context.cookies(origin);
+  assert.equal(privateSpec.paths['/api/v1/admin/auth/mfa/verify'],undefined);
   assert(cookies.some(c=>c.name==='__Host-sp_session'&&c.httpOnly&&c.secure&&c.sameSite==='Strict'));
-  assert(!cookies.some(c=>c.name==='__Host-sp_login'));
+  assert(!cookies.some(c=>c.name==='__Host-sp_preauth'));
   let role=await operation('rolesCreate',{name:'browser-role',grants:[]},full.csrf_token,200);
   assert.equal(role.state,'disabled');
   const accounts=await operation('usersList',undefined,undefined,200);
@@ -205,7 +200,7 @@ const assert = require('node:assert/strict');
   const seedRole=policies.items.find(policy=>policy.name==='Site Admin');
   assert(seedRole);
   const replacement={expected_version:admin.version,role_ids:[seedRole.id,role.id]};
-  await operation('usersReplaceRoles',replacement,restricted.csrf_token,403,admin.id);
+  await operation('usersReplaceRoles',replacement,pre.csrf_token,403,admin.id);
   const assigned=await operation('usersReplaceRoles',replacement,full.csrf_token,200,admin.id);
   assert.deepEqual(assigned,{...admin,version:admin.version+1});
   await operation('usersReplaceRoles',{expected_version:admin.version,role_ids:[seedRole.id]},full.csrf_token,409,admin.id);
@@ -215,7 +210,7 @@ const assert = require('node:assert/strict');
   assert.deepEqual(restored,{...admin,version:assigned.version+1});
   const item={type_key:'article',item_id:process.env.QA_SWAGGER_ITEM_ID};
   const clearAssignees={expected_version:'1',assignee_ids:[]};
-  await operation('contentReplaceAssignees',clearAssignees,restricted.csrf_token,403,item);
+  await operation('contentReplaceAssignees',clearAssignees,pre.csrf_token,403,item);
   const assignment=await operation('contentReplaceAssignees',clearAssignees,full.csrf_token,200,item);
   assert.deepEqual(assignment,{item_id:item.item_id,version:'2',assignee_ids:[]});
   await operation('contentReplaceAssignees',clearAssignees,full.csrf_token,409,item);
@@ -232,11 +227,11 @@ const assert = require('node:assert/strict');
   await operation('rolesDelete',{expected_version:copied.version},full.csrf_token,409,copied.id);
   await operation('rolesDelete',{expected_version:archived.version},full.csrf_token,204,copied.id);
   await operation('rolesGet',undefined,undefined,404,copied.id);
-  await operation('authLogout',{},restricted.csrf_token,403);
+  await operation('authLogout',{},pre.csrf_token,403);
   await operation('authLogout',{},full.csrf_token,204);
   assert(!(await context.cookies(origin)).some(c=>c.name.startsWith('__Host-sp_')));
   assert.deepEqual(faults,[]);
-  console.log('PASS: local Swagger assets/rendering; live public/private separation; real HTTPS browser CSRF rejection and rotation, restricted login, MFA session rotation, versioned membership and assignee replacement, four versioned role state transitions, role copy and deletion, stale-token rejection and logout');
+  console.log('PASS: local Swagger assets/rendering; live public/private separation; real HTTPS browser CSRF rejection and rotation, password sign-in and full session rotation, versioned membership and assignee replacement, four versioned role state transitions, role copy and deletion, stale-token rejection and logout');
  } finally {await browser.close();}
 })().catch(e=>{console.error(e.stack);process.exitCode=1;});
 `

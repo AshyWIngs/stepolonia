@@ -22,6 +22,7 @@ function labelsChanged({ field, originalLabels }: BuilderRow) {
 export function useRegistryFields() {
   const rows = ref<BuilderRow[]>([])
   const initialize = ref(false)
+  let fieldSnapshot: RegistryField | undefined
   let nextRowID = 0
 
   const hasNewFields = computed(() => rows.value.some(row => !row.locked))
@@ -61,6 +62,19 @@ export function useRegistryFields() {
     if (existingCollection && !hasNewFields.value) initialize.value = false
   }
 
+  function rememberField(field?: RegistryField) {
+    fieldSnapshot = field ? { ...field } : undefined
+  }
+
+  function fieldChanged(field: RegistryField) {
+    return !fieldSnapshot || JSON.stringify(field) !== JSON.stringify(fieldSnapshot)
+  }
+
+  function discardField(row: BuilderRow, existingCollection: boolean) {
+    if (fieldSnapshot) row.field = fieldSnapshot
+    else remove(row.id, existingCollection)
+  }
+
   function saveChanges(current: ManagedCollection, csrf: string) {
     const additions = rows.value.filter(row => !row.locked).map(row => row.field)
     const labels = new Map(rows.value.filter(row => row.locked && labelsChanged(row)).map(row => [row.field.key, row.field.display_labels]))
@@ -72,5 +86,5 @@ export function useRegistryFields() {
     return changeCollectionFields(current, additions, updates, initialize.value, csrf)
   }
 
-  return { rows, initialize, hasNewFields, visibleRows, dirty, replace, add, remove, saveChanges }
+  return { rows, initialize, hasNewFields, visibleRows, dirty, replace, add, remove, saveChanges, rememberField, fieldChanged, discardField }
 }

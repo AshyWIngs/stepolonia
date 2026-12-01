@@ -50,7 +50,9 @@ make SITE=another.test up
 
 Local configuration is stored in `sites/<SITE>/.env`, and passwords in `sites/<SITE>/.secrets/`. Git ignores these files. Setup preserves existing values and verifies ownership, file type, and the absence of links before changing secret permissions through open file descriptors. An existing database's credentials and volume require their own change procedure.
 
-Administration requires a canonical HTTPS origin. Set `ADMIN_AUTH_ENABLED=true`, `ADMIN_AUTH_ORIGIN`, `ADMIN_DB_USER`, `ADMIN_DB_PASSWORD_FILE`, `ADMIN_TOTP_KEY_FILE`, and `ADMIN_TOTP_KEY_VERSION` in the API process. Configure `ADMIN_AUTH_PROXY_CIDRS` only for trusted proxies. Portal settings and content edits use a distinct verified login through `CONTENT_EDITOR_DB_USER` and `CONTENT_EDITOR_DB_PASSWORD_FILE`.
+Administration requires a canonical HTTPS origin. Set `ADMIN_AUTH_ENABLED=true`, `ADMIN_AUTH_ORIGIN`, `ADMIN_DB_USER` and `ADMIN_DB_PASSWORD_FILE` in the API process. Configure `ADMIN_AUTH_PROXY_CIDRS` only for trusted proxies. Portal settings and content edits use a distinct verified login through `CONTENT_EDITOR_DB_USER` and `CONTENT_EDITOR_DB_PASSWORD_FILE`.
+
+On a freshly migrated installation, run `bootstrap-admin` with the database tools, the selected `SITE` and an interactive terminal. Confirm the target database and enter the first administrator's login and password. The bootstrap is one-time. Subsequent users can sign in with the credentials created in **Access → Users**, and an administrator grants roles separately. Sensitive access and account commands can ask the signed-in user to re-enter their password.
 
 To set a local default installation, use the ignored `.site.mk`:
 
@@ -64,7 +66,7 @@ SITE ?= another.test
 
 `GET /api/v1/site` returns settings and visitor UI text from the same published PostgreSQL revision. If the requested catalog is missing, the API uses the installation's published fallback. Missing publication or invalid language configuration returns 503. Compose sets `NUXT_API_ORIGIN` for SSR. Set it explicitly when starting Nuxt separately. Browser requests use the current site's origin. Set `NUXT_PUBLIC_SITE_ORIGIN` to a trusted public HTTPS origin to enable canonical links. Responses carry `noindex, nofollow`. The published revision controls settings and UI text without a frontend rebuild.
 
-The administration page reads `GET /api/v1/admin/ui/entry` without credentials for sign-in, MFA, enrollment and recovery text. After a full session is established, `GET /api/v1/admin/ui/catalog` supplies the workspace catalog. Slug suggestions require an active authoring, content type administration or settings grant. Both read the same published settings and appear in the administration and combined OpenAPI documents.
+The administration page reads `GET /api/v1/admin/ui/entry` without credentials for sign-in text. After a full session is established, `GET /api/v1/admin/ui/catalog` supplies the workspace catalog. Slug suggestions require an active authoring, content type administration or settings grant. Both read the same published settings and appear in the administration and combined OpenAPI documents.
 
 Markdown renders through the allowed Vue nodes. Images currently render as alternative text.
 
@@ -100,7 +102,7 @@ make SITE=sandbox.test import-languages FILE=/absolute/path/languages.csv
 
 Normalized BCP 47 codes are stored in lowercase and have a length of 2–63 bytes. Both names must be 1–200 characters after trimming and may not contain control characters. Invalid files are rejected atomically. Repeated import updates metadata while preserving availability and translations.
 
-Administration provides JSON exchange for the language directory. Requests use the installation’s canonical HTTPS origin and a full session with `settings.manage`. Writes also require `X-CSRF-Token` and fresh MFA.
+Administration provides JSON exchange for the language directory. Requests use the installation’s canonical HTTPS origin and a full session with `settings.manage`. Writes also require `X-CSRF-Token` and a recent password check.
 
 - `GET /api/v1/admin/settings/languages` lists enabled and disabled entries. Add `?code=pl` to filter.
 - `GET /api/v1/admin/settings/languages/definition?code=pl` exports a single editable JSON document.
@@ -132,7 +134,7 @@ The bootstrap container initializes the Alpine/musl PostgreSQL 18.7 cluster. The
 
 Pass `SITE=...` to select an installation. `make lifecycle` temporarily stops the selected stack. `make isolation` cleans up the resources it creates. Docker Compose `down --volumes` deletes managed volumes and their data.
 
-The database tests require host Go and a C compiler for race detection. They create their own installation, expose PostgreSQL on a random loopback port, and clean up their resources afterward. Their passwords are read from files. SDK generation and checks require Go from `apps/api/go.mod`, Node.js 26.13.1, and npm 11.21.2 on the host.
+The database tests require host Go and a C compiler for race detection. They create their own installation, expose PostgreSQL on a random loopback port, and clean up their resources afterward. Their passwords are read from files. SDK generation and checks require Go from `apps/api/go.mod`, Node.js 26.13.1, and npm 11.21.3 on the host.
 
 `make resource-test` requires Docker with CPU 0, Go, Node.js and Chromium. Run `npm ci --ignore-scripts` and `node node_modules/playwright/cli.js install chromium` in `apps/web` first. The harness exercises a synthetic installation with keep-alive connections, a shared CPU, and a combined 1216 MiB container memory limit without swap. To set the duration and concurrency, run `python3 scripts/test-resources.py --seconds 60 --concurrency 4`. Build and load generation run outside the measured containers. The `docker stats` samples describe container usage at sampling times.
 

@@ -8,6 +8,8 @@ import (
 	"stepolonia/apps/api/internal/identity"
 )
 
+const exampleRoleFieldKey = "title"
+
 const roleAuthorityOperation = "content.permissions.delegate"
 
 const (
@@ -127,10 +129,13 @@ func replaceRoleGrantSchema(schema *huma.Schema) {
 
 func addRoleSchemas(schemas map[string]*huma.Schema) {
 	schemas[roleGrantSchema] = roleGrantContract()
+	const exampleRoleFieldID = "22222222-2222-4222-8222-222222222222"
 	example := roleResponse{
 		ID: exampleUUID, Name: exampleRoleName, State: roleDisabled, Version: 1,
-		Grants:         []roleGrantDTO{{Operation: string(identity.OpContentRead), Scope: roleContentScope, TypeID: exampleUUID, ObjectScope: roleAssignedObjects}},
+		Grants: []roleGrantDTO{{Operation: string(identity.OpContentRead), Scope: roleContentScope, TypeID: exampleUUID,
+			ObjectScope: roleAssignedObjects, FieldIDs: []string{exampleRoleFieldID}}},
 		CollectionKeys: map[string]string{exampleUUID: apiexamples.Article().TypeKey},
+		FieldKeys:      map[string]map[string]string{exampleUUID: {exampleRoleFieldID: exampleRoleFieldKey}},
 	}
 	schema := responseDTOSchema("Safe role policy metadata including explicit grants and latent disabled/archived grants. No credentials, memberships, recipients, content values or field labels are exposed.", example)
 	replaceRoleGrantSchema(schema)

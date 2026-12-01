@@ -63,7 +63,7 @@ jobs:
       - name: "Install the pinned npm version"
         id: npm_tool
         if: steps.scope.outputs.full == 'true'
-        run: npm install --global npm@11.21.2 --ignore-scripts
+        run: npm install --global npm@11.21.3 --ignore-scripts
       - uses: actions/setup-python@v7.1.0
         if: steps.scope.outputs.full == 'true'
         with:

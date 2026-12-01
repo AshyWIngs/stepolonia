@@ -2,7 +2,6 @@ package adminintegration
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"os"
 	"stepolonia/apps/api/internal/identity"
@@ -13,16 +12,15 @@ import (
 const authFullSessionCookie = "__Host-sp_session"
 
 const authRequestIDHeader = "X-Request-ID"
+const authLogoutHTTPPath = "/api/v1/admin/auth/logout"
 
 func TestAuthHTTPDedicatedPoolIntegration(t *testing.T) {
 	f := newAuthHTTPFixture(t)
 	pre, _ := f.request(t, http.MethodGet, qaCSRFPath, "", "", 200)
-	credentials, err := json.Marshal(map[string]string{"login": bootstrapTestLogin, "password": bootstrapTestPassphrase})
+	credentials, err := passwordCredentialsJSON(bootstrapTestLogin, bootstrapTestPassphrase)
 	requireNoError(t, err)
 	f.request(t, http.MethodPost, "/api/v1/admin/auth/login", "", string(credentials), 403)
-	challenge, _ := f.request(t, http.MethodPost, "/api/v1/admin/auth/login", pre["csrf_token"], string(credentials), 200)
-	code := bootstrapCode(t, f.state.db, f.state.secret)
-	full, res := f.request(t, http.MethodPost, "/api/v1/admin/auth/mfa/verify", challenge["csrf_token"], `{"code":"`+code+`"}`, 200)
+	full, res := f.request(t, http.MethodPost, "/api/v1/admin/auth/login", pre["csrf_token"], string(credentials), 200)
 	var bearer string
 	for _, cookie := range res.Cookies() {
 		if cookie.Name == authFullSessionCookie && cookie.Value != "" {
@@ -33,12 +31,17 @@ func TestAuthHTTPDedicatedPoolIntegration(t *testing.T) {
 		}
 	}
 	if bearer == "" {
-		t.Fatal("MFA did not issue full session")
+		t.Fatal("Password sign-in did not issue a full session")
 	}
 	req := identity.AuthRequest{Token: bearer, CSRF: full["csrf_token"]}
 	requireNoError(t, f.state.service.WithSession(context.Background(), req, true, authAllow))
+	peer, _ := f.request(t, http.MethodGet, qaCSRFPath, "", "", 200)
+	if peer["session_kind"] != "full" || peer["csrf_token"] != full["csrf_token"] {
+		t.Fatal("a second tab changed the full-session CSRF token")
+	}
 	f.request(t, http.MethodPost, "/api/v1/admin/content/article", "", "{}", 404)
-	f.request(t, http.MethodPost, "/api/v1/admin/auth/logout", full["csrf_token"], "{}", 204)
+	f.request(t, http.MethodPost, authLogoutHTTPPath, pre["csrf_token"], "{}", 403)
+	f.request(t, http.MethodPost, authLogoutHTTPPath, full["csrf_token"], "{}", 204)
 	authDenied(t, f.state.service.WithSession(context.Background(), req, false, authAllow))
 }
 
@@ -76,11 +79,8 @@ func authResponseRequestID(t *testing.T, res *http.Response) string {
 func assertAuthCookiesCleared(t *testing.T, res *http.Response) {
 	t.Helper()
 	expected := map[string]bool{
-		authFullSessionCookie:  true,
-		"__Host-sp_preauth":    true,
-		"__Host-sp_login":      true,
-		"__Host-sp_recovery":   true,
-		"__Host-sp_enrollment": true,
+		authFullSessionCookie: true,
+		"__Host-sp_preauth":   true,
 	}
 	if len(res.Cookies()) != len(expected) {
 		t.Fatal("logout did not clear each supported authentication cookie")

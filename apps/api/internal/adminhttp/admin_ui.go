@@ -31,7 +31,7 @@ var adminUIRoutes = map[string][]route{
 	adminEntryPath: {{
 		method: http.MethodGet, operationID: adminEntryOperation, response: adminEntrySchema,
 		summary:     "Read the administration sign-in catalog",
-		description: "Read-only published branding, language choices and the texts used for sign-in, MFA, enrollment and recovery. No session or Origin header is needed, including for server-side rendering. Send no body. Omit lang to select the installation fallback.",
+		description: "Read-only published branding, language choices and the texts used for password sign-in. No session or Origin header is needed, including for server-side rendering. Send no body. Omit lang to select the installation fallback.",
 	}},
 	adminCatalogPath: {{
 		kind: fullKind, method: http.MethodGet, operationID: adminCatalogOperation, response: adminCatalogSchema,

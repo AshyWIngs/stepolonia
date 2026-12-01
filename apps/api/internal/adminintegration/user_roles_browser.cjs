@@ -19,8 +19,8 @@ const { browserAdminClient, chromium } = require('./browser_admin_client.cjs');
     const operator = await open();
     const recipient = await open();
     const put = (status, body, csrf) => send(operator, path, status, { method: 'PUT', body, csrf });
-    const csrf = await login(operator, 'ADMIN', async restricted => {
-      const response = await put(401, replacement, restricted);
+    const csrf = await login(operator, 'ADMIN', async preauth => {
+      const response = await put(401, replacement, preauth);
       assert.equal(response.body.code, 'authentication_required');
     });
     const recipientCSRF = await login(recipient, 'RECIPIENT');

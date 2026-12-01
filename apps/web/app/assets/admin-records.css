@@ -1,0 +1,42 @@
+.admin-shell .admin-card button.admin-record {
+  position: relative;
+  box-sizing: border-box;
+  inline-size: 100%;
+  min-block-size: 48px;
+  margin: 0;
+  padding-block: .7rem;
+  padding-inline: .7rem 2.5rem;
+  border: 0;
+  border-block-end: 1px solid var(--admin-divider);
+  border-radius: 0;
+  background: var(--admin-card);
+  color: var(--admin-text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.admin-shell .admin-card button.admin-record::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-end: .85rem;
+  inline-size: .42rem;
+  block-size: .42rem;
+  border-block-start: 1.5px solid var(--admin-muted);
+  border-inline-end: 1.5px solid var(--admin-muted);
+  transform: translateY(-50%) rotate(45deg);
+}
+.admin-shell:dir(rtl) .admin-record::after { transform: translateY(-50%) rotate(-45deg); }
+.admin-shell .admin-card .admin-record:is([aria-current="true"], [aria-pressed="true"]) {
+  background: var(--admin-tint);
+}
+.admin-shell .admin-record-name { font-weight: 650; }
+.admin-shell .admin-state {
+  display: inline-block;
+  padding: .15em .65em;
+  border-radius: 1rem;
+  background: var(--admin-bg);
+  color: var(--admin-muted);
+  font-size: .8125rem;
+  font-weight: 550;
+  line-height: 1.5;
+}

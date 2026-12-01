@@ -75,7 +75,7 @@ func TestSessionPolicyHTTPSLifetimeIntegration(t *testing.T) {
 
 	assertSessionLifetime(t, f, old.Token, 30, 12*time.Hour)
 	requireNoError(t, resetAuthCounter(f.state))
-	rotated, err := f.state.service.StepUp(ctx, owner, bootstrapTestPassphrase, bootstrapCode(t, f.state.db, f.state.secret))
+	rotated, err := f.state.service.StepUp(ctx, owner, bootstrapTestPassphrase)
 	requireNoError(t, err)
 	if !rotated.ExpiresAt.Equal(old.ExpiresAt) || rotated.Token == old.Token {
 		t.Fatal("step-up did not rotate the token with its original expiry")
@@ -84,8 +84,9 @@ func TestSessionPolicyHTTPSLifetimeIntegration(t *testing.T) {
 	requireNoError(t, resetAuthCounter(f.state))
 	fresh := authFull(t, f.state)
 	assertSessionLifetime(t, f, fresh.Token, 45, 3*time.Hour)
-	restricted := authLogin(t, f.state)
-	assertSessionLifetime(t, f, restricted.Token, 30, 5*time.Minute)
+	preauth, err := f.state.service.NewPreauth(ctx)
+	requireNoError(t, err)
+	assertSessionLifetime(t, f, preauth.Token, 30, 5*time.Minute)
 
 	// Both sessions have been idle for 35 minutes, between their independent limits.
 	_, err = f.state.db.Exec(`WITH stamp AS (SELECT clock_timestamp()-interval '35 minutes' AS last_seen)

@@ -89,10 +89,22 @@ Brak wartości
 Мән жоқ
 
 admin.content_relation_help
-Enter the ID of an accessible target draft. Clear the value to remove the link.
-Wpisz identyfikator dostępnego szkicu. Wyczyść pole, aby usunąć powiązanie.
-Введите идентификатор доступного черновика. Очистите поле, чтобы убрать связь.
-Қолжетімді нобайдың идентификаторын енгізіңіз. Байланысты жою үшін өрісті тазалаңыз.
+Search by title and choose a draft.
+Wyszukaj szkic według tytułu i wybierz go.
+Введите название и выберите черновик.
+Нобайды тақырыбы бойынша тауып, таңдаңыз.
+
+admin.content_search_relation
+Find draft
+Znajdź szkic
+Найти черновик
+Нобайды табу
+
+admin.content_no_matching_drafts
+No drafts match this title.
+Brak szkiców o takim tytule.
+Черновики с таким названием не найдены.
+Бұл тақырыпқа сәйкес нобайлар табылмады.
 
 admin.content_conflict
 The draft has changed. Reload the current version to continue.
@@ -364,48 +376,6 @@ Linki do publikacji otwierają się w nowej karcie.
 Ссылки на публикации открываются в новой вкладке.
 Жарияланым сілтемелері жаңа қойындыда ашылады.
 
-admin.entry_enrollment
-I have an invitation
-Mam zaproszenie
-У меня есть приглашение
-Менде шақыру бар
-
-admin.entry_recovery
-Recover access
-Odzyskaj dostęp
-Восстановить доступ
-Қолжетімділікті қалпына келтіру
-
-admin.entry_invitation
-Invitation token
-Token zaproszenia
-Токен приглашения
-Шақыру токені
-
-admin.entry_recovery_code
-Recovery code
-Kod odzyskiwania
-Код восстановления
-Қалпына келтіру коды
-
-admin.entry_invalid
-These credentials could not be verified. Check them and try again.
-Nie można potwierdzić tych danych. Sprawdź je i spróbuj ponownie.
-Не удалось проверить данные. Проверьте их и повторите попытку.
-Деректер расталмады. Тексеріп, қайталап көріңіз.
-
-admin.entry_interrupted
-Setup was interrupted. Request a new token if you were using an invitation.
-Konfiguracja została przerwana. Aby użyć zaproszenia, poproś o nowy token.
-Настройка прервана. Если вы использовали приглашение, запросите новый токен.
-Баптау үзілді. Шақыру пайдаланылса, жаңа токен сұраңыз.
-
-admin.entry_activation
-Save the codes somewhere secure. An administrator still needs to activate your account.
-Zapisz kody w bezpiecznym miejscu. Administrator musi jeszcze aktywować konto.
-Сохраните коды в безопасном месте. Администратор должен активировать вашу учётную запись.
-Кодтарды қауіпсіз жерде сақтаңыз. Әкімші тіркелгіңізді әлі белсендіруі керек.
-
 admin.draft_untitled
 Untitled
 Bez tytułu
@@ -423,6 +393,12 @@ Unpublished
 Brak publikacji
 Не опубликовано
 Жарияланбаған
+
+admin.draft_unsaved
+Unsaved changes
+Niezapisane zmiany
+Есть несохранённые изменения
+Сақталмаған өзгерістер
 
 admin.content_field_title
 Title
@@ -447,3 +423,15 @@ The page address is generated automatically from the title.
 Adres strony powstaje automatycznie z tytułu.
 Адрес страницы создаётся автоматически из заголовка.
 Бет мекенжайы тақырыптан автоматты түрде жасалады.
+
+admin.content_reader_draft
+Readers see the last published version until you publish changes.
+Czytelnicy widzą ostatnią opublikowaną wersję do czasu publikacji zmian.
+До публикации изменений читателям доступна последняя опубликованная версия.
+Өзгерістер жарияланғанша оқырмандар соңғы жарияланған нұсқаны көреді.
+
+admin.content_read_only
+You have read-only access to the draft fields.
+Masz dostęp do pól szkicu tylko do odczytu.
+Поля черновика доступны вам только для чтения.
+Нобай өрістерін тек оқи аласыз.

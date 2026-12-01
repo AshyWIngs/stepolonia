@@ -367,7 +367,7 @@ func assertCollectionIconIndexes(t *testing.T, call func(string, string, string,
 	requireNoError(t, json.Unmarshal([]byte(call(http.MethodGet, managedCollectionsPath+"/renderers", "", http.StatusOK)), &manage))
 	for _, rows := range [][]collectionIcon{browse.Items, manage.Collections} {
 		if !slices.ContainsFunc(rows, func(item collectionIcon) bool {
-			return item.TypeKey == "event" && item.IconSVG != nil && *item.IconSVG == svg
+			return item.TypeKey == publicationEventType && item.IconSVG != nil && *item.IconSVG == svg
 		}) {
 			t.Fatalf("collection icon %q missing from the Event summary", svg)
 		}

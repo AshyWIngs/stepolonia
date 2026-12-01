@@ -4,6 +4,12 @@ Zamiany znaków w adresie
 Замены для адресов страниц
 Бет мекенжайларындағы алмастырулар
 
+admin.slug_rules_pending_languages
+Languages with unsaved URL replacements
+Języki z niezapisanymi zamianami w adresach
+Языки с несохранёнными заменами для адресов
+Мекенжай алмастырулары сақталмаған тілдер
+
 admin.slug_rules_language
 Rule language
 Język reguł
@@ -135,3 +141,33 @@ Language preferences
 Preferencje językowe
 Языковые предпочтения
 Тіл параметрлері
+
+admin.settings_catalog_options
+Filters and actions
+Filtry i działania
+Фильтры и действия
+Сүзгілер мен әрекеттер
+
+admin.settings_select_translation
+Select a text to edit its translation.
+Wybierz tekst, aby edytować jego tłumaczenie.
+Выберите текст, чтобы открыть его перевод.
+Аудармасын өңдеу үшін мәтінді таңдаңыз.
+
+admin.slug_rules_empty
+No rules match this selection.
+Brak reguł dla tego wyboru.
+Для этого выбора правил нет.
+Бұл таңдауға сәйкес ережелер жоқ.
+
+admin.slug_rules_format
+Rule format
+Format reguły
+Формат правила
+Ереже пішімі
+
+admin.settings_catalog_already_unpublished
+These interface translations were already unpublished in another session.
+Te tłumaczenia interfejsu zostały już wycofane z publikacji w innej sesji.
+Эти переводы интерфейса уже сняты с публикации в другой сессии.
+Бұл интерфейс аудармалары басқа сеанста жарияланымнан алынып тасталған.

@@ -213,6 +213,7 @@ func assertMalformedRolesHTTP(t *testing.T, f authHTTPFixture, full identity.Ses
 		`{"name":"bad-policy","grants":[{"operation":"content.items.read","scope":"content","can_delegate":false,"type_id":"00000000-0000-4000-8000-000000000099","object_scope":"any"}]}`,
 		`{"name":"bad-policy","grants":[{"operation":"users.read","scope":"installation","can_delegate":false,"field_ids":[]}]}`,
 		`{"name":"bad-policy","grants":[],"collection_keys":{"00000000-0000-4000-8000-000000000099":"article"}}`,
+		`{"name":"bad-policy","grants":[],"field_keys":{"00000000-0000-4000-8000-000000000099":{}}}`,
 	} {
 		f.roleHTTP(t, http.MethodPost, rolesHTTPPath, body, full, 400)
 	}
@@ -225,7 +226,7 @@ func TestAuthRolesHTTPReadOnlySessionIntegration(t *testing.T) {
 	var err error
 	account.user, err = f.state.service.ActivateUser(context.Background(), authReq(full), account.user.ID, account.user.Version)
 	requireNoError(t, err)
-	roleID := createAssignedTestRole(t, f.state, "Policy reader", lifecycleHTTPActiveState, account.user.ID)
+	roleID := createAssignedTestRole(t, f.state, "Policy reader", activeRoleFixtureState, account.user.ID)
 	_, err = f.state.db.Exec(`INSERT INTO public.role_grants(id,role_id,operation) VALUES(gen_random_uuid(),$1,'roles.read')`, roleID)
 	requireNoError(t, err)
 	reader := lifecycleLoginFull(t, f.state, account)
@@ -233,7 +234,8 @@ func TestAuthRolesHTTPReadOnlySessionIntegration(t *testing.T) {
 	requireNoError(t, err)
 	var superior string
 	requireNoError(t, f.state.db.QueryRow(`SELECT id::text FROM public.roles WHERE name='Site Admin'`).Scan(&superior))
-	assertRoleCollectionKeysHTTP(t, f, reader, superior)
+	assertRoleMetadataHTTP(t, f, reader, superior)
+	f.roleHTTP(t, http.MethodGet, rolesHTTPPath+"/grant-options", "", reader, 403)
 	f.roleHTTP(t, http.MethodGet, rolesHTTPPath, "", full, 200)
 	stale, _ := f.roleHTTP(t, http.MethodPost, rolesHTTPPath, `{"name":"stale-admin","grants":[]}`, full, 403)
 	if stale["code"] != stepUpRequiredProblem {
@@ -250,31 +252,37 @@ func TestAuthRolesHTTPReadOnlySessionIntegration(t *testing.T) {
 	}
 }
 
-func assertRoleCollectionKeysHTTP(t *testing.T, f authHTTPFixture, reader identity.SessionTokens, roleID string) {
+func assertRoleMetadataHTTP(t *testing.T, f authHTTPFixture, reader identity.SessionTokens, roleID string) {
 	t.Helper()
 	_, err := f.state.db.Exec(`WITH new_types AS (
  INSERT INTO public.content_types(id,key,route_namespace)
  VALUES ($1,'editorial_article','editorial-article'),($2,'other_collection','other-collection') RETURNING id
 ) INSERT INTO public.content_schemas(type_id,schema_no,sealed) SELECT id,1,true FROM new_types`, lifecycleType, lifecycleOtherType)
 	requireNoError(t, err)
-	_, err = f.state.db.Exec(`INSERT INTO public.role_grants(id,role_id,operation,scope,type_id,object_scope)
- VALUES(gen_random_uuid(),$1,'content.items.read','content',$2,'assigned'),
- (gen_random_uuid(),$1,'content.items.update','content',$2,'assigned')`, roleID, lifecycleType)
+	_, err = f.state.db.Exec(`INSERT INTO public.content_fields(type_id,field_id,key)
+ VALUES($1,$2,'title'),($1,$3,'restricted_notes')`, lifecycleType, lifecycleField, lifecycleOtherField)
+	requireNoError(t, err)
+	_, err = f.state.db.Exec(`WITH policy_grant AS (
+ INSERT INTO public.role_grants(id,role_id,operation,scope,type_id,object_scope)
+ VALUES(gen_random_uuid(),$1,'content.items.read','content',$2,'assigned') RETURNING id,type_id
+ ) INSERT INTO public.grant_fields(grant_id,type_id,field_id)
+ SELECT id,type_id,$3 FROM policy_grant`, roleID, lifecycleType, lifecycleField)
 	requireNoError(t, err)
 	wantKeys := map[string]any{lifecycleType: "editorial_article"}
+	wantFields := map[string]any{lifecycleType: map[string]any{lifecycleField: "title"}}
 	out, _ := f.roleHTTP(t, http.MethodGet, rolesHTTPPath+"/"+roleID, "", reader, 200)
-	if len(out) != 6 || len(out["grants"].([]any)) < 2 || !reflect.DeepEqual(out["collection_keys"], wantKeys) {
-		t.Fatalf("role projection has unexpected collection keys: %v", out["collection_keys"])
+	if !reflect.DeepEqual(out["collection_keys"], wantKeys) || !reflect.DeepEqual(out["field_keys"], wantFields) {
+		t.Fatalf("role projection has unexpected policy metadata: %v, %v", out["collection_keys"], out["field_keys"])
 	}
 	page, _ := f.roleHTTP(t, http.MethodGet, rolesHTTPPath, "", reader, 200)
-	var listed any
+	var listed map[string]any
 	for _, item := range page["items"].([]any) {
 		entry := item.(map[string]any)
 		if entry["id"] == roleID {
-			listed = entry["collection_keys"]
+			listed = entry
 		}
 	}
-	if !reflect.DeepEqual(listed, wantKeys) {
-		t.Fatalf("listed role has unexpected collection keys: %v", listed)
+	if !reflect.DeepEqual(listed["collection_keys"], wantKeys) || !reflect.DeepEqual(listed["field_keys"], wantFields) {
+		t.Fatalf("listed role has unexpected policy metadata: %v, %v", listed["collection_keys"], listed["field_keys"])
 	}
 }

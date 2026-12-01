@@ -22,8 +22,8 @@ const { browserAdminClient, chromium } = require('./browser_admin_client.cjs');
     const manager = await open();
     if (process.env.ASSIGN_MODE === 'session') {
       assert.equal((await put(manager, 401, replacement)).body.code, 'authentication_required');
-      const csrf = await login(manager, 'MANAGER', async restricted => {
-        assert.equal((await put(manager, 401, replacement, restricted)).body.code, 'authentication_required');
+      const csrf = await login(manager, 'MANAGER', async preauth => {
+        assert.equal((await put(manager, 401, replacement, preauth)).body.code, 'authentication_required');
       });
 
       const stale = await open();

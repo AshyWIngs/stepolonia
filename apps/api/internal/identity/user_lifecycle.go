@@ -172,7 +172,7 @@ func (s *AuthService) applyUserState(ctx context.Context, tx *sql.Tx, x Session,
 		return User{}, err
 	}
 	if command.activate {
-		if err = s.requireEnrolledFactors(ctx, tx, out.ID); err != nil {
+		if err = requirePasswordCredential(ctx, tx, out.ID); err != nil {
 			return User{}, err
 		}
 	}
@@ -216,22 +216,19 @@ func writeUserState(ctx context.Context, tx *sql.Tx, out *User, activate bool) e
 	return err
 }
 
-func (s *AuthService) requireEnrolledFactors(ctx context.Context, tx *sql.Tx, user string) error {
-	var ciphertext []byte
-	var key int
-	var valid bool
+func requirePasswordCredential(ctx context.Context, tx *sql.Tx, user string) error {
 	var password string
-	err := tx.QueryRowContext(ctx, `SELECT m.ciphertext,COALESCE(m.key_version,0),COALESCE(u.password_hash,''),u.password_hash IS NOT NULL AND u.enrollment_completed_at IS NOT NULL AND m.confirmed_at IS NOT NULL AND EXISTS(SELECT 1 FROM public.recovery_codes c WHERE c.user_id=u.id AND c.consumed_at IS NULL) FROM public.users u LEFT JOIN public.mfa_totp m ON m.user_id=u.id WHERE u.id=$1`, user).Scan(&ciphertext, &key, &password, &valid)
-	if err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return ErrInvalidTransition
-		}
-		return err
-	}
-	_, _, passwordValid := passwordHashParts(password)
-	if !valid || !passwordValid {
+	var initialized bool
+	err := tx.QueryRowContext(ctx, `SELECT COALESCE(password_hash,''),enrollment_completed_at IS NOT NULL FROM public.users WHERE id=$1`, user).Scan(&password, &initialized)
+	if errors.Is(err, sql.ErrNoRows) {
 		return ErrInvalidTransition
 	}
-	_, err = decryptSeed(s.config.EncryptionKey, s.config.Site, user, key, ciphertext)
-	return err
+	if err != nil {
+		return err
+	}
+	_, _, valid := passwordHashParts(password)
+	if !initialized || !valid {
+		return ErrInvalidTransition
+	}
+	return nil
 }

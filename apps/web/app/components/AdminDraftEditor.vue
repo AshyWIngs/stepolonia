@@ -3,7 +3,7 @@ import { AdminContentError } from '~/utils/admin-request'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { components } from '@stepolonia/sdk'
 import { commandDraft, readDraft, saveDraft } from '~/utils/admin-content'
-import type { DraftCommand, DraftSummary, EditableDraft, EditorMetadata } from '~/utils/admin-content'
+import type { DraftCommand, DraftDisplayTitle, DraftSummary, EditableDraft, EditorMetadata } from '~/utils/admin-content'
 import { draftPatch, ownValue } from '~/utils/draft-edit-buffer'
 import { DraftFields } from '~/features/content-draft/DraftFields'
 import type { SlugRule } from '~/utils/slug-suggestion'
@@ -22,15 +22,18 @@ const props = defineProps<{
 const emit = defineEmits<{
   close: [], 'step-up': [], 'session-changed': [], 'language-changed': [locale: string], changed: [],
   'published-languages': [languages: string[] | null],
+  'display-title': [title: DraftDisplayTitle | null],
   'editing-state': [state: { dirty: boolean, busy: boolean }],
 }>()
 const draft = ref<EditableDraft>()
 const metadata = ref<EditorMetadata>()
 const heading = ref<HTMLElement | null>(null)
 const form = ref<HTMLFormElement | null>(null)
-const confirmationHeading = ref<HTMLElement | null>(null)
 const publicationHeading = ref<HTMLElement | null>(null)
-const nextAction = ref<HTMLButtonElement | null>(null)
+const saveButton = ref<HTMLButtonElement | null>(null)
+const draftFeedback = ref<HTMLOutputElement | null>(null)
+const publishButton = ref<HTMLButtonElement>()
+const unpublishButton = ref<HTMLButtonElement>()
 const fields = new DraftFields(draft, metadata, props)
 const { edits, invalid, selectedLanguage, sharedFields, localeFields, addressField, visibleLocaleFields, hiddenLanguages, missingAddress } = fields
 const selectedPublications = ref<string[]>([])
@@ -41,17 +44,41 @@ const conflict = ref(false)
 const feedback = ref('')
 const failure = ref('')
 const publicationRefreshRequired = ref(false)
+const publicationPending = ref(false)
+const publicationFeedback = ref(false)
+const publicationResult = ref<HTMLOutputElement>()
+const errorNotice = ref<HTMLElement>()
 const assignmentsOpen = ref(false)
 const assignmentsState = ref({ dirty: false, busy: false })
 const assignmentsButton = ref<HTMLElement>()
+let confirmationOpener: HTMLElement | undefined
 let active = true
 
+const titleField = computed(() => localeFields.value.find(field => field.key === 'title' && field.kind === 'string'))
+const savedTitle = computed(() => {
+  const locales = draft.value?.locales
+  if (!locales || !titleField.value) return undefined
+  for (const language of [selectedLanguage.value, props.uiLanguage, props.defaultLanguage, ...Object.keys(locales).sort()]) {
+    const value = ownValue(ownValue(locales, language)?.values, 'title')
+    if (typeof value === 'string' && value.trim()) return { text: value.trim(), language }
+  }
+  return undefined
+})
+watch([draft, savedTitle], ([record, title]) => {
+  if (record) emit('display-title', title ?? null)
+})
+const publicationConfirmation = computed(() => confirmation.value === 'publish' || confirmation.value === 'unpublish')
+const confirmationAction = computed(() => {
+  if (publicationConfirmation.value) return `admin.content_${confirmation.value}`
+  return confirmation.value === 'reload' ? 'admin.content_reload' : 'admin.discard_changes'
+})
 const publicLinks = computed(() => metadata.value?.published.filter(item => /^\/[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/u.test(item.canonical_url)) ?? [])
 const locked = computed(() => busy.value || conflict.value || edits.value.size > 0)
 const outdated = computed(() => draft.value?.schema_no !== metadata.value?.current_schema_no)
 const hasChanges = computed(() => edits.value.size > 0 || assignmentsState.value.dirty)
-const editorBusy = computed(() => busy.value || assignmentsState.value.busy)
+const editorBusy = computed(() => busy.value || assignmentsState.value.busy || confirmation.value !== null)
 const needsSave = computed(() => edits.value.size > 0 || Boolean(missingAddress.value))
+const canEditDraft = computed(() => metadata.value?.fields.some(field => field.editable) === true)
 const hasTranslation = computed(() => fields.activeLanguage(selectedLanguage.value) && Boolean(ownValue(draft.value?.locales, selectedLanguage.value)))
 const publishLanguages = computed(() => {
   const actions = metadata.value?.actions
@@ -104,6 +131,9 @@ function publicationIdleHint() {
   if (metadata.value?.actions.publish) return 'admin.content_publication_await_checks'
   return 'admin.content_publication_access'
 }
+watch(() => edits.value.size > 0, (dirty) => {
+  if (dirty) feedback.value = ''
+})
 watch([hasChanges, editorBusy], ([dirty, isBusy]) => {
   emit('editing-state', { dirty, busy: isBusy })
 })
@@ -145,7 +175,8 @@ function showCandidateConflict(code?: string) {
     return
   }
   if (code === 'version_conflict' || code === 'schema_conflict' || !code) {
-    conflict.value = true
+    markPublicationStale()
+    confirmation.value = null
     failure.value = 'admin.content_conflict'
     return
   }
@@ -167,6 +198,7 @@ async function refresh() {
   publicationRefreshRequired.value = false
   emit('published-languages', result.metadata.published.map(item => item.language))
   fields.selectExistingLanguage(result.draft)
+  emit('language-changed', selectedLanguage.value)
   conflict.value = false
 }
 
@@ -175,32 +207,40 @@ function changeDraftLanguage() {
   emit('language-changed', selectedLanguage.value)
 }
 
-async function run(work: () => Promise<void>) {
+async function run(work: () => Promise<void>, inPublication = false) {
   if (busy.value) return
   busy.value = true
+  publicationFeedback.value = inPublication
   feedback.value = ''
   failure.value = ''
   try { await work() }
   catch (error: unknown) { if (active) showError(error) }
-  finally { busy.value = false }
+  finally {
+    busy.value = false
+    publicationPending.value = false
+  }
+  if (!active || !inPublication || confirmation.value) return
+  await nextTick()
+  if (failure.value) errorNotice.value?.focus()
+  else if (feedback.value) publicationResult.value?.focus()
 }
 
-async function closeAssignments() {
+async function closeAssignments(saved = false) {
+  const previousFocus = document.activeElement
   assignmentsState.value = { dirty: false, busy: false }
   assignmentsOpen.value = false
+  if (saved) await run(refresh)
   await nextTick()
-  assignmentsButton.value?.focus()
-}
-
-async function assignmentsSaved() {
-  await closeAssignments()
-  await run(refresh)
+  if (active && (document.activeElement === previousFocus || document.activeElement === document.body)) {
+    assignmentsButton.value?.focus()
+  }
 }
 
 async function save() {
   const source = draft.value
   const address = missingAddress.value
   if (!source || (!edits.value.size && !address) || conflict.value) return
+  const savingFromToolbar = document.activeElement === saveButton.value
   await run(async () => {
     const changes = [...edits.value.values()]
     if (address) changes.push(address)
@@ -213,9 +253,11 @@ async function save() {
     feedback.value = 'admin.draft_saved'
     emit('changed')
   })
-  if (!active || failure.value || needsSave.value) return
+  if (!active || !savingFromToolbar || failure.value || needsSave.value) return
   await nextTick()
-  nextAction.value?.focus()
+  if (document.activeElement === document.body || document.activeElement === saveButton.value) {
+    draftFeedback.value?.focus({ preventScroll: true })
+  }
 }
 
 async function checkRequired(locales: string[]) {
@@ -257,7 +299,7 @@ async function sendCandidateCommand(source: DraftSummary, action: DraftCommand, 
 
 async function reconcileCandidate() {
   // Earlier readiness commands may already be committed.
-  if (active) await refresh().catch(() => { conflict.value = true })
+  if (active) await refresh().catch(() => { markPublicationStale() })
 }
 
 function publicationOutcomeUnknown(error: unknown) {
@@ -266,8 +308,12 @@ function publicationOutcomeUnknown(error: unknown) {
 
 function requirePublicationReload(message: 'admin.content_publication_unknown' | 'admin.content_publication_reload_links', languages: string[] | null = null) {
   confirmation.value = null
-  conflict.value = true
   failure.value = message
+  markPublicationStale(languages)
+}
+
+function markPublicationStale(languages: string[] | null = null) {
+  conflict.value = true
   publicationRefreshRequired.value = true
   emit('published-languages', languages)
 }
@@ -287,12 +333,12 @@ async function applyCandidate(locales: string[], publish: boolean) {
     if (publish) return publishCandidate(latest, locales)
     if (!active) return
     confirmation.value = null
-    await refresh()
-    feedback.value = 'admin.content_ready_saved'
-  })
+    await refreshAfterCommand('admin.content_ready_saved')
+  }, true)
 }
 
 async function publishCandidate(source: DraftSummary, locales: string[]) {
+  publicationPending.value = true
   try {
     await sendCandidateCommand(source, 'publish', { intended_locales: locales, allocate_slug: true })
   }
@@ -323,7 +369,7 @@ async function publishCandidate(source: DraftSummary, locales: string[]) {
 function transition(action: 'adopt-schema' | 'unpublish') {
   const source = draft.value
   if (!source || locked.value) return
-  return run(() => action === 'adopt-schema' ? adoptSchema(source) : removePublication(source))
+  return run(() => action === 'adopt-schema' ? adoptSchema(source) : removePublication(source), true)
 }
 
 async function adoptSchema(source: DraftSummary) {
@@ -331,11 +377,20 @@ async function adoptSchema(source: DraftSummary) {
   if (!active) return
   reviewPublishedTranslations.value = publicLinks.value.length > 0
   confirmation.value = null
-  await refresh()
-  if (active) feedback.value = 'admin.content_schema_adopted'
+  await refreshAfterCommand('admin.content_schema_adopted')
+}
+
+async function refreshAfterCommand(message: string) {
+  feedback.value = message
+  try { await refresh() }
+  catch (error) {
+    if (active) markPublicationStale()
+    throw error
+  }
 }
 
 async function removePublication(source: DraftSummary) {
+  publicationPending.value = true
   try { await sendCandidateCommand(source, 'unpublish') }
   catch (error: unknown) {
     if (!publicationOutcomeUnknown(error)) throw error
@@ -361,19 +416,22 @@ function publish() {
   if (publishLanguages.value.length) return ask('publish')
 }
 
-async function ask(question: NonNullable<typeof confirmation.value>) {
+function ask(question: NonNullable<typeof confirmation.value>) {
+  failure.value = ''
+  const opener = document.activeElement
+  confirmationOpener = opener instanceof HTMLElement ? opener : undefined
   if (question === 'publish') {
     selectedPublications.value = publishLanguages.value.filter(({ code }) => code === selectedLanguage.value).map(({ code }) => code)
   }
   confirmation.value = question
-  await nextTick()
-  confirmationHeading.value?.focus()
 }
 
 async function cancelConfirmation() {
+  const previous = confirmation.value
   confirmation.value = null
   await nextTick()
-  if (nextAction.value) nextAction.value.focus()
+  const opener = previous === 'publish' ? publishButton.value : previous === 'unpublish' ? unpublishButton.value : confirmationOpener
+  if (opener?.isConnected && !opener.matches(':disabled')) opener.focus()
   else heading.value?.focus()
 }
 
@@ -390,6 +448,8 @@ function confirm() {
         edits.value.clear()
         invalid.value.clear()
         confirmation.value = null
+        await nextTick()
+        heading.value?.focus()
       })
     case 'publish':
       if (!publicationSelectionIncomplete.value) return applyCandidate(selectedPublications.value, true)
@@ -407,27 +467,50 @@ onBeforeUnmount(() => { active = false })
 </script>
 
 <template>
-  <section class="draft-editor" aria-labelledby="draft-editor-heading" :aria-busy="busy">
-    <header class="draft-bar">
-      <h2 id="draft-editor-heading" ref="heading" tabindex="-1">{{ translate('admin.content_editor') }}</h2>
-      <button type="button" class="admin-secondary" :disabled="editorBusy" @click="hasChanges ? ask('close') : emit('close')">
-        {{ translate('admin.content_back') }}
-      </button>
-      <button
-        v-if="draft && metadata && !assignmentsOpen" ref="assignmentsButton" type="button" class="admin-secondary"
-        :disabled="locked || confirmation !== null" @click="assignmentsOpen = true"
-      >{{ translate('admin.assignees') }}</button>
+  <section class="draft-editor" :aria-label="translate('admin.content_editor')" :aria-busy="busy">
+    <header class="draft-header">
+      <div class="draft-bar draft-toolbar">
+        <button type="button" class="admin-secondary draft-back" :disabled="editorBusy || confirmation !== null" @click="hasChanges ? ask('close') : emit('close')">
+          <span aria-hidden="true">‹</span>{{ translate('admin.content_back') }}
+        </button>
+        <button
+          v-if="canEditDraft && !assignmentsOpen" ref="saveButton" type="submit" form="draft-material-form"
+          :disabled="busy || conflict || confirmation !== null || !needsSave"
+        >{{ translate('admin.save_draft') }}</button>
+      </div>
+      <h1 id="draft-editor-heading" ref="heading" tabindex="-1" :lang="savedTitle?.language" dir="auto">
+        {{ savedTitle?.text ?? translate(titleField ? 'admin.draft_untitled' : 'admin.content_editor') }}
+      </h1>
+      <div v-if="metadata && !publicationRefreshRequired && !publicationPending" class="reader-status">
+        <span v-if="publicLinks.length" class="published-languages">
+          {{ translate('admin.draft_status_published') }}
+          <template v-for="(item, index) in publicLinks" :key="item.language">
+            <span v-if="index">, </span><a
+              :href="item.canonical_url" :lang="item.language" :hreflang="item.language" target="_blank" rel="noopener"
+              :title="translate('admin.content_links_new_tab')"
+            >{{ fields.languageName(item.language) }}</a>
+          </template>
+        </span>
+        <span v-else>{{ translate('admin.content_not_published') }}</span>
+        <span v-if="publicLinks.length">{{ translate('admin.content_reader_draft') }}</span>
+      </div>
+      <span v-if="metadata && !canEditDraft && !assignmentsOpen" class="draft-readonly">{{ translate('admin.content_read_only') }}</span>
+      <output v-if="busy">{{ translate('admin.working') }}</output>
+      <output v-else-if="needsSave && !assignmentsOpen">{{ translate('admin.draft_unsaved') }}</output>
+      <output v-else-if="feedback && !publicationFeedback" ref="draftFeedback" tabindex="-1">{{ translate(feedback) }}</output>
     </header>
-    <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
-    <p v-else-if="feedback"><output>{{ translate(feedback) }}</output></p>
-    <p v-if="failure" role="alert" class="draft-error">{{ translate(failure) }}</p>
-    <button v-if="conflict || (!draft && failure)" type="button" :disabled="busy" @click="edits.size ? ask('reload') : run(refresh)">
+    <p v-if="failure && !confirmation" ref="errorNotice" tabindex="-1" role="alert" class="draft-error">{{ translate(failure) }}</p>
+    <button v-if="conflict || (!draft && failure)" type="button" class="admin-secondary draft-reload" :disabled="busy || confirmation !== null" @click="edits.size ? ask('reload') : run(refresh)">
       {{ translate('admin.content_reload') }}
     </button>
-    <section v-if="confirmation" class="publication-panel" aria-labelledby="draft-confirmation-heading">
-      <h3 id="draft-confirmation-heading" ref="confirmationHeading" tabindex="-1">
-        {{ translate(confirmation === 'close_assignments' ? 'admin.leave_unsaved' : `admin.content_confirm_${confirmation}`) }}
-      </h3>
+    <AdminConfirmationDialog
+      v-if="confirmation" :title="translate(confirmation === 'close_assignments' ? 'admin.leave_unsaved' : `admin.content_confirm_${confirmation}`)"
+      :confirm-label="translate(confirmationAction)" :cancel-label="translate(publicationConfirmation ? 'admin.cancel' : 'admin.stay_editing')"
+      :busy="busy" :error="failure ? translate(failure) : undefined"
+      :confirm-disabled="publicationConfirmation && (conflict || (confirmation === 'publish' && publicationSelectionIncomplete))"
+      @confirm="confirm" @cancel="cancelConfirmation"
+    >
+      <p v-if="savedTitle" class="confirmation-title" :lang="savedTitle.language" dir="auto"><strong>{{ savedTitle.text }}</strong></p>
       <fieldset v-if="confirmation === 'publish'" :disabled="busy">
         <legend>{{ translate('admin.content_publish_languages') }}</legend>
         <p v-if="reviewPublishedTranslations">{{ translate('admin.content_publication_translations_need_checks') }}</p>
@@ -436,71 +519,44 @@ onBeforeUnmount(() => { active = false })
           <span :lang="language.code" :dir="language.direction">{{ language.native_name }}</span>
         </label>
       </fieldset>
-      <div class="draft-bar">
-        <button type="button" :disabled="busy || (confirmation === 'publish' && (publicationSelectionIncomplete || conflict))" @click="confirm">
-          {{ translate(confirmation === 'publish' ? 'admin.content_publish' : 'admin.content_confirm') }}
-        </button>
-        <button type="button" class="admin-secondary" :disabled="busy" @click="cancelConfirmation">{{ translate('admin.cancel') }}</button>
-      </div>
-    </section>
+      <p v-else-if="confirmation === 'unpublish' && publicLinks.length">
+        {{ translate('admin.draft_status_published') }}
+        <template v-for="(item, index) in publicLinks" :key="item.language">
+          <span v-if="index">, </span><bdi :lang="item.language">{{ fields.languageName(item.language) }}</bdi>
+        </template>
+      </p>
+    </AdminConfirmationDialog>
 
     <AdminAssignees
       v-if="assignmentsOpen" :csrf="csrf" :type-key="typeKey" :item-id="itemId" :translate="translate"
       :inert="confirmation !== null"
-      @step-up="emit('step-up')" @session-changed="emit('session-changed')" @saved="assignmentsSaved"
+      @step-up="emit('step-up')" @session-changed="emit('session-changed')" @saved="closeAssignments(true)"
       @close="assignmentsState.dirty ? ask('close_assignments') : closeAssignments()"
       @editing-state="assignmentsState = $event"
     />
     <template v-else-if="draft && metadata">
-      <section class="publication-panel" aria-labelledby="draft-publication-heading" :inert="confirmation !== null">
-        <div class="draft-bar">
-          <h3 id="draft-publication-heading" ref="publicationHeading" tabindex="-1">{{ translate('admin.content_publication_heading') }}</h3>
-          <span v-if="!publicationRefreshRequired" class="publication-state">{{ translate(publicLinks.length ? 'admin.draft_status_published' : 'admin.content_not_published') }}</span>
-        </div>
-        <output v-if="!publicationRefreshRequired" id="draft-publication-next">{{ translate(publicationHint) }}</output>
-        <div v-if="primaryAction || (metadata.actions.unpublish && draft.publication_id)" class="draft-bar">
-          <button
-            v-if="primaryAction === 'save'" ref="nextAction" type="submit" form="draft-material-form" :disabled="busy || conflict"
-            class="admin-domain-save" :aria-label="translate('admin.save_draft')" :title="translate('admin.save_draft')"
-            aria-describedby="draft-publication-next"
-          ><AdminIcon name="save" /></button>
-          <button
-            v-else-if="primaryAction === 'publish'" ref="nextAction" type="button" :disabled="locked"
-            :aria-describedby="directPublishLanguage ? 'draft-publication-next draft-publish-language' : 'draft-publication-next'" @click="publish"
-          >{{ translate('admin.content_publish') }}</button>
-          <button
-            v-else-if="primaryAction === 'prepare'" ref="nextAction" type="button" :disabled="locked"
-            aria-describedby="draft-publication-next" @click="applyCandidate([selectedLanguage], false)"
-          >{{ translate('admin.content_prepare_translation') }}</button>
-          <button
-            v-else-if="primaryAction === 'ready-shared'" ref="nextAction" type="button" :disabled="locked"
-            aria-describedby="draft-publication-next" @click="applyCandidate([], false)"
-          >{{ translate('admin.content_mark_shared') }}</button>
-          <button
-            v-else-if="primaryAction === 'adopt-schema'" ref="nextAction" type="button" :disabled="locked"
-            aria-describedby="draft-publication-next" @click="transition('adopt-schema')"
-          >{{ translate('admin.content_adopt_schema') }}</button>
-          <span v-if="primaryAction === 'publish' && directPublishLanguage" id="draft-publish-language" :lang="directPublishLanguage.code" :dir="directPublishLanguage.direction">
-            {{ directPublishLanguage.native_name }}
-          </span>
-          <button
-            v-if="metadata.actions.unpublish && draft.publication_id" type="button" class="admin-secondary"
-            :disabled="locked" @click="ask('unpublish')"
-          >{{ translate('admin.content_unpublish') }}</button>
-        </div>
-        <div v-if="publicLinks.length && !publicationRefreshRequired && !busy" class="publication-links">
-          <p id="draft-links-caption">{{ translate('admin.content_links_new_tab') }}</p>
-          <ul aria-labelledby="draft-links-caption">
-            <li v-for="item in publicLinks" :key="item.language">
-              <a :href="item.canonical_url" :lang="item.language" :hreflang="item.language" target="_blank" rel="noopener">
-                {{ fields.languageName(item.language) }}
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
       <form id="draft-material-form" ref="form" @submit.prevent="save">
+        <fieldset v-if="languages.length || hiddenLanguages.length" :disabled="busy || confirmation !== null" :aria-label="translate('admin.content_translation')">
+          <div class="draft-language">
+            <label for="content-edit-language">{{ translate('common.language') }}</label>
+            <select id="content-edit-language" v-model="selectedLanguage" @change="changeDraftLanguage">
+              <option v-for="language in languages" :key="language.code" :value="language.code" :lang="language.code" :dir="language.direction">
+                {{ language.native_name }}
+              </option>
+              <option v-for="code in hiddenLanguages" :key="code" :value="code">{{ code }}</option>
+            </select>
+          </div>
+          <p v-if="selectedLanguage && !fields.activeLanguage(selectedLanguage)">{{ translate('admin.content_language_disabled') }}</p>
+          <template v-if="selectedLanguage">
+            <DraftFieldControl
+              v-for="field in visibleLocaleFields" :key="`${field.field_id}/${selectedLanguage}`" :field="field" v-bind="fields.description(field)"
+              :class="{ 'draft-title-field': field.key === 'title' }"
+              :value="fields.valueFor(field, selectedLanguage)" :invalid="invalid.has(field.field_id)" :translate="translate"
+              @change="fields.edit(field, selectedLanguage, $event)" @clear-relation="fields.clearRelation(field, selectedLanguage)"
+            />
+          </template>
+          <p v-if="!hasChanges && localeReady(selectedLanguage)">{{ translate('admin.content_locale_ready') }}</p>
+        </fieldset>
         <fieldset v-if="sharedFields.length" :disabled="busy || confirmation !== null">
           <legend>{{ translate('admin.content_shared') }}</legend>
           <DraftFieldControl
@@ -509,115 +565,45 @@ onBeforeUnmount(() => { active = false })
             @change="fields.edit(field, '', $event)" @clear-relation="fields.clearRelation(field, '')"
           />
         </fieldset>
-        <fieldset v-if="languages.length || hiddenLanguages.length" :disabled="busy || confirmation !== null">
-          <legend>{{ translate('admin.content_translation') }}</legend>
-          <label for="content-edit-language">{{ translate('common.language') }}</label>
-          <select id="content-edit-language" v-model="selectedLanguage" @change="changeDraftLanguage">
-            <option v-for="language in languages" :key="language.code" :value="language.code" :lang="language.code" :dir="language.direction">
-              {{ language.native_name }}
-            </option>
-            <option v-for="code in hiddenLanguages" :key="code" :value="code">{{ code }}</option>
-          </select>
-          <p v-if="selectedLanguage && !fields.activeLanguage(selectedLanguage)">{{ translate('admin.content_language_disabled') }}</p>
-          <p v-if="localeReady(selectedLanguage)">{{ translate('admin.content_locale_ready') }}</p>
-          <template v-if="selectedLanguage">
-            <DraftFieldControl
-              v-for="field in visibleLocaleFields" :key="`${field.field_id}/${selectedLanguage}`" :field="field" v-bind="fields.description(field)"
-              :value="fields.valueFor(field, selectedLanguage)" :invalid="invalid.has(field.field_id)" :translate="translate"
-              @change="fields.edit(field, selectedLanguage, $event)" @clear-relation="fields.clearRelation(field, selectedLanguage)"
-            />
-          </template>
-        </fieldset>
       </form>
+
+      <section class="publication-panel" aria-labelledby="draft-publication-heading" :inert="confirmation !== null">
+        <h2 id="draft-publication-heading" ref="publicationHeading" tabindex="-1">{{ translate('admin.content_publication_heading') }}</h2>
+        <output v-if="feedback && publicationFeedback" ref="publicationResult" tabindex="-1">{{ translate(feedback) }}</output>
+        <output v-if="!publicationRefreshRequired" id="draft-publication-next">{{ translate(publicationHint) }}</output>
+        <div v-if="(primaryAction && primaryAction !== 'save') || (metadata.actions.unpublish && draft.publication_id)" class="draft-bar">
+          <button
+            v-if="primaryAction === 'publish'" ref="publishButton" type="button" :disabled="locked"
+            :aria-describedby="directPublishLanguage ? 'draft-publication-next draft-publish-language' : 'draft-publication-next'" @click="publish"
+          >{{ translate('admin.content_publish') }}</button>
+          <button
+            v-else-if="primaryAction === 'prepare'" type="button" :disabled="locked"
+            aria-describedby="draft-publication-next" @click="applyCandidate([selectedLanguage], false)"
+          >{{ translate('admin.content_prepare_translation') }}</button>
+          <button
+            v-else-if="primaryAction === 'ready-shared'" type="button" :disabled="locked"
+            aria-describedby="draft-publication-next" @click="applyCandidate([], false)"
+          >{{ translate('admin.content_mark_shared') }}</button>
+          <button
+            v-else-if="primaryAction === 'adopt-schema'" type="button" :disabled="locked"
+            aria-describedby="draft-publication-next" @click="transition('adopt-schema')"
+          >{{ translate('admin.content_adopt_schema') }}</button>
+          <span v-if="primaryAction === 'publish' && directPublishLanguage" id="draft-publish-language" :lang="directPublishLanguage.code" :dir="directPublishLanguage.direction">
+            {{ directPublishLanguage.native_name }}
+          </span>
+          <button
+            v-if="metadata.actions.unpublish && draft.publication_id" ref="unpublishButton" type="button" class="admin-secondary"
+            :disabled="locked" @click="ask('unpublish')"
+          >{{ translate('admin.content_unpublish') }}</button>
+        </div>
+      </section>
+
+      <button
+        ref="assignmentsButton" type="button" class="admin-secondary draft-assignees"
+        :disabled="locked || confirmation !== null" @click="assignmentsOpen = true"
+      >{{ translate('admin.assignees') }}</button>
     </template>
   </section>
 </template>
 
-<style scoped>
-.draft-editor, form, fieldset {
-  display: grid;
-  gap: 1rem;
-  min-width: 0;
-}
-
-.draft-editor :is(a, p, output) {
-  overflow-wrap: anywhere;
-}
-
-.draft-editor a {
-  color: var(--admin-focus);
-}
-
-.draft-bar {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: .65rem;
-}
-
-.draft-bar h2 {
-  margin: 0;
-  margin-inline-end: auto;
-}
-
-.publication-panel {
-  display: grid;
-  gap: .65rem;
-  padding: .85rem;
-  border: 1px solid var(--admin-border);
-  border-radius: .5rem;
-}
-
-.publication-panel :is(h3, p) {
-  margin: 0;
-}
-
-.publication-state {
-  font-size: .875rem;
-  color: var(--admin-muted);
-}
-
-.publication-links ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .85rem;
-  margin-block: .35rem 0;
-  padding: 0;
-  list-style: none;
-}
-
-fieldset {
-  box-sizing: border-box;
-  margin: 0;
-  padding: .85rem;
-  border: 1px solid var(--admin-border);
-  border-radius: .5rem;
-}
-
-select {
-  min-width: 0;
-  min-height: 44px;
-  padding: .5rem;
-  color: var(--admin-text);
-  background: var(--admin-card);
-  border: 1px solid var(--admin-border);
-  border-radius: .4rem;
-  font: inherit;
-}
-
-.draft-checkbox {
-  display: flex;
-  align-items: center;
-  gap: .65rem;
-}
-
-.draft-checkbox input {
-  width: 1.25rem;
-  min-height: 1.25rem;
-  margin: 0;
-}
-
-.draft-error {
-  color: var(--admin-error);
-}
-</style>
+<style scoped src="../assets/admin-draft-editor.css"></style>

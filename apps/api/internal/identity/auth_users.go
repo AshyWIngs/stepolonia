@@ -81,7 +81,7 @@ func (s *AuthService) authorizedCommand(ctx context.Context, req AuthRequest, pe
 	return s.authorizedCommandWithFreshness(ctx, req, permissions, operation, true, fn)
 }
 
-func (s *AuthService) authorizedCommandWithFreshness(ctx context.Context, req AuthRequest, permissions []string, operation string, requireFreshMFA bool, fn func(context.Context, *sql.Tx, Session) error) error {
+func (s *AuthService) authorizedCommandWithFreshness(ctx context.Context, req AuthRequest, permissions []string, operation string, requireFreshPassword bool, fn func(context.Context, *sql.Tx, Session) error) error {
 	return s.auditedCommand(ctx, req, operation, func(ctx context.Context, tx *sql.Tx, x Session) error {
 		if len(permissions) == 0 {
 			return ErrPermissionDenied
@@ -91,11 +91,56 @@ func (s *AuthService) authorizedCommandWithFreshness(ctx context.Context, req Au
 				return err
 			}
 		}
-		if requireFreshMFA && !x.FreshStepUp() {
+		if requireFreshPassword && !x.FreshStepUp() {
 			return ErrStepUpRequired
 		}
 		return fn(ctx, tx, x)
 	})
+}
+
+// CreatePasswordUser creates a sign-in account without grants or a session.
+func (s *AuthService) CreatePasswordUser(ctx context.Context, req AuthRequest, login, password string) (User, error) {
+	const operation = "users.created"
+	key, err := normalizeLogin(login)
+	if err != nil {
+		return User{}, ErrValidation
+	}
+	// Check authority before admitting password hashing. The write checks it again.
+	err = s.securityCommand(ctx, req, operation, func(context.Context, *sql.Tx, Session) error { return nil })
+	if err != nil {
+		return User{}, err
+	}
+	hash, err := hashCredentialPassword(ctx, password, MaxPasswordHashJobs)
+	if err != nil {
+		return User{}, authError(err)
+	}
+	var user User
+	err = s.securityCommand(ctx, req, operation, func(ctx context.Context, tx *sql.Tx, actor Session) error {
+		var count int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM public.users`).Scan(&count); err != nil {
+			return err
+		}
+		if count >= 100 {
+			return ErrInvalidTransition
+		}
+		user.ID, err = randomID()
+		if err != nil {
+			return err
+		}
+		err = tx.QueryRowContext(ctx, `INSERT INTO public.users(id,login_key,state,password_hash,enrollment_completed_at) VALUES($1,$2,'active',$3,clock_timestamp()) RETURNING login_key,state,version`, user.ID, key, hash).Scan(&user.Login, &user.State, &user.Version)
+		var duplicate *pgconn.PgError
+		if errors.As(err, &duplicate) && duplicate.Code == "23505" {
+			return ErrVersionConflict
+		}
+		if err != nil {
+			return err
+		}
+		return securityAudit(ctx, tx, operation, actor.user, user.ID, "")
+	})
+	if err != nil {
+		return User{}, err
+	}
+	return user, nil
 }
 
 // The callback checks command-specific authorization and records success in the transaction.

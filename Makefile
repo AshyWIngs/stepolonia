@@ -48,21 +48,22 @@ lint-sql:
 	sqlfluff lint --config .sqlfluff --disregard-sqlfluffignores --disable-noqa $(wildcard $(SQL_MIGRATIONS)/*.sql)
 	bash -o pipefail -c 'sqlfluff parse --config .sqlfluff --format json --code-only "$(SQL_MIGRATIONS)" | python3 scripts/migration_layout.py'
 
+# The image audit exports these images from Docker, including with an isolated Buildx builder.
 lint-go:
 	mkdir -p reports
-	docker build --progress=plain -f infrastructure/quality/Dockerfile --target go-lint -t sp-quality-go:verify . > reports/go-lint.log 2>&1 || { cat reports/go-lint.log; exit 1; }
+	docker build --load --progress=plain -f infrastructure/quality/Dockerfile --target go-lint -t sp-quality-go:verify . > reports/go-lint.log 2>&1 || { cat reports/go-lint.log; exit 1; }
 
 lint-python:
 	mkdir -p reports
-	docker build --progress=plain -f infrastructure/quality/Dockerfile --target python-lint -t sp-quality-python:verify . > reports/python-lint.log 2>&1 || { cat reports/python-lint.log; exit 1; }
+	docker build --load --progress=plain -f infrastructure/quality/Dockerfile --target python-lint -t sp-quality-python:verify . > reports/python-lint.log 2>&1 || { cat reports/python-lint.log; exit 1; }
 
 lint-web:
 	mkdir -p reports
-	docker build --progress=plain -f apps/web/Dockerfile --target lint -t sp-quality-web:verify . > reports/web-lint.log 2>&1 || { cat reports/web-lint.log; exit 1; }
+	docker build --load --progress=plain -f apps/web/Dockerfile --target lint -t sp-quality-web:verify . > reports/web-lint.log 2>&1 || { cat reports/web-lint.log; exit 1; }
 
 duplicates:
 	mkdir -p reports
-	docker build --progress=plain -f infrastructure/quality/Dockerfile --target duplicates -t sp-quality-duplicates:verify . > reports/duplicates.log 2>&1 || { cat reports/duplicates.log; exit 1; }
+	docker build --load --progress=plain -f infrastructure/quality/Dockerfile --target duplicates -t sp-quality-duplicates:verify . > reports/duplicates.log 2>&1 || { cat reports/duplicates.log; exit 1; }
 
 # Each prerequisite runs once, including duplicates through lint.
 verify: lint config test build db-test publishing-test auth-test image-audit
@@ -83,8 +84,8 @@ image-audit: lint build
 ci-image-audit:
 	mkdir -p reports/images
 	docker image inspect $(GRYPE_IMAGE) >/dev/null 2>&1 || docker pull $(GRYPE_IMAGE)
-	docker build --progress=plain -f infrastructure/quality/Dockerfile --target duplicates-build -t sp-quality-npm:verify . > reports/images/npm-build.log 2>&1 || { cat reports/images/npm-build.log; exit 1; }
-	docker build --progress=plain --target dbtools -t sp-db-tools:verify apps/api > reports/images/db-tools-build.log 2>&1 || { cat reports/images/db-tools-build.log; exit 1; }
+	docker build --load --progress=plain -f infrastructure/quality/Dockerfile --target duplicates-build -t sp-quality-npm:verify . > reports/images/npm-build.log 2>&1 || { cat reports/images/npm-build.log; exit 1; }
+	docker build --load --progress=plain --target dbtools -t sp-db-tools:verify apps/api > reports/images/db-tools-build.log 2>&1 || { cat reports/images/db-tools-build.log; exit 1; }
 	@set -eu; trap 'rm -f reports/images/image.tar' EXIT; status=0; \
 	for image in sp-quality-go:verify sp-quality-python:verify sp-quality-web:verify sp-quality-duplicates:verify sp-quality-npm:verify sp-api:stage0 sp-web:stage0 sp-postgres:stage0 sp-db-tools:verify sp-postgres-init:stage0 sp-caddy:stage0; do \
 	  name=$$(echo "$$image" | tr ':/' '__'); \

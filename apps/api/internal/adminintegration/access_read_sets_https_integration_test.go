@@ -19,9 +19,9 @@ func TestAdminRoleMembershipSetHTTPSIntegration(t *testing.T) {
 	requireNoError(t, err)
 	actor := lifecycleLoginFull(t, state, manager)
 	target := lifecycleEnrolled(t, state, admin, "membership-target@example.test")
-	managerRole := createAssignedTestRole(t, state, "Membership manager", lifecycleHTTPActiveState, manager.user.ID)
+	managerRole := createAssignedTestRole(t, state, "Membership manager", activeRoleFixtureState, manager.user.ID)
 	targetRole := createAssignedTestRole(t, state, "Retained readership", lifecycleHTTPDisabledState, target.user.ID)
-	hiddenRole := createMembershipTestRole(t, state, "Unassignable role", lifecycleHTTPActiveState)
+	hiddenRole := createMembershipTestRole(t, state, "Unassignable role", activeRoleFixtureState)
 	emptyRole := createMembershipTestRole(t, state, "Unconfigured role", lifecycleHTTPDisabledState)
 	_, err = state.db.Exec(`INSERT INTO public.role_grants(id,role_id,operation,can_delegate) VALUES
  (gen_random_uuid(),$1,'roles.assign',false), (gen_random_uuid(),$1,'users.read',true),
@@ -110,7 +110,7 @@ func readSetOptions(t *testing.T, out map[string]any, fields int) map[string]map
 			t.Fatalf("unexpected option shape: %v", option)
 		}
 		id, ok := row["id"].(string)
-		if !ok || id == "" || result[id] != nil || !slices.Contains([]any{lifecycleHTTPActiveState, lifecycleHTTPDisabledState, "archived"}, row["state"]) {
+		if !ok || id == "" || result[id] != nil || !slices.Contains([]any{activeRoleFixtureState, lifecycleHTTPDisabledState, "archived"}, row["state"]) {
 			t.Fatalf("unexpected option: %v", option)
 		}
 		result[id] = row

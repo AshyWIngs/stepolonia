@@ -31,7 +31,7 @@ var ratePolicyRoutes = []route{
 	{kind: fullKind, method: http.MethodGet, operationID: readRatePoliciesOperation, summary: "Read attempt limits", response: ratePoliciesSchema,
 		description: "Requires a full session and security_policy.manage. Returns independent rolling limits and versions for credentials, preauthentication, authenticated step-up and denial audits."},
 	{kind: fullKind, method: http.MethodPost, operationID: replaceRatePolicyOperation, summary: "Change an attempt limit policy", response: ratePolicySchema,
-		description: "Requires a full session, security_policy.manage, CSRF and fresh password and TOTP authentication. Updates the selected scope under the expected version and audits the change atomically. Existing attempts remain counted according to the new window."},
+		description: "Requires a full session, security_policy.manage, CSRF and fresh password authentication. Updates the selected scope under the expected version and audits the change atomically. Existing attempts remain counted according to the new window."},
 }
 
 type ratePolicyInput struct {

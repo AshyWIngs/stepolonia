@@ -1,4 +1,4 @@
-import { administrationRequest } from './admin-request'
+import { AdminContentError, administrationRequest } from './admin-request'
 
 export interface CollectionChoice {
   type_id: string
@@ -22,6 +22,11 @@ export interface DraftSummary {
   titles?: Record<string, string>
   published_locales?: string[]
   publication_id?: string
+}
+
+export interface DraftDisplayTitle {
+  language: string
+  text: string
 }
 
 export interface DraftRelation {
@@ -49,6 +54,7 @@ export interface EditorField {
   visibility: 'public' | 'private'
   required: boolean
   editable: boolean
+  relation_target?: string
   config: { min_length?: number, max_length?: number, min?: string, max?: string, codes?: string[], slug?: boolean }
   display_labels: Record<string, { label?: string, help?: string }>
 }
@@ -95,6 +101,11 @@ export function listCollections(offset = 0) {
 
 export function listDrafts(type: string, offset = 0) {
   return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?offset=${offset}`)
+}
+
+export function findRelationDrafts(type: string, filter: { q: string } | { item_id: string }, offset = 0) {
+  const params = new URLSearchParams({ ...filter, offset: String(offset) })
+  return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?${params}`)
 }
 
 export function createDraft(type: string, schemaNo: string, csrf: string) {

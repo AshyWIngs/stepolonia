@@ -66,16 +66,16 @@ const (
 var roleRoutes = map[string][]route{
 	rolesPath: {
 		{kind: fullKind, method: http.MethodGet, operationID: listRolesOperation, summary: "List role policies", response: roleListSchema, description: "Requires a full session and current installation-wide roles.read under the shared security mutex. Returns explicit policy IDs, operations and scope flags in stable stored-name and UUID order; never content values, field labels, credentials or recipients. Read permission is independent of the mutation delegation envelope and does not require CSRF, fresh step-up or a denial budget. Default limit 20, maximum 32; offset at most 32."},
-		{kind: fullKind, method: http.MethodPost, operationID: createRoleOperation, summary: "Create a disabled role", response: roleSchema, description: "Requires a full session, current roles.create, CSRF and strong authentication no older than five minutes. The entire explicit grant set must fit the actor's current delegation envelope. Creates only a disabled role without memberships; no roles.edit permission is required. Role, grants and audit commit atomically after the shared security mutex. Names confer no permissions."},
+		{kind: fullKind, method: http.MethodPost, operationID: createRoleOperation, summary: "Create a disabled role", response: roleSchema, description: "Requires a full session, current roles.create, CSRF and password authentication no older than five minutes. The entire explicit grant set must fit the actor's current delegation envelope. Creates only a disabled role without memberships; no roles.edit permission is required. Role, grants and audit commit atomically after the shared security mutex. Names confer no permissions."},
 	},
 	rolePath: {
 		{kind: fullKind, method: http.MethodGet, operationID: getRoleOperation, summary: "Read a role policy", response: roleSchema, description: "Requires a full session and current installation-wide roles.read under the shared security mutex. Returns the explicit policy, including latent grants of disabled or archived roles, without content values, labels, credentials or recipients. This read is independent of the edit delegation envelope and does not require CSRF or fresh step-up."},
-		{kind: fullKind, method: http.MethodPatch, operationID: editRoleOperation, summary: "Replace a role name and explicit grants", response: roleSchema, description: "Requires a full session, current roles.edit, CSRF and strong authentication no older than five minutes. Both name and grants are required; grants replace the entire explicit set atomically. Rechecks current permissions, target and positive expected_version under the shared security mutex. Old and new grants, latent grants and all affected recipients must fit the actor's envelope. Cannot increase the actor's own effective access or delegation, violate last-admin, change role state or memberships. Audit failure rolls back the complete change."},
-		{kind: fullKind, method: http.MethodDelete, fields: expectedVersionField, operationID: deleteRoleOperation, summary: "Delete an archived role", description: "Requires a full session, roles.delete, CSRF and strong authentication no older than five minutes. The server checks expected_version under the shared security mutex. A non-archived role returns invalid_transition. Remaining memberships, grants or field dependencies on an archived role return role_in_use. Deletion and audit commit atomically. Prior audit records are preserved."},
+		{kind: fullKind, method: http.MethodPatch, operationID: editRoleOperation, summary: "Replace a role name and explicit grants", response: roleSchema, description: "Requires a full session, current roles.edit, CSRF and password authentication no older than five minutes. Both name and grants are required; grants replace the entire explicit set atomically. Rechecks current permissions, target and positive expected_version under the shared security mutex. Old and new grants, latent grants and all affected recipients must fit the actor's envelope. Cannot increase the actor's own effective access or delegation, violate last-admin, change role state or memberships. Audit failure rolls back the complete change."},
+		{kind: fullKind, method: http.MethodDelete, fields: expectedVersionField, operationID: deleteRoleOperation, summary: "Delete an archived role", description: "Requires a full session, roles.delete, CSRF and password authentication no older than five minutes. The server checks expected_version under the shared security mutex. A non-archived role returns invalid_transition. Remaining memberships, grants or field dependencies on an archived role return role_in_use. Deletion and audit commit atomically. Prior audit records are preserved."},
 	},
-	rolePath + "/copy":         {{kind: fullKind, method: http.MethodPost, operationID: copyRoleOperation, summary: "Copy a role policy", response: roleSchema, description: "Requires a full session, both roles.create and roles.edit, CSRF and strong authentication no older than five minutes. The source version, explicit grants and delegation envelope are checked under the shared security mutex. Creates a disabled role with a new UUID and the supplied unique name. Memberships are never copied. A stale version or name collision returns version_conflict. Reaching the role limit returns invalid_transition. Creation, grants and audit commit atomically."}},
-	rolePath + "/changes":      {{kind: fullKind, method: http.MethodPost, operationID: changeRoleOperation, summary: "Save changes to a role policy", response: roleSchema, description: "Requires a full session, current roles.edit, CSRF and strong authentication no older than five minutes. Applies the supplied name and grant changes to the current policy at the expected version. Grant identity is operation, collection UUID when applicable, and object scope when applicable. The entire resulting policy and affected recipients are checked under the security mutex. Changes and audit commit atomically."}},
-	rolePath + "/display-name": {{kind: fullKind, method: http.MethodPost, operationID: roleDisplayNameOperation, summary: "Save a localized role label", response: roleSchema, description: "Requires roles.edit, CSRF, fresh strong authentication and the current role version. Updates or removes one label for an enabled language. The role and affected recipients must fit the actor's delegation envelope. Bound roles cannot be edited."}},
+	rolePath + "/copy":         {{kind: fullKind, method: http.MethodPost, operationID: copyRoleOperation, summary: "Copy a role policy", response: roleSchema, description: "Requires a full session, both roles.create and roles.edit, CSRF and password authentication no older than five minutes. The source version, explicit grants and delegation envelope are checked under the shared security mutex. Creates a disabled role with a new UUID and the supplied unique name. Memberships are never copied. A stale version or name collision returns version_conflict. Reaching the role limit returns invalid_transition. Creation, grants and audit commit atomically."}},
+	rolePath + "/changes":      {{kind: fullKind, method: http.MethodPost, operationID: changeRoleOperation, summary: "Save changes to a role policy", response: roleSchema, description: "Requires a full session, current roles.edit, CSRF and password authentication no older than five minutes. Applies the supplied name and grant changes to the current policy at the expected version. Grant identity is operation, collection UUID when applicable, and object scope when applicable. The entire resulting policy and affected recipients are checked under the security mutex. Changes and audit commit atomically."}},
+	rolePath + "/display-name": {{kind: fullKind, method: http.MethodPost, operationID: roleDisplayNameOperation, summary: "Save a localized role label", response: roleSchema, description: "Requires roles.edit, CSRF, fresh password authentication and the current role version. Updates or removes one label for an enabled language. The role and affected recipients must fit the actor's delegation envelope. Bound roles cannot be edited."}},
 	rolePath + "/enable":       {roleStateRoute("rolesEnable", "roles.enable", roleDisabled, roleActive, RoleService.EnableRole)},
 	rolePath + "/disable":      {roleStateRoute("rolesDisable", "roles.disable", roleActive, roleDisabled, RoleService.DisableRole)},
 	rolePath + "/archive":      {roleStateRoute("rolesArchive", "roles.archive", roleDisabled, roleArchived, RoleService.ArchiveRole)},
@@ -87,7 +87,7 @@ type roleStateCommand func(RoleService, context.Context, identity.AuthRequest, s
 func roleStateRoute(operationID, permission, from, to string, command roleStateCommand) route {
 	return route{kind: fullKind, method: http.MethodPost, fields: expectedVersionField, operationID: operationID, roleState: command, resultState: to, response: roleSchema,
 		summary:     "Change a role from " + from + " to " + to,
-		description: "Requires a full session, current " + permission + ", CSRF and strong authentication no older than five minutes. The role must be " + from + " and match expected_version. The server checks the role and all recipients against the actor's delegation envelope under the shared security mutex. The change preserves memberships and explicit grants. Only active roles supply effective grants. Invalid transitions and stale versions return 409."}
+		description: "Requires a full session, current " + permission + ", CSRF and password authentication no older than five minutes. The role must be " + from + " and match expected_version. The server checks the role and all recipients against the actor's delegation envelope under the shared security mutex. The change preserves memberships and explicit grants. Only active roles supply effective grants. Invalid transitions and stale versions return 409."}
 }
 
 type roleGrantDTO struct {
@@ -110,13 +110,14 @@ type roleWriteInput struct {
 }
 
 type roleResponse struct {
-	ID             string            `json:"id" format:"uuid" doc:"Stable role UUID."`
-	Name           string            `json:"name" minLength:"1" maxLength:"128" doc:"Stored role name without authorization meaning."`
-	State          string            `json:"state" enum:"disabled,active,archived" doc:"Current role lifecycle state; creation always returns disabled."`
-	Version        int64             `json:"version" minimum:"1" doc:"Positive current role version."`
-	Grants         []roleGrantDTO    `json:"grants"`
-	CollectionKeys map[string]string `json:"collection_keys,omitempty" doc:"Registered collection keys indexed by the collection UUIDs that this role's grants reference. Omitted for roles without collection grants."`
-	DisplayNames   map[string]string `json:"display_names,omitempty" doc:"Labels keyed by enabled language code. Fall back to name when absent."`
+	ID             string                       `json:"id" format:"uuid" doc:"Stable role UUID."`
+	Name           string                       `json:"name" minLength:"1" maxLength:"128" doc:"Stored role name without authorization meaning."`
+	State          string                       `json:"state" enum:"disabled,active,archived" doc:"Current role lifecycle state; creation always returns disabled."`
+	Version        int64                        `json:"version" minimum:"1" doc:"Positive current role version."`
+	Grants         []roleGrantDTO               `json:"grants"`
+	CollectionKeys map[string]string            `json:"collection_keys,omitempty" doc:"Registered collection keys indexed by the collection UUIDs that this role's grants reference. Omitted for roles without collection grants."`
+	FieldKeys      map[string]map[string]string `json:"field_keys,omitempty" doc:"Registered keys of explicitly granted fields, indexed by collection UUID and then by field UUID. Only fields present in this role's grants are included."`
+	DisplayNames   map[string]string            `json:"display_names,omitempty" doc:"Labels keyed by enabled language code. Fall back to name when absent."`
 }
 
 type roleListResponse struct {
@@ -326,7 +327,8 @@ func safeRole(role identity.Role) roleResponse {
 			grants[i].MayDelegateContent = &grant.MayDelegateContent
 		}
 	}
-	return roleResponse{ID: role.ID, Name: role.Name, State: role.State, Version: role.Version, Grants: grants, CollectionKeys: role.CollectionKeys(), DisplayNames: role.DisplayNames}
+	return roleResponse{ID: role.ID, Name: role.Name, State: role.State, Version: role.Version, Grants: grants,
+		CollectionKeys: role.CollectionKeys(), FieldKeys: role.FieldKeys(), DisplayNames: role.DisplayNames}
 }
 
 func readRoleInput(w http.ResponseWriter, r *http.Request, operationID string) (roleWriteInput, string, int) {

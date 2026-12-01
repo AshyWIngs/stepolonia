@@ -29,7 +29,7 @@ var sessionPolicyRoutes = []route{
 	{kind: fullKind, method: http.MethodGet, operationID: readSessionPolicyOperation, summary: "Read the installation session policy", response: sessionPolicySchema,
 		description: "Requires an active full session and security_policy.manage. Returns the limits that apply to future full sign-ins."},
 	{kind: fullKind, method: http.MethodPut, operationID: replaceSessionPolicyOperation, summary: "Replace the installation session policy", response: sessionPolicySchema,
-		description: "Requires an active full session, security_policy.manage, CSRF and fresh password and TOTP authentication. Replaces the policy under the expected version and audits the change atomically. Existing sessions retain their original limits."},
+		description: "Requires an active full session, security_policy.manage, CSRF and fresh password authentication. Replaces the policy under the expected version and audits the change atomically. Existing sessions retain their original limits."},
 }
 
 type sessionPolicyInput struct {

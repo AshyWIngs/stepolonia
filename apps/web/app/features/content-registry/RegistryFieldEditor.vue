@@ -1,21 +1,24 @@
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import type { CollectionChoice, FieldKind, RegistryField } from '~/utils/admin-content'
 import type { DisplayPart, FieldEditorText, TranslationLanguage } from '~/features/content-registry/useRegistryFieldTranslations'
 
-defineProps<{
+const props = defineProps<{
   rowId: number
   locked: boolean
   existing: boolean
   busy: boolean
+  readOnly: boolean
   targets: CollectionChoice[]
+  moreTargets: boolean
   collectionLabel: (entry: CollectionChoice) => string
   language?: TranslationLanguage
   text: FieldEditorText
   translate: (key: string) => string
 }>()
-const emit = defineEmits<{ translation: [part: DisplayPart, value: string], remove: [] }>()
+const emit = defineEmits<{ translation: [part: DisplayPart, value: string], remove: [], 'load-targets': [] }>()
 const field = defineModel<RegistryField>({ required: true })
+const relationTarget = computed(() => props.targets.find(target => target.type_id === field.value.target_type_id))
 
 const kinds: FieldKind[] = ['string', 'text', 'markdown', 'boolean', 'integer', 'decimal', 'datetime', 'enum', 'relation']
 
@@ -30,14 +33,19 @@ const fieldKey = editProperty('key')
 const scope = editProperty('scope')
 const visibility = editProperty('visibility')
 const targetTypeID = editProperty('target_type_id')
+const enumInput = ref<string>()
 const fieldKind = computed({
   get: () => field.value.kind,
-  set: value => { field.value = { ...field.value, kind: value, config: undefined, target_type_id: undefined } },
+  set: (value) => {
+    enumInput.value = undefined
+    field.value = { ...field.value, kind: value, config: undefined, target_type_id: undefined }
+  },
 })
 
 function updateEnumCodes(event: Event) {
   const control = event.currentTarget
   if (!(control instanceof HTMLInputElement)) return
+  enumInput.value = control.value
   const codes = control.value.split(',').map(code => code.trim()).filter(Boolean)
   field.value = { ...field.value, config: { codes } }
 }
@@ -49,24 +57,37 @@ function editTranslation(part: DisplayPart, event: Event) {
 </script>
 
 <template>
-  <details
-    class="builder-field"
-    :aria-labelledby="`registry-name-${rowId}`"
-  >
-    <summary>
-      <span class="builder-summary">
-        <strong :id="`registry-name-${rowId}`" class="builder-name" dir="auto">{{ text.summary }}</strong>
-        <span class="builder-metadata">
-          <span>{{ translate(`admin.registry_kind_${field.kind}`) }}</span>
-          <span>{{ translate(`admin.registry_scope_${field.scope}`) }}</span>
-          <span>{{ translate(`admin.registry_${field.visibility}`) }}</span>
-          <span>{{ translate(field.required ? 'admin.registry_required' : 'admin.registry_optional') }}</span>
-        </span>
-      </span>
-    </summary>
-    <fieldset :disabled="busy">
-      <p v-if="locked" class="builder-hint">{{ translate(existing ? 'admin.registry_field_locked' : 'admin.registry_template_locked') }}</p>
-      <div v-else class="builder-field-controls">
+  <section class="builder-field-editor" role="group" aria-labelledby="registry-selected-field-heading">
+    <h2 id="registry-selected-field-heading" tabindex="-1" class="builder-name" dir="auto">{{ text.summary }}</h2>
+    <div class="builder-metadata">
+      <span>{{ translate(`admin.registry_kind_${field.kind}`) }}</span>
+      <span>{{ translate(`admin.registry_scope_${field.scope}`) }}</span>
+      <span>{{ translate(`admin.registry_${field.visibility}`) }}</span>
+      <span>{{ translate(field.required ? 'admin.registry_required' : 'admin.registry_optional') }}</span>
+    </div>
+    <div v-if="locked" class="builder">
+      <dl class="registry-field-definition">
+        <div>
+          <dt>{{ translate('admin.registry_field_key') }}</dt>
+          <dd><code>{{ field.key }}</code></dd>
+        </div>
+        <div v-if="field.kind === 'enum'">
+          <dt>{{ translate('admin.registry_codes') }}</dt>
+          <dd><code>{{ field.config?.codes?.join(', ') }}</code></dd>
+        </div>
+        <div v-if="field.kind === 'relation' && relationTarget">
+          <dt>{{ translate('admin.registry_target') }}</dt>
+          <dd dir="auto">{{ collectionLabel(relationTarget) }}</dd>
+        </div>
+      </dl>
+      <button
+        v-if="field.kind === 'relation' && !relationTarget && moreTargets" type="button" class="admin-secondary" :disabled="busy"
+        @click="emit('load-targets')"
+      >{{ translate('admin.content_more_collections') }}</button>
+      <p v-if="!readOnly" class="builder-hint">{{ translate(existing ? 'admin.registry_field_locked' : 'admin.registry_template_locked') }}</p>
+    </div>
+    <fieldset v-if="!readOnly" :disabled="busy">
+      <div v-if="!locked" class="builder-field-controls">
         <div class="builder-control">
           <label :for="`registry-key-${rowId}`">{{ translate('admin.registry_field_key') }}</label>
           <input :id="`registry-key-${rowId}`" v-model="fieldKey" required pattern="[a-z][a-z0-9_]{0,63}" dir="ltr">
@@ -94,7 +115,8 @@ function editTranslation(part: DisplayPart, event: Event) {
         <div v-if="field.kind === 'enum'" class="builder-control">
           <label :for="`registry-codes-${rowId}`">{{ translate('admin.registry_codes') }}</label>
           <input
-            :id="`registry-codes-${rowId}`" required :value="field.config?.codes?.join(', ')"
+            :id="`registry-codes-${rowId}`" required placeholder="red, blue"
+            :value="enumInput ?? field.config?.codes?.join(', ')"
             @input="updateEnumCodes"
           >
         </div>
@@ -103,9 +125,13 @@ function editTranslation(part: DisplayPart, event: Event) {
           <select :id="`registry-target-${rowId}`" v-model="targetTypeID" required>
             <option v-for="target in targets" :key="target.type_id" :value="target.type_id">{{ collectionLabel(target) }}</option>
           </select>
+          <button v-if="moreTargets" type="button" class="admin-secondary" @click="emit('load-targets')">
+            {{ translate('admin.content_more_collections') }}
+          </button>
         </div>
       </div>
       <template v-if="language">
+        <slot />
         <div class="builder-field-controls">
           <div class="builder-control">
             <label :for="`registry-label-${rowId}`">{{ translate('admin.registry_label') }}</label>
@@ -132,5 +158,5 @@ function editTranslation(part: DisplayPart, event: Event) {
       </template>
       <button v-if="!locked" type="button" class="admin-secondary" @click="emit('remove')">{{ translate('admin.registry_remove_field') }}</button>
     </fieldset>
-  </details>
+  </section>
 </template>

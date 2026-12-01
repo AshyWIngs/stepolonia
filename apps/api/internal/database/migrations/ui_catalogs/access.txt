@@ -46,6 +46,30 @@ Identyfikator celu
 Идентификатор цели
 Нысан идентификаторы
 
+admin.audit_actor_name
+By
+Wykonawca
+Выполнил
+Орындаушы
+
+admin.audit_target_name
+Account
+Konto
+Учётная запись
+Тіркелгі
+
+admin.audit_auth_denied
+Sign-in request denied
+Odrzucono próbę logowania
+Запрос входа отклонён
+Кіру сұрауы қабылданбады
+
+admin.audit_bootstrap_completed
+First administrator created
+Utworzono pierwszego administratora
+Создан первый администратор
+Бірінші әкімші құрылды
+
 admin.audit_request
 Request ID
 Identyfikator żądania
@@ -57,6 +81,30 @@ Reason
 Powód
 Причина
 Себебі
+
+admin.audit_time
+Time
+Czas
+Время
+Уақыт
+
+admin.audit_action
+Action
+Działanie
+Действие
+Әрекет
+
+admin.audit_result
+Result
+Wynik
+Результат
+Нәтиже
+
+admin.audit_event_code
+Event code
+Kod zdarzenia
+Код события
+Оқиға коды
 
 admin.access
 Access
@@ -178,17 +226,17 @@ Utwórz konto
 Создать учётную запись
 Тіркелгі жасау
 
-admin.users_created
-Pending account created.
-Utworzono oczekujące konto.
-Создана ожидающая учётная запись.
-Баптауды күтетін тіркелгі жасалды.
+admin.users_back
+Back to accounts
+Wróć do kont
+Вернуться к учётным записям
+Тіркелгілерге оралу
 
-admin.users_issue_invite
-Issue invitation
-Wydaj zaproszenie
-Выдать приглашение
-Шақыру беру
+admin.users_created
+Account created. Assign roles to give this user access.
+Utworzono konto. Przypisz role, aby nadać użytkownikowi dostęp.
+Учётная запись создана. Назначьте роли, чтобы предоставить доступ.
+Тіркелгі жасалды. Пайдаланушыға қолжетімділік беру үшін рөлдерді тағайындаңыз.
 
 admin.users_view_roles
 Manage roles
@@ -250,6 +298,12 @@ Brak dostępnych ról.
 Нет доступных ролей.
 Қолжетімді рөлдер жоқ.
 
+admin.users_no_assignments
+No roles assigned.
+Nie przypisano ról.
+Роли не назначены.
+Рөлдер тағайындалмаған.
+
 admin.users_roles_unavailable
 Some selected roles are no longer available. Review the remaining selection.
 Część wybranych ról nie jest już dostępna. Sprawdź pozostałe role.
@@ -262,12 +316,6 @@ Odznacz rolę, aby przypisać inną.
 Снимите отметку с одной из ролей, чтобы назначить другую.
 Басқа рөлді тағайындау үшін бір рөлдің белгісін алып тастаңыз.
 
-admin.users_confirm_invite
-A new token replaces the previous invitation and interrupts any enrollment already in progress.
-Nowy token unieważni poprzednie zaproszenie i przerwie rozpoczętą konfigurację.
-Новый токен заменит прежнее приглашение и прервёт начатую настройку.
-Жаңа токен бұрынғы шақыруды ауыстырып, басталған баптауды тоқтатады.
-
 admin.users_confirm_activate
 Activate this account and enable its active role grants?
 Aktywować konto i przywrócić uprawnienia jego aktywnych ról?
@@ -279,12 +327,6 @@ Disable this account and revoke its sessions?
 Wyłączyć konto i zakończyć jego sesje?
 Отключить запись и завершить её сессии?
 Тіркелгіні өшіріп, оның сеанстарын аяқтау керек пе?
-
-admin.users_invite_delivery
-Send this one-time token through a verified channel.
-Przekaż ten jednorazowy token zweryfikowanym kanałem.
-Передайте одноразовый токен по проверенному каналу.
-Бір реттік токенді тексерілген арнамен жіберіңіз.
 
 admin.assignees
 Assignees
@@ -351,6 +393,24 @@ Session policy saved.
 Zasady sesji zapisane.
 Политика сеансов сохранена.
 Сеанс саясаты сақталды.
+
+admin.policy_current_value
+Current value
+Bieżąca wartość
+Текущее значение
+Ағымдағы мән
+
+admin.policy_draft_value
+Your value
+Twoja wartość
+Ваше значение
+Сіздің мәніңіз
+
+admin.policy_allowed_range
+Allowed range
+Dozwolony zakres
+Допустимый диапазон
+Рұқсат етілген аралық
 
 admin.rate_limits
 Rate limits
@@ -447,3 +507,45 @@ Try again in {seconds} seconds.
 Spróbuj ponownie za {seconds} s.
 Повторите попытку через {seconds} с.
 {seconds} секундтан кейін қайталап көріңіз.
+
+admin.users_initial_password
+Initial password
+Hasło początkowe
+Начальный пароль
+Бастапқы құпиясөз
+
+admin.users_initial_password_hint
+Use 15 to 128 characters.
+Użyj od 15 do 128 znaków.
+От 15 до 128 символов.
+15-тен 128-ге дейін таңба қолданыңыз.
+
+admin.users_login_conflict
+This login is already in use.
+Ten login jest już zajęty.
+Это имя пользователя уже занято.
+Бұл пайдаланушы аты қолданыста.
+
+admin.roles_back
+Back to roles
+Wróć do ról
+Вернуться к ролям
+Рөлдерге оралу
+
+admin.roles_actions
+Role actions
+Działania dotyczące roli
+Действия с ролью
+Рөл әрекеттері
+
+admin.roles_delegation_details
+Delegation details
+Szczegóły delegowania
+Условия делегирования
+Өкілеттік беру шарттары
+
+admin.assignees_apply
+Save assignments
+Zapisz przypisania
+Сохранить назначения
+Тағайындауларды сақтау

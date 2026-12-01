@@ -42,15 +42,13 @@ func TestAdminSignInBrowserIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 110*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, nodeExecutable, "../../../web/tests/admin-signin.mjs")
-	code := bootstrapCode(t, f.state.db, f.state.secret)
 	command.Env = append(os.Environ(),
 		"QA_ADMIN_ORIGIN="+f.server.URL,
 		"QA_ADMIN_LOGIN="+bootstrapTestLogin,
 		"QA_ADMIN_PASSWORD="+bootstrapTestPassphrase,
-		"QA_ADMIN_CODE="+code,
 	)
 	output, err := command.CombinedOutput()
-	diagnostic := strings.NewReplacer(bootstrapTestPassphrase, "[password]", code, "[code]").Replace(string(output))
+	diagnostic := strings.ReplaceAll(string(output), bootstrapTestPassphrase, "[password]")
 	if err != nil {
 		t.Fatalf("Administration browser verification: %v: %s", err, diagnostic)
 	}
@@ -60,7 +58,8 @@ func TestAdminSignInBrowserIntegration(t *testing.T) {
 	requireNoError(t, f.state.db.QueryRow(`SELECT
  count(*) FILTER (WHERE revoked_at IS NULL), count(*) FILTER (WHERE revoked_at IS NOT NULL)
  FROM public.sessions WHERE kind='full'`).Scan(&active, &revoked))
-	if active != 0 || revoked != 3 {
+	// The author and editor signed out. The administrator rotated one session and signed out of its replacement.
+	if active != 0 || revoked != 4 {
 		t.Fatalf("logout storage state: active full=%d revoked full=%d", active, revoked)
 	}
 }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
 import type { RoleGrant, RoleGrantOption } from '~/utils/admin-access'
-import { collectionName, coversGrant, fieldName, grantFromCover, groupRules, operationName, ruleDomain, ruleKey, ruleScope } from '~/utils/admin-role-rules'
+import { collectionName, coversGrant, fieldName, grantDetails, grantFromCover, groupRules, operationName, ruleDomain, ruleKey, ruleScope } from '~/utils/admin-role-rules'
 
 const props = defineProps<{
   options: RoleGrantOption[]
@@ -113,18 +113,8 @@ function ruleCollection(grant: RoleGrant) {
   return type ? collectionName(type, props.translate) : grant.type_id
 }
 
-function grantDetails(grant: RoleGrant) {
-  const fields = grant.field_ids?.map(id => {
-    const key = props.options.find(cover => cover.type_id === grant.type_id &&
-      cover.fields?.some(field => field.id === id))?.fields?.find(field => field.id === id)?.key
-    return key ? fieldName(key, props.translate) : id
-  })
-  const delegates = grant.delegate_operations?.map(operation => operationName(operation, props.translate))
-  return [...fields ?? [], ...delegates ?? [],
-    grant.object_ceiling && props.translate(`admin.role_rule_scope_${grant.object_ceiling}`),
-    grant.can_delegate && props.translate('admin.roles_allow_delegation'),
-    grant.may_delegate_content && props.translate('admin.roles_allow_delegable_content'),
-  ].filter(Boolean).join(' · ')
+function details(grant: RoleGrant) {
+  return grantDetails(grant, props.options, props.translate)
 }
 </script>
 
@@ -168,8 +158,8 @@ function grantDetails(grant: RoleGrant) {
               :aria-label="`${translate('admin.role_rule_configure')}: ${operationName(rule.operation, translate)} · ${ruleScope(rule, ruleCollection(rule), translate)}`"
               :aria-expanded="expanded === key" @click="showDetails(key)"
             >{{ translate('admin.role_rule_configure') }}</button>
-            <small v-if="expanded !== key && grantDetails(selected.get(key)!)" class="rule-detail">
-              {{ grantDetails(selected.get(key)!) }}
+            <small v-if="expanded !== key && details(selected.get(key)!)" class="rule-detail">
+              {{ details(selected.get(key)!) }}
             </small>
           </template>
           <div v-if="expanded === key && expandedGrant && activeCover" class="rule-options">
@@ -229,18 +219,19 @@ function grantDetails(grant: RoleGrant) {
 .rule-filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); }
 .rule-filter { max-inline-size: 28rem; }
 .role-rules :is(button, select) { box-sizing: border-box; min-block-size: 44px; max-inline-size: 100%; border: 1px solid var(--admin-border); border-radius: .4rem; padding: .5rem .75rem; background: var(--admin-card); color: var(--admin-text); font: inherit; }
-.role-rules fieldset { min-inline-size: 0; margin: 0; border: 1px solid var(--admin-border); border-radius: .4rem; }
+.role-rules fieldset { min-inline-size: 0; margin: 0; padding: .5rem 0; border: 0; }
+.role-rules legend { padding: 0; font-weight: 650; }
 .role-rules :focus-visible { outline: 3px solid var(--admin-focus); outline-offset: 2px; }
-.role-rules .rule-group { margin-block: 0; }
+.role-rules .rule-group { margin-block: .75rem 0; }
 .rule-rows { display: grid; gap: 0; list-style: none; margin: 0; padding: 0; }
 .rule-row { display: grid; gap: .25rem .5rem; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
-.rule-row + .rule-row { border-block-start: 1px solid var(--admin-border); }
+.rule-row + .rule-row { border-block-start: 1px solid var(--admin-divider); }
 .rule-toggle { display: flex; align-items: center; gap: .5rem; min-block-size: 44px; min-inline-size: 0; overflow-wrap: anywhere; }
 .rule-toggle input { flex: none; inline-size: 1.125rem; min-block-size: 0; block-size: 1.125rem; margin: .25rem; accent-color: var(--admin-action); }
 .rule-detail { color: var(--admin-muted); }
-.rule-configure { margin-block: .25rem; }
+.role-rules .rule-configure { margin-block: .25rem; border-color: transparent; color: var(--admin-action); }
 .rule-detail, .rule-options { grid-column: 1 / -1; padding-inline-start: 1.875rem; }
-.rule-options { padding-block-end: .5rem; }
+.rule-options { margin-block-end: .5rem; padding: .5rem 1rem; background: var(--admin-tint); border-inline-start: 2px solid var(--admin-action); }
 .rule-options p { margin: 0; }
 .rule-field-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); gap: .25rem .75rem; }
 @media (max-width: 36rem) {

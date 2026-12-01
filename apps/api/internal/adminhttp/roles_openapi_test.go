@@ -2,6 +2,7 @@ package adminhttp
 
 import (
 	"encoding/json"
+	"maps"
 	"slices"
 	"testing"
 
@@ -9,6 +10,8 @@ import (
 )
 
 const expectedRolesTag = "roles"
+
+var requiredRoleReadFields = []string{"grants", "id", "name", "state", "version"}
 
 func TestPrivateRolesContract(t *testing.T) {
 	doc, _ := readPrivateDocument(t)
@@ -26,7 +29,8 @@ func TestPrivateRolesContract(t *testing.T) {
 		t.Fatal("role edit promises cookie mutation")
 	}
 	role := doc.Components.Schemas[roleSchema]
-	if len(role.Properties) != 7 || *role.Properties["grants"].MaxItems != 64 {
+	allowed := append([]string{"collection_keys", "display_names", "field_keys"}, requiredRoleReadFields...)
+	if !slices.Equal(slices.Sorted(maps.Keys(role.Properties)), allowed) || *role.Properties["grants"].MaxItems != 64 {
 		t.Fatal("safe role projection or policy cap drifted")
 	}
 	for _, name := range []string{roleSchema, "RoleMembershipOption"} {
@@ -40,25 +44,46 @@ func TestPrivateRolesContract(t *testing.T) {
 	if len(methods) != 1 || methods["post"].OperationID != roleDisplayNameOperation {
 		t.Fatal("role display name command drifted")
 	}
-	assertRoleCollectionKeyContract(t, doc)
+	assertRoleMetadataContract(t, doc)
 }
 
-func assertRoleCollectionKeyContract(t *testing.T, doc privateDocument) {
+func assertRoleMetadataContract(t *testing.T, doc privateDocument) {
 	t.Helper()
-	const field = "collection_keys"
+	const collectionKeys = "collection_keys"
+	const fieldKeys = "field_keys"
 	role := doc.Components.Schemas["Role"]
-	keys := role.Properties[field]
+	keys := role.Properties[collectionKeys]
 	if keys == nil {
 		t.Fatal("role response omits collection keys")
 	}
 	values, ok := keys.AdditionalProperties.(*huma.Schema)
-	if keys.Type != huma.TypeObject || !ok || values.Type != huma.TypeString || slices.Contains(role.Required, field) {
+	if keys.Type != huma.TypeObject || !ok || values.Type != huma.TypeString || slices.Contains(role.Required, collectionKeys) {
 		t.Fatal("collection keys must be an optional string map on read")
 	}
+	assertRoleFieldKeySchema(t, role, fieldKeys)
 	for _, operation := range []string{createRoleOperation, editRoleOperation} {
-		if _, ok := doc.Components.Schemas[operation+"Request"].Properties[field]; ok {
-			t.Fatal("collection keys exposed in role write schema", operation)
+		properties := doc.Components.Schemas[operation+"Request"].Properties
+		for _, field := range []string{collectionKeys, fieldKeys} {
+			if _, ok := properties[field]; ok {
+				t.Fatal("read-only metadata present in role write schema", operation, field)
+			}
 		}
+	}
+}
+
+func assertRoleFieldKeySchema(t *testing.T, role *huma.Schema, field string) {
+	t.Helper()
+	fields := role.Properties[field]
+	if fields == nil || fields.Type != huma.TypeObject || slices.Contains(role.Required, field) {
+		t.Fatal("field keys must be an optional map grouped by collection on read")
+	}
+	group, ok := fields.AdditionalProperties.(*huma.Schema)
+	if !ok || group.Type != huma.TypeObject {
+		t.Fatal("collection field keys must be an object")
+	}
+	key, ok := group.AdditionalProperties.(*huma.Schema)
+	if !ok || key.Type != huma.TypeString {
+		t.Fatal("field keys must be strings")
 	}
 }
 

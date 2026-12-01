@@ -43,9 +43,7 @@ RUN ["/ruff", "check", "--no-cache", "scripts"]
 FROM dhi.io/node:26.13.1-alpine3.24-dev AS duplicates-build
 RUN apk add --no-cache --upgrade 'libcrypto3>=3.5.9-r1' 'libssl3>=3.5.9-r1'
 ENV NUXT_TELEMETRY_DISABLED=1
-RUN npm install --global --ignore-scripts --prefix /opt/build-npm npm@11.21.2
-ENV PATH=/opt/build-npm/bin:${PATH}
-RUN test "$(npm --version)" = "11.21.2"
+RUN test "$(npm --version)" = "11.21.3"
 USER node
 WORKDIR /home/node
 COPY --chown=node:node infrastructure/quality/package.json infrastructure/quality/package-lock.json ./

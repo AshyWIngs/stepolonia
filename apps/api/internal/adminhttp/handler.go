@@ -23,14 +23,10 @@ import (
 // AuthService is the private transport's authenticated transaction boundary.
 type AuthService interface {
 	NewPreauthFor(context.Context, identity.AuthRequest) (identity.SessionTokens, error)
-	RotateCSRF(context.Context, string, string) (identity.SessionTokens, error)
+	SessionCSRF(context.Context, string, string) (identity.SessionTokens, error)
 	Login(context.Context, identity.AuthRequest, string, string) (identity.SessionTokens, error)
-	VerifyMFA(context.Context, identity.AuthRequest, string) (identity.SessionTokens, error)
-	StepUp(context.Context, identity.AuthRequest, string, string) (identity.SessionTokens, error)
+	StepUp(context.Context, identity.AuthRequest, string) (identity.SessionTokens, error)
 	Logout(context.Context, identity.AuthRequest, string) error
-	Recover(context.Context, identity.AuthRequest, string, string, string) (identity.RecoveryEnrollment, error)
-	CompleteRecovery(context.Context, identity.AuthRequest, string) ([]string, error)
-	CancelRecovery(context.Context, identity.AuthRequest) error
 }
 
 var _ AuthService = (*identity.AuthService)(nil)
@@ -67,13 +63,16 @@ func NewHandlerWithEditors(cfg Config, service AuthService, editor DraftEditor, 
 
 const maxCredentialBodyBytes = 4096
 
-const credentialCodeField = "code"
+const credentialPasswordField = "password"
+
+type passwordSignInInput struct {
+	Login    string `json:"login"`
+	Password string `json:"password"`
+}
 
 type credentials struct {
 	Login           string `json:"login"`
 	Password        string `json:"password"`
-	Code            string `json:"code"`
-	Token           string `json:"token"`
 	ExpectedVersion int64  `json:"expected_version"`
 }
 
@@ -85,14 +84,9 @@ const (
 )
 
 const (
-	csrfOperation               = "authCSRF"
-	stepUpOperation             = "authStepUp"
-	logoutOperation             = "authLogout"
-	recoverOperation            = "authRecover"
-	completeRecoveryOperation   = "authCompleteRecovery"
-	cancelRecoveryOperation     = "authCancelRecovery"
-	startEnrollmentOperation    = "authStartEnrollment"
-	completeEnrollmentOperation = "authCompleteEnrollment"
+	csrfOperation   = "authCSRF"
+	stepUpOperation = "authStepUp"
+	logoutOperation = "authLogout"
 )
 
 type route struct {
@@ -109,24 +103,12 @@ type route struct {
 
 // Route metadata is shared by dispatch and the private OpenAPI generator.
 var routes = map[string]route{
-	csrfPath: {kind: "", method: http.MethodGet, operationID: csrfOperation, summary: "Create or rotate a CSRF token", response: csrfSessionResponseSchema,
-		description: "Without session cookies, creates a five-minute preauth session. With exactly one valid session cookie, rotates its CSRF token and returns the verified session kind without replacing the cookie. A rejected session cookie is cleared on 401 and the browser can retry once to start preauth. Start here before login or recovery; use the returned token in the next POST and retain the browser-managed cookie."},
-	loginPath: {kind: preauthKind, fields: "login,password", method: http.MethodPost, operationID: "authLogin", summary: "Verify the password and begin MFA", response: csrfResponseSchema,
-		description: "Requires a preauth session and its CSRF token. A successful password check replaces preauth with a five-minute restricted login session; it does not grant full access. Submit a fresh TOTP to MFA verification with the returned CSRF token."},
-	"/mfa/verify": {kind: loginKind, fields: credentialCodeField, method: http.MethodPost, operationID: "authVerifyMFA", summary: "Complete login with a TOTP", response: csrfResponseSchema,
-		description: "Requires a restricted login session. A valid unused TOTP replaces it with a full session and rotates CSRF. A full session uses the installation lifetime policy at sign-in, which defaults to 12 hours absolute and 30 minutes idle. Strong authentication stays fresh for five minutes from this successful MFA. Invalid, expired or replayed factors do not grant access."},
-	"/step-up": {kind: fullKind, fields: "password,code", method: http.MethodPost, operationID: stepUpOperation, summary: "Refresh strong authentication", response: csrfResponseSchema,
-		description: "Requires a full session, its current CSRF token, password and a fresh TOTP. Success rotates the full session and records five-minute authentication freshness for sensitive actions, retaining the original absolute expiry and idle timeout."},
-	"/recovery": {kind: preauthKind, fields: "login,password,code", method: http.MethodPost, operationID: recoverOperation, summary: "Reserve recovery and enroll a replacement factor", response: "RecoveryEnrollment",
-		description: "Requires preauth, password and an unused recovery code. Returns a pending TOTP seed and a ten-minute restricted recovery session, not full access. Enroll the seed locally, then confirm a fresh TOTP through recovery completion. A pending reservation prevents concurrent use; cancellation releases it."},
-	"/recovery/complete": {kind: recoveryKind, fields: credentialCodeField, method: http.MethodPost, operationID: completeRecoveryOperation, summary: "Confirm the replacement factor", response: recoveryCodesSchema,
-		description: "Requires the restricted recovery session and a TOTP from its pending seed. Atomically replaces factors, consumes the reserved recovery code, revokes sessions and returns ten new recovery codes once. Store them securely; browser cookies are cleared and a new login is required."},
-	"/recovery/cancel": {kind: recoveryKind, method: http.MethodPost, operationID: cancelRecoveryOperation, summary: "Cancel pending factor recovery",
-		description: "Requires the restricted recovery session and CSRF token. Send an empty JSON object. Ends the reservation without replacing factors, revokes the recovery session and clears browser session cookies."},
-	enrollmentPath: {kind: preauthKind, fields: "token,password", method: http.MethodPost, operationID: startEnrollmentOperation, summary: "Begin the invited user's factor enrollment", response: "Enrollment",
-		description: "Requires preauth and its CSRF token. A valid unexpired one-time onboarding token and a new password create a restricted enrollment session lasting at most ten minutes and bounded by the original token expiry and return its own pending TOTP seed. This consumes the token and does not grant administration access. Confirm the seed through enrollment completion before expiry; if interrupted, an authorized issuer must reissue the token."},
-	enrollmentCompletePath: {kind: enrollmentKind, fields: credentialCodeField, method: http.MethodPost, operationID: completeEnrollmentOperation, summary: "Confirm the invited user's own factor", response: recoveryCodesSchema,
-		description: "Requires the restricted enrollment session and a fresh TOTP from its pending seed. Success commits the password, TOTP and ten recovery codes, clears all browser session cookies and leaves the account disabled without roles or administration access. Activation and assignment require separate authorized commands."},
+	csrfPath: {kind: "", method: http.MethodGet, operationID: csrfOperation, summary: "Get a session CSRF token", response: csrfSessionResponseSchema,
+		description: "Without session cookies, creates a five-minute preauth session. With exactly one valid session cookie, returns its kind and a CSRF token without replacing the cookie. Preauth tokens rotate on retrieval. Full sessions share one CSRF token across tabs until the session is replaced. A rejected session cookie is cleared on 401 and the browser can retry once to start preauth. Use the returned token in the next POST and retain the browser-managed cookie."},
+	loginPath: {kind: preauthKind, fields: requestFields(passwordSignInInput{}), method: http.MethodPost, operationID: "authLogin", summary: "Sign in with a password", response: csrfResponseSchema,
+		description: "Requires a preauth session and its CSRF token. A successful password check replaces preauth with a full session, rotates CSRF and records five minutes of password freshness. The full session uses the installation lifetime policy at sign-in, which defaults to 12 hours absolute and 30 minutes idle."},
+	"/step-up": {kind: fullKind, fields: credentialPasswordField, method: http.MethodPost, operationID: stepUpOperation, summary: "Confirm the password again", response: csrfResponseSchema,
+		description: "Requires a full session, its current CSRF token and the account password. Success rotates the full session and records five minutes of password freshness for sensitive actions, retaining the original absolute expiry and idle timeout."},
 	logoutPath: {method: http.MethodPost, operationID: logoutOperation, summary: "Revoke the current session",
 		description: "Requires exactly one session cookie of any supported kind and its CSRF token. Send an empty JSON object. Revokes that session and clears browser cookies; expired credentials return 401 and clear cookies only after the POST, JSON and CSRF-header boundary succeeds."},
 }
@@ -260,7 +242,7 @@ func (h *handler) dispatch(w http.ResponseWriter, r *http.Request, rt route, tar
 		writeError(w, err)
 		return
 	}
-	if isOnboardingRoute(path) || isLifecycleRoute(path) {
+	if isLifecycleRoute(path) {
 		if !attachRequestID(w, &req) {
 			return
 		}
@@ -270,7 +252,7 @@ func (h *handler) dispatch(w http.ResponseWriter, r *http.Request, rt route, tar
 		return
 	}
 	if userID != "" || path == usersPath {
-		h.executeUser(w, r, path, userID, req, input)
+		h.executeCreateUser(w, r, req, input)
 		return
 	}
 	h.execute(w, r, path, kind, req, input)
@@ -413,31 +395,8 @@ func (h *handler) execute(w http.ResponseWriter, r *http.Request, path, kind str
 	switch path {
 	case loginPath:
 		tokens, err = h.service.Login(r.Context(), req, input.Login, input.Password)
-	case "/mfa/verify":
-		tokens, err = h.service.VerifyMFA(r.Context(), req, input.Code)
 	case "/step-up":
-		tokens, err = h.service.StepUp(r.Context(), req, input.Password, input.Code)
-	case enrollmentPath, enrollmentCompletePath:
-		h.executeEnrollment(w, r, path, req, input)
-		return
-	case "/recovery":
-		var out identity.RecoveryEnrollment
-		out, err = h.service.Recover(r.Context(), req, input.Login, input.Password, input.Code)
-		if err == nil {
-			setSession(w, out.SessionTokens)
-			respond(w, recoveryEnrollmentResponse{CSRFToken: out.CSRF, Secret: out.Secret})
-			return
-		}
-	case "/recovery/complete":
-		var codes []string
-		codes, err = h.service.CompleteRecovery(r.Context(), req, input.Code)
-		if err == nil {
-			clearCookies(w)
-			respond(w, recoveryCodesResponse{RecoveryCodes: codes})
-			return
-		}
-	case "/recovery/cancel":
-		err = h.service.CancelRecovery(r.Context(), req)
+		tokens, err = h.service.StepUp(r.Context(), req, input.Password)
 	case logoutPath:
 		err = h.service.Logout(r.Context(), req, kind)
 	}
@@ -473,7 +432,7 @@ func (h *handler) csrf(w http.ResponseWriter, r *http.Request, ip string) {
 			setSession(w, out)
 		}
 	} else if err == nil {
-		out, err = h.service.RotateCSRF(r.Context(), token, kind)
+		out, err = h.service.SessionCSRF(r.Context(), token, kind)
 		if errors.Is(err, identity.ErrAuthenticationRequired) {
 			clearCookie(w, cookieNames[kind])
 		}
@@ -486,14 +445,11 @@ func (h *handler) csrf(w http.ResponseWriter, r *http.Request, ip string) {
 }
 
 const (
-	preauthKind    = "preauth"
-	loginKind      = "login"
-	fullKind       = "full"
-	recoveryKind   = "recovery"
-	enrollmentKind = "enrollment"
+	preauthKind = "preauth"
+	fullKind    = "full"
 )
 
-var cookieNames = map[string]string{fullKind: "__Host-sp_session", preauthKind: "__Host-sp_preauth", loginKind: "__Host-sp_login", recoveryKind: "__Host-sp_recovery", enrollmentKind: "__Host-sp_enrollment"}
+var cookieNames = map[string]string{fullKind: "__Host-sp_session", preauthKind: "__Host-sp_preauth"}
 
 func noSessionCookies(r *http.Request) bool {
 	for _, cookie := range r.Cookies() {

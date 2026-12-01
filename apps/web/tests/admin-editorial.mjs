@@ -41,7 +41,7 @@ export async function verifyContentWorkflow(page, context, { type, namespace, la
   if (type === 'event') await addSecondTranslation(page, editor, id)
   else await interruptPublicationRefresh(page, type, id)
   await editor.getByRole('button', { name: 'Publish translations', exact: true }).click()
-  const publish = editor.getByRole('region', { name: 'Publish the selected translations?', exact: true })
+  const publish = editor.getByRole('dialog', { name: 'Publish the selected translations?', exact: true })
   if (type === 'event') {
     await publish.getByRole('checkbox', { name: 'Polski', exact: true }).uncheck()
     await publish.getByRole('checkbox', { name: 'English', exact: true }).check()
@@ -50,6 +50,8 @@ export async function verifyContentWorkflow(page, context, { type, namespace, la
   else await reconcilePublishedArticle(editor, publish)
   const link = editor.getByRole('link', { name: 'English', exact: true })
   await link.waitFor()
+  await editor.getByText('Published: English', { exact: true }).waitFor()
+  await editor.getByRole('heading', { name: type === 'event' ? 'Warsztaty społeczne' : title, level: 1, exact: true }).waitFor()
   assert.equal(await link.getAttribute('href'), publicPath)
   await assertPublishedDraft(request, apiPath, publicPath, title)
   if (type === 'event') {
@@ -75,11 +77,20 @@ export async function verifyContentWorkflow(page, context, { type, namespace, la
 }
 
 function confirmRemoval(editor) {
-  const removal = editor.getByRole('region', { name: 'Remove this publication and clear readiness?', exact: true })
-  return removal.getByRole('button', { name: 'Confirm', exact: true }).click()
+  const removal = editor.getByRole('dialog', { name: 'Remove this publication and clear readiness?', exact: true })
+  return removal.getByRole('button', { name: 'Unpublish', exact: true }).click()
 }
 
 async function verifyUnconfirmedRemoval(page, editor, id) {
+  const removal = editor.getByRole('dialog', { name: 'Remove this publication and clear readiness?', exact: true })
+  const cancel = removal.getByRole('button', { name: 'Cancel', exact: true })
+  await cancel.waitFor()
+  assert.ok(await cancel.evaluate(element => document.activeElement === element))
+  await page.keyboard.press('Escape')
+  await removal.waitFor({ state: 'hidden' })
+  const unpublish = editor.getByRole('button', { name: 'Unpublish', exact: true })
+  assert.ok(await unpublish.evaluate(element => document.activeElement === element))
+  await unpublish.click()
   await page.setViewportSize({ width: 1440, height: 900 })
   await page.route(`**/api/v1/admin/content/event/${id}/unpublish`, async (route) => {
     const committed = await route.fetch()
@@ -138,13 +149,15 @@ async function publishOtherTranslation(page, editor, id, request, polishPath, en
   const language = editor.getByLabel('Language', { exact: true })
   await language.selectOption('en')
   await editor.getByLabel(/^Title(?: \(|$)/).fill('Unpublished headline')
+  await editor.getByText('Translations published.', { exact: true }).waitFor({ state: 'hidden' })
+  await editor.getByRole('link', { name: 'English', exact: true }).waitFor()
   const saved = waitForContentMutation(page, `/api/v1/admin/content/event/${id}`, 'PATCH', 200)
   await editor.getByRole('button', { name: 'Save draft', exact: true }).click()
   await editor.getByText('Draft saved.', { exact: true }).waitFor()
   await recordReadyUnpublishedChange(page, editor, id, await saved)
   await language.selectOption('pl')
   await editor.getByRole('button', { name: 'Publish translations', exact: true }).click()
-  const publish = editor.getByRole('region', { name: 'Publish the selected translations?', exact: true })
+  const publish = editor.getByRole('dialog', { name: 'Publish the selected translations?', exact: true })
   assert.equal(await publish.getByRole('checkbox', { name: 'Polski', exact: true }).isChecked(), true)
   assert.equal(await publish.getByRole('checkbox', { name: 'English', exact: true }).isChecked(), false)
   await losePublicationResponse(page, id, publish, editor)
@@ -184,7 +197,6 @@ async function losePublicationResponse(page, itemID, publish, editor) {
 }
 
 async function recordReadyUnpublishedChange(page, editor, itemID, saved) {
-  // Reuse the live token. Reading /auth/csrf rotates it out from under the open editor.
   const csrf = await saved.request().headerValue('x-csrf-token')
   assert.ok(csrf, 'The saved draft used a live CSRF token')
   const draft = await saved.json()
@@ -198,6 +210,8 @@ async function recordReadyUnpublishedChange(page, editor, itemID, saved) {
   await editor.getByRole('button', { name: 'Back to drafts', exact: true }).click()
   await page.getByRole('button', { name: /^Unpublished headline(?: |$)/u }).click()
   await editor.getByText('This translation is ready.', { exact: true }).waitFor()
+  await editor.getByRole('heading', { name: 'Unpublished headline', level: 1, exact: true }).waitFor()
+  await editor.getByText('Readers see the last published version until you publish changes.', { exact: true }).waitFor()
 }
 
 async function verifyIncompletePublication(editor, save, body) {
@@ -232,6 +246,7 @@ async function addSecondTranslation(page, editor, id) {
 }
 
 async function assertEditorLayouts(page, editor) {
+  const previousViewport = page.viewportSize()
   const verifyViewport = async (width, height) => {
     await page.setViewportSize({ width, height })
     const verifyTheme = async value => {
@@ -239,6 +254,11 @@ async function assertEditorLayouts(page, editor) {
       await assertTheme(page, value, value)
       await assertFit(page)
       assert.ok(await editor.getByRole('button', { name: 'Save draft', exact: true }).isVisible())
+      if (width === 390) {
+        await page.evaluate(() => scrollTo(0, 0))
+        const title = await editor.getByLabel(/^Title(?: \(|$)/).boundingBox()
+        assert.ok(title && title.y >= 0 && title.y + title.height <= height, 'A mobile editor can reach the title without scrolling')
+      }
       console.log(`Draft editor visible at ${width}×${height} in ${value} mode`)
     }
     await verifyTheme('light')
@@ -249,6 +269,7 @@ async function assertEditorLayouts(page, editor) {
   await verifyViewport(390, 844)
   await page.setViewportSize({ width: 320, height: 844 })
   await assertFit(page)
+  if (previousViewport) await page.setViewportSize(previousViewport)
 }
 
 async function assertPolishDraft(locale, title, expected) {
@@ -266,13 +287,12 @@ async function switchLanguageWithUnsavedDraft(page, title, expected) {
   assert.equal(await title.inputValue(), expected)
 }
 
-async function assertTitleAddresses(page, editor, locale, title, id, original) {
+async function assertTitleAddresses(page, editor, locale, title, id) {
   const save = editor.getByRole('button', { name: 'Zapisz szkic', exact: true })
   const samples = [
     ['ru', 'Весенний праздник', 'vesenniy-prazdnik'],
     ['kk', 'Қазақша сөз', 'qazaqsha-soz'],
     ['pl', '🌿', 'item'],
-    ['pl', original, 'spacer-po-allmaty'],
   ]
   assert.equal(await editor.getByLabel(/^Adres URL/u).count(), 0)
   await eachInOrder(samples, async ([code, text, slug]) => {
@@ -283,7 +303,67 @@ async function assertTitleAddresses(page, editor, locale, title, id, original) {
   })
 }
 
+async function reopenPolishDraftInRussian(page, id, original) {
+  await selectInterfaceLanguage(page, 'ru')
+  const editor = page.getByRole('region', { name: 'Редактор черновика', exact: true })
+  const language = editor.getByLabel('Язык', { exact: true })
+  const title = editor.getByLabel(/^Заголовок/u)
+  await language.selectOption('ru')
+  assert.equal(await title.inputValue(), 'Весенний праздник')
+  await language.selectOption('pl')
+  await title.fill(original)
+  await assertSavedAddress(page, 'article', id, editor.getByRole('button', { name: 'Сохранить черновик', exact: true }), 'pl', 'spacer-po-allmaty')
+  await editor.getByText('Черновик сохранён.', { exact: true }).waitFor()
+  const selectedRow = page.getByRole('button', { name: /Spacer po Ałmaty.*Polski.*Не опубликовано/u })
+  assert.equal(await selectedRow.getAttribute('aria-current'), 'true')
+  await editor.getByRole('button', { name: 'К списку черновиков', exact: true }).click()
+  await page.getByRole('button', { name: /Portal workflow verification/u }).waitFor()
+  await page.getByRole('button', { name: /Spacer po Ałmaty.*Polski.*Не опубликовано/u }).click()
+  await assertPolishDraft(language, title, original)
+  await selectInterfaceLanguage(page, 'pl')
+}
+
+async function verifyDraftHistory(page, editor, locale, title, id, savedTitle, row) {
+  await page.waitForURL(url => url.searchParams.get('draft') === id)
+  const draftURL = page.url()
+  const reading = page.waitForResponse(response =>
+    new URL(response.url()).pathname === `/api/v1/admin/content/article/${id}` &&
+    response.request().method() === 'GET' && response.ok())
+  await page.reload()
+  await reading
+  await assertPolishDraft(locale, title, savedTitle)
+
+  const unsavedTitle = 'Próba bez zapisu'
+  await title.fill(unsavedTitle)
+  await page.goBack()
+  const leave = page.getByRole('dialog')
+  await leave.getByRole('button', { name: 'Wróć do edycji', exact: true }).click()
+  await page.waitForURL(draftURL)
+  await assertPolishDraft(locale, title, unsavedTitle)
+
+  await page.goBack()
+  await leave.getByRole('button', { name: 'Odrzuć zmiany', exact: true }).click()
+  await editor.waitFor({ state: 'hidden' })
+  await page.waitForFunction(itemID => document.activeElement?.closest('[data-item-id]')?.getAttribute('data-item-id') === itemID, id)
+  assert.ok(await row.evaluate(element => element === document.activeElement))
+  await page.goForward()
+  await page.waitForURL(draftURL)
+  await assertPolishDraft(locale, title, savedTitle)
+}
+
+async function verifyDiscardNavigation(page, title, settings, leave) {
+  await title.fill('Niezapisana zmiana')
+  const sections = page.getByRole('button', { name: 'Sekcje', exact: true })
+  if (await sections.getAttribute('aria-expanded') === 'false') await sections.click()
+  await settings.click()
+  await leave.getByRole('button', { name: 'Odrzuć zmiany', exact: true }).click()
+  await page.getByRole('heading', { name: 'Informacje o portalu', level: 1, exact: true }).waitFor()
+  await selectInterfaceLanguage(page, 'en')
+  await heading(page, 'Portal details').waitFor()
+}
+
 export async function verifyEditorialNavigation(page) {
+  const viewport = page.viewportSize()
   await selectInterfaceLanguage(page, 'pl')
   await openSection(page, 'Materiały')
   await collectionButton(page, 'content', 'Artykuł').click()
@@ -296,10 +376,8 @@ export async function verifyEditorialNavigation(page) {
   const original = 'Spacer po Ałmaty'
   const updated = 'Jesienny spacer po Ałmaty'
   await locale.waitFor()
-  await assertTitleAddresses(page, editor, locale, title, id, original)
-  await editor.getByRole('button', { name: 'Wróć do szkiców', exact: true }).click()
-  await page.getByRole('button', { name: /Portal workflow verification/u }).waitFor()
-  await page.getByRole('button', { name: /Spacer po Ałmaty.*Polski.*Brak publikacji/u }).click()
+  await assertTitleAddresses(page, editor, locale, title, id)
+  await reopenPolishDraftInRussian(page, id, original)
   await assertPolishDraft(locale, title, original)
   await locale.selectOption('en')
   assert.equal(await title.inputValue(), '')
@@ -310,6 +388,8 @@ export async function verifyEditorialNavigation(page) {
   await page.setViewportSize({ width: 390, height: 844 })
   await title.fill(updated)
   await switchLanguageWithUnsavedDraft(page, title, updated)
+  await editor.getByText('Niezapisane zmiany', { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Sekcje', exact: true }).click()
   const settings = page.getByRole('button', { name: 'Ustawienia portalu', exact: true })
   await settings.click()
   const leave = page.getByRole('dialog')
@@ -326,11 +406,7 @@ export async function verifyEditorialNavigation(page) {
   await row.click()
   await assertPolishDraft(locale, title, updated)
   await editor.getByText('Brak opublikowanych tłumaczeń.', { exact: true }).waitFor()
-
-  await title.fill('Niezapisana zmiana')
-  await settings.click()
-  await leave.getByRole('button', { name: 'Odrzuć zmiany', exact: true }).click()
-  await page.getByRole('heading', { name: 'Informacje o portalu', level: 1, exact: true }).waitFor()
-  await selectInterfaceLanguage(page, 'en')
-  await heading(page, 'Portal details').waitFor()
+  await verifyDraftHistory(page, editor, locale, title, id, updated, row)
+  await verifyDiscardNavigation(page, title, settings, leave)
+  await page.setViewportSize(viewport)
 }

@@ -31,6 +31,13 @@ type DraftPage struct {
 	NextOffset *int           `json:"next_offset"`
 }
 
+const MaxDraftTitleQueryChars = 120
+
+type DraftListQuery struct {
+	Limit, Offset int
+	Title, ItemID string
+}
+
 // DraftListPresentation carries the renderer and locale constraints owned by content.
 type DraftListPresentation struct {
 	RendererNamespaces []string
@@ -39,8 +46,8 @@ type DraftListPresentation struct {
 }
 
 // ReadDraftPage scopes items before pagination and projects only authorized titles.
-func (s *AuthService) ReadDraftPage(ctx context.Context, req AuthRequest, typeKey string, limit, offset int, presentation DraftListPresentation) (DraftPage, error) {
-	if !validDraftPage(limit, offset) {
+func (s *AuthService) ReadDraftPage(ctx context.Context, req AuthRequest, typeKey string, query DraftListQuery, presentation DraftListPresentation) (DraftPage, error) {
+	if !validDraftPage(query.Limit, query.Offset) {
 		return DraftPage{}, ErrValidation
 	}
 	var page DraftPage
@@ -49,7 +56,7 @@ func (s *AuthService) ReadDraftPage(ctx context.Context, req AuthRequest, typeKe
 		if err != nil {
 			return err
 		}
-		page, err = readDraftPage(ctx, tx, session.user, scope, limit, offset, presentation)
+		page, err = readDraftPage(ctx, tx, session.user, scope, query, presentation)
 		return err
 	})
 	if err != nil {
@@ -91,13 +98,15 @@ func draftListScope(ctx context.Context, tx *sql.Tx, userID, typeKey string) (dr
 	return scope, err
 }
 
-const draftPageQuery = `WITH page AS MATERIALIZED (
+const draftPageQuery = `WITH page AS NOT MATERIALIZED (
  SELECT i.id,i.type_id,d.schema_no,i.version,i.published_id,(assignment.item_id IS NOT NULL) AS assigned
  FROM public.content_items i
  JOIN public.content_drafts d ON d.item_id=i.id AND d.type_id=i.type_id
  LEFT JOIN public.content_item_assignments assignment ON assignment.item_id=i.id AND assignment.user_id=$3
  WHERE i.type_id=$1 AND ($2::boolean OR assignment.item_id IS NOT NULL)
- ORDER BY i.id LIMIT $4 OFFSET $5
+   AND (NULLIF($12,'') IS NULL OR i.id=NULLIF($12,'')::uuid)
+ ORDER BY i.id LIMIT CASE WHEN $11='' THEN $4::integer END
+ OFFSET CASE WHEN $11='' THEN $5::integer ELSE 0 END
  ), title_grants AS (
  SELECT f.field_id,g.object_scope
  FROM public.role_grants g
@@ -138,19 +147,24 @@ const draftPageQuery = `WITH page AS MATERIALIZED (
      ORDER BY l.locale_code LIMIT $9
    ) visible
  ) published ON true
- ORDER BY page.id`
+ WHERE ($12='' OR titles.values IS NOT NULL)
+   AND ($11='' OR EXISTS (SELECT 1 FROM jsonb_each_text(titles.values) AS title(locale,value)
+     WHERE strpos(lower(title.value),lower($11))>0))
+ ORDER BY page.id
+ LIMIT CASE WHEN $11<>'' THEN $4::integer END
+ OFFSET CASE WHEN $11<>'' THEN $5::integer ELSE 0 END`
 
-func readDraftPage(ctx context.Context, tx *sql.Tx, userID string, scope draftPageScope, limit, offset int, presentation DraftListPresentation) (DraftPage, error) {
-	rows, err := tx.QueryContext(ctx, draftPageQuery, scope.typeID, scope.anyItem, userID, limit+1, offset, OpContentRead,
-		presentation.RendererNamespaces, presentation.TitleKey, presentation.MaxLocales, MaxDraftSummaryTitleChars)
+func readDraftPage(ctx context.Context, tx *sql.Tx, userID string, scope draftPageScope, query DraftListQuery, presentation DraftListPresentation) (DraftPage, error) {
+	rows, err := tx.QueryContext(ctx, draftPageQuery, scope.typeID, scope.anyItem, userID, query.Limit+1, query.Offset, OpContentRead,
+		presentation.RendererNamespaces, presentation.TitleKey, presentation.MaxLocales, MaxDraftSummaryTitleChars, query.Title, query.ItemID)
 	if err != nil {
 		return DraftPage{}, err
 	}
 	defer func() { _ = rows.Close() }()
-	page := DraftPage{Items: make([]DraftSummary, 0, limit)}
+	page := DraftPage{Items: make([]DraftSummary, 0, query.Limit)}
 	for rows.Next() {
-		if len(page.Items) == limit {
-			page.NextOffset = nextDraftPageOffset(limit, offset)
+		if len(page.Items) == query.Limit {
+			page.NextOffset = nextDraftPageOffset(query.Limit, query.Offset)
 			break
 		}
 		var item DraftSummary

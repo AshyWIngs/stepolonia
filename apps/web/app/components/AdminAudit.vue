@@ -13,6 +13,8 @@ const failure = ref('')
 let active = true
 
 const eventLabels = new Map([
+  ['auth.denied', 'admin.audit_auth_denied'],
+  ['bootstrap.completed', 'admin.audit_bootstrap_completed'],
   ['auth.login_completed', 'admin.sign_in'],
   ['auth.logout', 'admin.sign_out'],
   ['auth.password_changed', 'admin.account_change_password'],
@@ -20,7 +22,6 @@ const eventLabels = new Map([
   ['auth.sessions_revoked', 'admin.account_revoke_all'],
   ['auth.step_up', 'admin.fresh_auth'],
   ['users.created', 'admin.users_create'],
-  ['users.onboarding_issued', 'admin.users_issue_invite'],
   ['users.activated', 'admin.users_activate'],
   ['users.disabled', 'admin.permission.users.disable'],
   ['users.roles_replaced', 'admin.users_apply_roles'],
@@ -46,8 +47,7 @@ const eventLabels = new Map([
   ['settings.published', 'admin.settings_save_changes'],
   ['settings.languages_changed', 'admin.language_directory'],
   ['security.session_policy_changed', 'admin.session_policy_save'],
-  ['mfa.replaced', 'admin.account_replace_factor'],
-  ['mfa.recovery_codes_regenerated', 'admin.account_regenerate_codes'],
+  ['security.rate_policy_changed', 'admin.rate_policy_save'],
 ])
 
 async function load(next = 0) {
@@ -84,20 +84,30 @@ onBeforeUnmount(() => { active = false })
 </script>
 
 <template>
-  <section class="access-panel" :aria-busy="busy">
-    <h2>{{ translate('admin.audit') }}</h2>
+  <section class="access-panel" aria-labelledby="admin-heading" :aria-busy="busy">
     <p v-if="failure" role="alert">{{ translate(failure) }}</p>
     <p v-else-if="busy"><output>{{ translate('admin.working') }}</output></p>
     <p v-else-if="!items.length"><output>{{ translate('admin.audit_empty') }}</output></p>
     <button v-if="failure === 'admin.unavailable'" type="button" @click="load(offset)">{{ translate('admin.retry') }}</button>
-    <ol class="access-rows">
+    <div v-if="items.length" class="audit-columns" aria-hidden="true">
+      <span>{{ translate('admin.audit_time') }}</span>
+      <span>{{ translate('admin.audit_action') }}</span>
+      <span>{{ translate('admin.audit_result') }}</span>
+      <span>{{ translate('admin.audit_actor_name') }}</span>
+      <span>{{ translate('admin.audit_target_name') }}</span>
+    </div>
+    <ol class="audit-events">
       <li v-for="item in items" :key="item.id">
         <details>
-          <summary>
-            <time :datetime="item.occurred_at">{{ date(item.occurred_at) }}</time>
-            · <span>{{ eventLabel(item.operation) }}</span> · {{ translate(`admin.audit_${item.result}`) }}
+          <summary class="audit-event">
+            <span class="audit-field"><span class="audit-label">{{ translate('admin.audit_time') }}</span><time :datetime="item.occurred_at">{{ date(item.occurred_at) }}</time></span>
+            <span class="audit-field"><span class="audit-label">{{ translate('admin.audit_action') }}</span><strong>{{ eventLabel(item.operation) }}</strong></span>
+            <span class="audit-field"><span class="audit-label">{{ translate('admin.audit_result') }}</span><span>{{ translate(`admin.audit_${item.result}`) }}</span></span>
+            <span class="audit-field"><span class="audit-label">{{ translate('admin.audit_actor_name') }}</span><bdi>{{ item.actor_login || '—' }}</bdi></span>
+            <span class="audit-field"><span class="audit-label">{{ translate('admin.audit_target_name') }}</span><bdi>{{ item.target_login || '—' }}</bdi></span>
           </summary>
           <dl>
+            <div><dt>{{ translate('admin.audit_event_code') }}</dt><dd><bdi>{{ item.operation }}</bdi></dd></div>
             <div v-if="item.actor_id"><dt>{{ translate('admin.audit_actor') }}</dt><dd>{{ item.actor_id }}</dd></div>
             <div v-if="item.target_id"><dt>{{ translate('admin.audit_target') }}</dt><dd>{{ item.target_id }}</dd></div>
             <div v-if="item.request_id"><dt>{{ translate('admin.audit_request') }}</dt><dd>{{ item.request_id }}</dd></div>
@@ -115,4 +125,32 @@ onBeforeUnmount(() => { active = false })
 
 <style scoped>
 @import '../assets/admin-access.css';
+
+.audit-columns, .access-panel summary.audit-event {
+  display: grid;
+  grid-template-columns: 1rem minmax(6rem, 1fr) minmax(8rem, 1.35fr) repeat(3, minmax(4.5rem, 1fr));
+  align-items: baseline;
+  gap: .25rem .75rem;
+  padding: .5rem .25rem;
+}
+
+.audit-columns { color: var(--admin-muted); font-size: .875rem; }
+.audit-columns > :first-child { grid-column: 2; }
+.audit-events { list-style: none; margin: 0; padding: 0; }
+.audit-events > li { border-block-start: 1px solid var(--admin-divider); }
+.audit-events summary { border: 0; border-radius: 0; }
+.audit-events summary::-webkit-details-marker { display: none; }
+.audit-events summary::before { content: ''; align-self: start; inline-size: .45rem; block-size: .45rem; margin: .4rem 0 0 .15rem; border-block-start: 1.5px solid var(--admin-muted); border-inline-end: 1.5px solid var(--admin-muted); transform: rotate(45deg); }
+.audit-events summary:dir(rtl)::before { transform: rotate(-45deg); }
+.audit-events details[open] > summary::before { transform: rotate(135deg); }
+.audit-events details[open] > summary:dir(rtl)::before { transform: rotate(-135deg); }
+.audit-events dl { margin-block: 0 .75rem; margin-inline: 2rem 0; }
+.audit-label { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 1000px) {
+  .audit-columns { display: none; }
+  .access-panel summary.audit-event { grid-template-columns: 1rem minmax(0, 1fr); align-items: start; }
+  .audit-field { grid-column: 2; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: .25rem .5rem; }
+  .audit-label { position: static; inline-size: auto; block-size: auto; clip-path: none; color: var(--admin-muted); }
+}
 </style>

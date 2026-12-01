@@ -9,16 +9,13 @@ export class PortalCatalogDrafts {
   readonly catalogTarget = ref('')
   readonly registryRepairRequired = ref(false)
   readonly registryKeysReloaded = ref(false)
-  private readonly edits = ref(new Map<string, Catalog | null>())
+  private readonly edits = ref(new Map<string, Catalog>())
   private readonly bases = ref(new Map<string, Catalog | undefined>())
   readonly editedCatalogCodes = computed(() => [...this.edits.value.keys()])
   readonly dirty = computed(() => this.edits.value.size > 0)
   readonly catalogsByLanguage = computed(() => {
     const catalogs = new Map(Object.entries(this.editableSettings.value?.catalogs ?? {}))
-    for (const [code, entries] of this.edits.value) {
-      if (entries) catalogs.set(code, entries)
-      else catalogs.delete(code)
-    }
+    for (const [code, entries] of this.edits.value) catalogs.set(code, entries)
     return catalogs
   })
   readonly messages = computed(() => this.catalogsByLanguage.value.get(this.selectedLanguage.value))
@@ -38,7 +35,7 @@ export class PortalCatalogDrafts {
     return this.bases.value.has(code) ? this.bases.value.get(code) : editable.catalogs[code]
   }
 
-  private stage(editable: EditablePortal, code: string, values: Catalog | null) {
+  private stage(editable: EditablePortal, code: string, values: Catalog) {
     if (!this.bases.value.has(code)) this.bases.value.set(code, editable.catalogs[code])
     this.edits.value.set(code, values)
   }
@@ -51,6 +48,7 @@ export class PortalCatalogDrafts {
   clearCatalogEdits() {
     this.edits.value.clear()
     this.bases.value.clear()
+    this.catalogTarget.value = ''
   }
 
   addCatalog() {
@@ -60,15 +58,20 @@ export class PortalCatalogDrafts {
     this.stage(editable, code, {})
   }
 
-  removeCatalog(code: string) {
+  selectRemovalTarget(code: string) {
     const editable = this.editableSettings.value
-    if (!editable || code === editable.settings.fallback_language) return
-    if (!Object.hasOwn(editable.catalogs, code)) {
-      this.clearEdit(code)
-      return
-    }
-    this.stage(editable, code, null)
+    if (!editable || code === editable.settings.fallback_language || !this.catalogsByLanguage.value.has(code)) return
     this.catalogTarget.value = code
+  }
+
+  discardNewCatalog(code: string) {
+    if (this.hasSavedCatalog(code)) return
+    this.clearEdit(code)
+    this.catalogTarget.value = ''
+  }
+
+  hasSavedCatalog(code: string) {
+    return Object.hasOwn(this.editableSettings.value?.catalogs ?? {}, code)
   }
 
   changeMessage(key: string, value: string) {
@@ -83,11 +86,16 @@ export class PortalCatalogDrafts {
     else this.clearEdit(code)
   }
 
-  catalogInput(editable: EditablePortal, code: string) {
-    const edit = this.edits.value.get(code)
-    if (edit === undefined) return
+  catalogInput(editable: EditablePortal, code: string, removeCatalog: boolean) {
     const target = { expected_version: editable.catalog_versions[code] ?? '', language_code: code }
-    if (edit === null) return { ...target, remove_catalog: true as const }
+    if (removeCatalog) {
+      if (code === this.catalogTarget.value && code !== editable.settings.fallback_language && this.hasSavedCatalog(code)) {
+        return { ...target, remove_catalog: true as const }
+      }
+      return
+    }
+    const edit = this.edits.value.get(code)
+    if (!edit) return
     const messages = changedTextValues(this.base(editable, code), edit)
     if (Object.keys(messages).length > 0) return { ...target, messages }
     this.clearEdit(code)
@@ -95,16 +103,15 @@ export class PortalCatalogDrafts {
 
   catalogCompleteness(editable: EditablePortal, code: string) {
     const edit = this.edits.value.get(code)
-    if (edit === null) return 'complete'
     if (!edit) return 'absent'
     return editable.message_keys.every(key => edit[key]?.trim()) ? 'complete' : 'incomplete'
   }
 
-  commitCatalog(editable: EditablePortal, code: string, version: string) {
+  commitCatalog(editable: EditablePortal, code: string, version: string, removeCatalog: boolean) {
     const catalogs = new Map(Object.entries(editable.catalogs))
     const entries = this.edits.value.get(code)
-    if (entries) catalogs.set(code, { ...editable.catalogs[code], ...changedTextValues(this.base(editable, code), entries) })
-    else catalogs.delete(code)
+    if (removeCatalog) catalogs.delete(code)
+    else if (entries) catalogs.set(code, { ...editable.catalogs[code], ...changedTextValues(this.base(editable, code), entries) })
     editable.catalogs = Object.fromEntries(catalogs)
     editable.catalog_versions[code] = version
     this.clearEdit(code)
@@ -122,16 +129,15 @@ export class PortalCatalogDrafts {
     const previous = this.base(editable, code)
     const actual = fresh.catalogs[code]
     const pending = this.edits.value.get(code)
+    const removing = code === this.catalogTarget.value
+    if (removing) this.showDifferences(previous, actual, actual ? Object.keys({ ...previous, ...actual }) : [], code)
     if (pending) {
       const delta = changedTextValues(previous, pending)
-      this.showDifferences(previous, actual, Object.keys(delta), code)
+      if (!removing) this.showDifferences(previous, actual, Object.keys(delta), code)
       if (Object.keys(changedTextValues(actual, delta)).length > 0) {
         this.edits.value.set(code, { ...actual, ...delta })
         this.bases.value.set(code, actual)
       } else this.clearEdit(code)
-    } else if (pending === null && actual) {
-      this.showDifferences(previous, actual, Object.keys({ ...previous, ...actual }), code)
-      this.bases.value.set(code, actual)
     } else if (!actual) {
       this.clearEdit(code)
     }

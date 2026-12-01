@@ -23,6 +23,12 @@ function changedSlugRules(saved: SlugRule[], next: SlugRule[]) {
 export class PortalSlugRuleDraft {
   readonly rules = ref<SlugRule[]>([])
   readonly dirty = computed(() => JSON.stringify(this.rules.value) !== JSON.stringify(this.editableSettings.value?.slug_rules ?? []))
+  readonly changedLanguages = computed(() => {
+    const saved = this.editableSettings.value
+    if (!saved || !this.dirty.value) return []
+    const { upsert, remove } = changedSlugRules(saved.slug_rules, this.normalizedRules())
+    return [...new Set([...(upsert ?? []), ...(remove ?? [])].map(rule => rule.language_code))].sort()
+  })
 
   constructor(
     private readonly editableSettings: Ref<EditablePortal | null>,

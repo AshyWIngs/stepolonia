@@ -11,6 +11,8 @@ const glyphs = {
   appearance: 'M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zm0 4h16m-9 0v10',
   languages: 'M3 5h12m-6-2v2M5 8c1 4 4 7 8 9M13 5c-1 5-5 9-10 11m13 5 3-8 3 8m-5-3h4',
   translations: 'M4 4h16v12H9l-5 4zM8 8h8m-8 4h5',
+  'language-preferences': 'M4 5h16M4 12h16M4 19h16M8 3v4m8 3v4m-5 3v4',
+  'address-rules': 'M5 7h14m-4-4 4 4-4 4M19 17H5m4-4-4 4 4 4',
   users: 'M15 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM5 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2M3 15a3 3 0 0 1 2-3m16 3a3 3 0 0 0-2-3',
   roles: 'M7 11h10v9H7zM9 11V8a3 3 0 0 1 6 0v3m-3 4v1',
   audit: 'M7 3h10v18H7zM10 7h4m-4 4h4m-4 4h4m-10-6h3m10 6h3',

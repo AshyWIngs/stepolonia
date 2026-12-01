@@ -97,152 +97,35 @@ func (s *AuthService) Login(ctx context.Context, req AuthRequest, login, passwor
 		if err = revokeSession(ctx, tx, x.id); err != nil {
 			return err
 		}
-		out, err = s.issue(ctx, tx, snap.id, sessionLogin, snap.version, false)
+		out, err = s.issue(ctx, tx, snap.id, sessionFull, snap.version, true)
 		if err != nil {
 			return err
 		}
 		if err = snap.budget.success(ctx, tx); err != nil {
 			return err
 		}
-		return authAudit(ctx, tx, "auth.login_started", snap.id, false)
+		return authAudit(ctx, tx, "auth.login_completed", snap.id, false)
 	})
 	if err != nil {
 		return SessionTokens{}, err
 	}
 	return out, nil
 }
-func (s *AuthService) acceptTOTP(ctx context.Context, tx *sql.Tx, x Session, code string) error {
-	var cipher []byte
-	var key int
-	var last int64
-	if err := tx.QueryRowContext(ctx, `SELECT ciphertext,key_version,last_counter FROM public.mfa_totp WHERE user_id=$1 AND confirmed_at IS NOT NULL`, x.user).Scan(&cipher, &key, &last); err != nil {
-		return err
-	}
-	if key != s.config.KeyVersion {
-		return ErrSecurityUnavailable
-	}
-	secret, err := decryptSeed(s.config.EncryptionKey, s.config.Site, x.user, key, cipher)
-	if err != nil {
-		return err
-	}
-	counter, err := acceptedCounter(secret, code, x.now, last)
-	if err != nil {
-		return ErrInvalidCredentials
-	}
-	_, err = tx.ExecContext(ctx, `UPDATE public.mfa_totp SET last_counter=$2 WHERE user_id=$1`, x.user, counter)
-	return err
-}
-func (s *AuthService) VerifyMFA(ctx context.Context, req AuthRequest, code string) (SessionTokens, error) {
-	return s.factor(ctx, req, code, nil)
-}
 
-// factorCommand binds factor verification to its admission budget and the
-// password snapshot required only by a step-up command.
-type factorCommand struct {
-	request               AuthRequest
-	kind, operation, code string
-	snapshot              *authSnapshot
-	budget                authBudget
-}
-
-func (s *AuthService) factor(ctx context.Context, req AuthRequest, code string, snap *authSnapshot) (SessionTokens, error) {
-	kind := sessionLogin
-	op := "auth.login_completed"
-	if snap != nil {
-		kind = sessionFull
-		op = "auth.step_up"
-	}
-	var user string
-	if err := s.transaction(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		x, err := s.session(ctx, tx, req, kind, true)
-		user = x.user
-		return err
-	}); err != nil {
+// rotateFull preserves the absolute deadline of an authenticated session.
+func rotateFull(ctx context.Context, tx *sql.Tx, session Session) (SessionTokens, error) {
+	if err := revokeSession(ctx, tx, session.id); err != nil {
 		return SessionTokens{}, err
 	}
-	var account string
-	if err := s.db.QueryRowContext(ctx, authLoginSQL, user).Scan(&account); err != nil {
-		return SessionTokens{}, authError(err)
+	lifetime := sessionLifetime{
+		idleTimeoutMinutes: session.idleTimeoutMinutes,
+		createdAt:          sql.NullTime{Time: session.created, Valid: true},
+		expiresAt:          sql.NullTime{Time: session.expires, Valid: true},
 	}
-	var budget authBudget
-	var err error
-	if snap != nil {
-		budget = snap.budget
-	} else {
-		budget, err = s.limit(ctx, req, account)
-		if err != nil {
-			return SessionTokens{}, err
-		}
-	}
-	command := factorCommand{request: req, kind: kind, operation: op, code: code, snapshot: snap, budget: budget}
-	var out SessionTokens
-	var rejected bool
-	err = s.transaction(ctx, func(ctx context.Context, tx *sql.Tx) error {
-		return s.factorTx(ctx, tx, command, &out, &rejected)
-	})
-	if err != nil {
-		return SessionTokens{}, err
-	}
-	if rejected {
-		return SessionTokens{}, ErrInvalidCredentials
-	}
-	return out, nil
+	return issueSession(ctx, tx, session.user, sessionFull, session.version, true, lifetime)
 }
-func checkFactorSnapshot(ctx context.Context, tx *sql.Tx, x Session, snap *authSnapshot) error {
-	if snap == nil {
-		return nil
-	}
-	if x.user != snap.id {
-		return ErrInvalidCredentials
-	}
-	return currentSnapshot(ctx, tx, *snap)
-}
-func (s *AuthService) factorTx(ctx context.Context, tx *sql.Tx, command factorCommand, out *SessionTokens, rejected *bool) error {
-	x, err := s.session(ctx, tx, command.request, command.kind, true)
-	if err != nil {
-		return err
-	}
-	if err = checkFactorSnapshot(ctx, tx, x, command.snapshot); err != nil {
-		return err
-	}
-	if err = s.acceptTOTP(ctx, tx, x, command.code); errors.Is(err, ErrInvalidCredentials) {
-		*rejected = true
-		if command.kind == sessionLogin {
-			if _, err = tx.ExecContext(ctx, `UPDATE public.sessions SET failed_attempts=failed_attempts+1 WHERE id=$1`, x.id); err != nil {
-				return err
-			}
-		}
-		return authAudit(ctx, tx, auditAuthDenied, x.user, true)
-	} else if err != nil {
-		return err
-	}
-	return s.rotateFull(ctx, tx, x, command.snapshot != nil, command.budget, command.operation, out)
-}
-func (s *AuthService) rotateFull(ctx context.Context, tx *sql.Tx, x Session, step bool, budget authBudget, op string, out *SessionTokens) error {
-	if err := revokeSession(ctx, tx, x.id); err != nil {
-		return err
-	}
-	var err error
-	// Step-up rotates credentials without extending the original session lifetime.
-	if step {
-		lifetime := sessionLifetime{
-			idleTimeoutMinutes: x.idleTimeoutMinutes,
-			createdAt:          sql.NullTime{Time: x.created, Valid: true},
-			expiresAt:          sql.NullTime{Time: x.expires, Valid: true},
-		}
-		*out, err = issueSession(ctx, tx, x.user, sessionFull, x.version, true, lifetime)
-	} else {
-		*out, err = s.issue(ctx, tx, x.user, sessionFull, x.version, true)
-	}
-	if err != nil {
-		return err
-	}
-	if err = budget.success(ctx, tx); err != nil {
-		return err
-	}
-	return authAudit(ctx, tx, op, x.user, false)
-}
-func (s *AuthService) StepUp(ctx context.Context, req AuthRequest, password, code string) (SessionTokens, error) {
+
+func (s *AuthService) StepUp(ctx context.Context, req AuthRequest, password string) (SessionTokens, error) {
 	var login string
 	err := s.transaction(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		x, err := s.session(ctx, tx, req, sessionFull, true)
@@ -258,18 +141,47 @@ func (s *AuthService) StepUp(ctx context.Context, req AuthRequest, password, cod
 	if err != nil {
 		return SessionTokens{}, err
 	}
-	return s.factor(ctx, req, code, &snap)
+	var out SessionTokens
+	err = s.transaction(ctx, func(ctx context.Context, tx *sql.Tx) error {
+		x, err := s.session(ctx, tx, req, sessionFull, true)
+		if err != nil {
+			return err
+		}
+		if x.user != snap.id {
+			return ErrInvalidCredentials
+		}
+		if err = currentSnapshot(ctx, tx, snap); err != nil {
+			return err
+		}
+		out, err = rotateFull(ctx, tx, x)
+		if err != nil {
+			return err
+		}
+		if err = snap.budget.success(ctx, tx); err != nil {
+			return err
+		}
+		return authAudit(ctx, tx, "auth.step_up", x.user, false)
+	})
+	if err != nil {
+		return SessionTokens{}, err
+	}
+	return out, nil
 }
-func (s *AuthService) RotateCSRF(ctx context.Context, token, kind string) (SessionTokens, error) {
+func (s *AuthService) SessionCSRF(ctx context.Context, token, kind string) (SessionTokens, error) {
 	var out SessionTokens
 	err := s.transaction(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		x, err := s.session(ctx, tx, AuthRequest{Token: token}, kind, false)
 		if err != nil {
 			return err
 		}
-		csrf, err := bearer()
-		if err != nil {
-			return err
+		var csrf string
+		if kind == sessionFull {
+			csrf = fullSessionCSRF(token)
+		} else {
+			csrf, err = bearer()
+			if err != nil {
+				return err
+			}
 		}
 		out = SessionTokens{Token: token, CSRF: csrf, Kind: kind}
 		return tx.QueryRowContext(ctx, `UPDATE public.sessions SET csrf_digest=$2,last_seen=$3 WHERE id=$1 RETURNING expires_at`, x.id, digest(csrf), x.now).Scan(&out.ExpiresAt)

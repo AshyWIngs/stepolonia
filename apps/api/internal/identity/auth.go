@@ -2,6 +2,7 @@ package identity
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -97,6 +98,14 @@ func validBearer(value string) bool {
 	b, err := base64.RawURLEncoding.DecodeString(value)
 	return err == nil && len(b) == 32 && len(value) == 43
 }
+
+// Derive a distinct synchronizer token from the full-session bearer. The
+// bearer stays in the HttpOnly cookie and is replaced on session rotation.
+func fullSessionCSRF(token string) string {
+	mac := hmac.New(sha256.New, []byte(token))
+	_, _ = mac.Write([]byte("stepolonia/full-session/csrf/v1"))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
 func authError(err error) error {
 	if err == nil {
 		return nil
@@ -168,9 +177,13 @@ func issueSession(ctx context.Context, tx *sql.Tx, user, kind string, version in
 	if err != nil {
 		return out, err
 	}
-	out.CSRF, err = bearer()
-	if err != nil {
-		return out, err
+	if kind == sessionFull {
+		out.CSRF = fullSessionCSRF(out.Token)
+	} else {
+		out.CSRF, err = bearer()
+		if err != nil {
+			return out, err
+		}
 	}
 	id, err := randomID()
 	if err != nil {
@@ -253,40 +266,14 @@ func revokeSession(ctx context.Context, tx *sql.Tx, id string) error {
 	return err
 }
 
-// CheckReady verifies installation binding, policies and confirmed MFA
-// keys before serving authentication. It performs no writes.
+// CheckReady verifies installation binding and authentication policies.
+// It performs no writes.
 func (s *AuthService) CheckReady(ctx context.Context) error {
 	return s.transaction(ctx, func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := readSessionPolicy(ctx, tx); err != nil {
 			return err
 		}
-		if _, err := readRatePolicies(ctx, tx); err != nil {
-			return err
-		}
-		return s.checkConfirmedFactors(ctx, tx)
-	})
-}
-
-func (s *AuthService) checkConfirmedFactors(ctx context.Context, tx *sql.Tx) error {
-	rows, err := tx.QueryContext(ctx, `SELECT user_id::text,ciphertext,key_version FROM public.mfa_totp WHERE confirmed_at IS NOT NULL`)
-	if err != nil {
+		_, err := readRatePolicies(ctx, tx)
 		return err
-	}
-	defer func() { _ = rows.Close() }()
-	for rows.Next() {
-		var user string
-		var ciphertext []byte
-		var version int
-		if err = rows.Scan(&user, &ciphertext, &version); err != nil {
-			return err
-		}
-		if version != s.config.KeyVersion {
-			return ErrSecurityUnavailable
-		}
-		_, err = decryptSeed(s.config.EncryptionKey, s.config.Site, user, version, ciphertext)
-		if err != nil {
-			return err
-		}
-	}
-	return rows.Err()
+	})
 }

@@ -30,7 +30,10 @@
   box-sizing: border-box;
   min-height: 100vh;
   margin: 0;
-  padding: clamp(1rem, 4vw, 3rem);
+  --admin-divider: color-mix(in srgb, var(--admin-text) 18%, var(--admin-card));
+  --admin-tint: color-mix(in srgb, var(--admin-action) 9%, var(--admin-card));
+  --admin-gutter: clamp(1rem, 3.4vw, 3.5rem);
+  font-family: system-ui, sans-serif;
   background: var(--admin-bg);
   color: var(--admin-text);
 }
@@ -66,32 +69,51 @@
 .admin-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
-  align-items: start;
-  gap: .5rem 1rem;
+  align-items: center;
+  gap: .4rem 1rem;
+  padding: .65rem var(--admin-gutter);
+  background: #183c32;
+  color: #f5faf7;
 }
 
 .admin-name {
-  font-size: 1.125rem;
-  font-weight: 700;
+  font: 600 1.5rem/1.1 Georgia, serif;
+  letter-spacing: -.035em;
 }
 
 .admin-brand {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .2rem .85rem;
   min-inline-size: 0;
   overflow-wrap: anywhere;
 }
 
-.admin-brand small { color: var(--admin-muted); }
+.admin-brand small { color: #c7ded3; font-size: .8125rem; }
 
 .admin-preferences {
   position: relative;
   display: grid;
   grid-auto-flow: column;
   justify-self: end;
-  gap: .5rem;
+  gap: .25rem;
 }
 
 .admin-preferences :deep(.header-preference) { position: static; }
+.admin-preferences :deep(.header-preference-trigger), .admin-preferences .admin-header-action {
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+.admin-preferences :deep(.header-preference-options) {
+  color: var(--admin-text);
+  border-color: var(--admin-divider);
+  box-shadow: 0 .5rem 1.5rem #0002;
+}
+.admin-preferences :deep(.header-preference-trigger:hover), .admin-preferences .admin-header-action:hover,
+.admin-preferences .admin-header-action[aria-current="page"] { background: #386251; color: white; }
+.admin-shell .admin-header :deep(:focus-visible) { outline-color: #bfddff; }
 
 .admin-header-action {
   box-sizing: border-box;
@@ -111,10 +133,8 @@
 
 .admin-workspace {
   display: grid;
-  grid-template-columns: clamp(13rem, 16vw, 17rem) minmax(0, 1fr);
+  grid-template-columns: clamp(13rem, 20vw, 18.5rem) minmax(0, 1fr);
   align-items: start;
-  gap: clamp(1rem, 3vw, 2rem);
-  margin-block-start: 1.5rem;
 }
 
 :where(.admin-navigation) :deep(button), .admin-leave button {
@@ -123,10 +143,10 @@
   padding: .5rem .75rem;
   border: 1px solid transparent;
   border-radius: .4rem;
-  background: var(--admin-card);
+  background: transparent;
   color: var(--admin-text);
   font: inherit;
-  font-weight: 650;
+  font-weight: 600;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
@@ -142,16 +162,12 @@
   cursor: default;
 }
 
-@media (max-width: 48rem) {
-  .admin-workspace { grid-template-columns: minmax(0, 1fr); }
-}
-
 @media (max-width: 40rem) {
-  .admin-brand small { line-height: 1.2; min-block-size: 2.4em; }
-}
-
-@media (max-width: 32rem) {
-  .admin-header--signed-in { grid-template-columns: minmax(0, 1fr); }
+  .admin-workspace { grid-template-columns: minmax(0, 1fr); }
+  .admin-header { gap: .25rem; padding: .35rem .65rem; }
+  .admin-brand small { display: none; }
+  .admin-preferences { gap: 0; }
+  .admin-name { font-size: 1.15rem; }
 }
 
 .admin-dialog {
@@ -184,11 +200,12 @@
 
 .admin-card {
   box-sizing: border-box;
-  max-width: 27rem;
-  margin: clamp(1.75rem, 8vh, 5rem) auto 1rem;
+  width: min(27rem, calc(100% - 2rem));
+  margin: clamp(1.25rem, 8vh, 5rem) auto 1rem;
   padding: clamp(1rem, 4vw, 2rem);
-  border: 1px solid var(--admin-border);
-  border-radius: 0.875rem;
+  border: 1px solid var(--admin-divider);
+  border-radius: .8rem;
+  box-shadow: 0 .4rem 1.75rem color-mix(in srgb, var(--admin-text) 6%, transparent);
   background: var(--admin-card);
 }
 
@@ -196,13 +213,40 @@
   min-width: 0;
   max-width: none;
   width: 100%;
+  min-height: calc(100dvh - 4rem);
   margin: 0;
+  padding: clamp(1.35rem, 3.3vw, 3rem) var(--admin-gutter);
+  border: 0;
+  border-inline-start: 1px solid var(--admin-divider);
+  border-radius: 0;
+  box-shadow: none;
 }
 
-.admin-card h1 {
+.admin-card h1, .admin-card :deep(h1) {
   margin: 0 0 1.25rem;
   color: var(--admin-text);
-  font: 700 clamp(1.55rem, 4vw, 2rem)/1.15 system-ui, sans-serif;
+  font: 680 clamp(1.6rem, 3vw, 2.4rem)/1.15 system-ui, sans-serif;
+  letter-spacing: -.035em;
+}
+
+.admin-shell :deep(:is(h2, h3, h4)) {
+  font-family: inherit;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -.018em;
+}
+.admin-shell :deep(h2) { font-size: 1.25rem; }
+.admin-shell :deep(h3) { font-size: 1.05rem; }
+.admin-shell :deep(li) { line-height: 1.45; }
+.admin-card .admin-login-form { gap: .45rem; }
+.admin-card .admin-login-form button { margin-block-start: .7rem; }
+
+@media (max-width: 40rem) {
+  .admin-card--workspace {
+    min-height: calc(100dvh - 6.5rem);
+    padding: 1.2rem 1rem 2rem;
+    border-inline-start: 0;
+  }
 }
 
 .admin-card--workspace > h1 { inline-size: fit-content; max-inline-size: 100%; overflow-wrap: break-word; }
@@ -265,6 +309,13 @@
 
   .admin-shell :deep(button:not(:disabled, [aria-disabled="true"]):hover) {
     box-shadow: inset 0 0 0 100rem color-mix(in srgb, currentColor 13%, transparent);
+  }
+}
+
+@media (hover: hover) {
+  .admin-shell :deep(.admin-navigation button:not(:disabled, [aria-disabled="true"]):hover) {
+    box-shadow: none;
+    background: var(--admin-tint);
   }
 }
 

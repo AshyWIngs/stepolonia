@@ -17,13 +17,13 @@ const (
 var readUserRolesRoute = route{
 	kind: fullKind, method: http.MethodGet, operationID: readUserRolesOperation, response: roleMembershipSetSchema,
 	summary:     "Read an account's role membership set",
-	description: "Requires a full session and current roles.assign permission. Returns the account version, complete membership set and eligible role choices grouped by permission domain. Targets outside the actor's delegation envelope are hidden. Replacement requires fresh strong authentication and revalidates the whole set.",
+	description: "Requires a full session and current roles.assign permission. Returns the account version, complete membership set and eligible role choices grouped by permission domain. Targets outside the actor's delegation envelope are hidden. Replacement requires fresh password authentication and revalidates the whole set.",
 }
 
 var readContentAssigneesRoute = route{
 	kind: fullKind, method: http.MethodGet, operationID: readContentAssigneesOperation, response: contentAssignmentSetSchema,
 	summary:     "Read a content item's assignment set",
-	description: "Requires a full session and content.items.assign with any scope on the item's actual type. Returns the current item version, complete assignment set and eligible named account choices. An item with an out-of-envelope assignee is hidden. Existing inactive assignees can be removed. Replacement revalidates the whole set and requires fresh strong authentication.",
+	description: "Requires a full session and content.items.assign with any scope on the item's actual type. Returns the current item version, complete assignment set and eligible named account choices. An item with an out-of-envelope assignee is hidden. Existing inactive assignees can be removed. Replacement revalidates the whole set and requires fresh password authentication.",
 }
 
 type accessReadSetsService interface {

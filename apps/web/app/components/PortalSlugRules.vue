@@ -116,8 +116,7 @@ defineExpose({ showInvalid, focusActive })
 </script>
 
 <template>
-  <section ref="editor" class="slug-rules" aria-labelledby="portal-slug-title">
-    <p id="portal-slug-help">{{ translate('admin.slug_rules_help') }}</p>
+  <section ref="editor" class="slug-rules" aria-labelledby="admin-heading">
     <div class="slug-controls">
       <div>
         <label for="portal-slug-language">{{ translate('admin.slug_rules_language') }}</label>
@@ -135,64 +134,69 @@ defineExpose({ showInvalid, focusActive })
         {{ translate('admin.slug_rules_add') }}
       </button>
     </div>
+    <details class="slug-help">
+      <summary>{{ translate('admin.slug_rules_format') }}</summary>
+      <p id="portal-slug-help">{{ translate('admin.slug_rules_help') }}</p>
+    </details>
+    <slot name="publication" />
     <ul v-if="visible.length" class="slug-rules-list">
+      <li class="slug-rule-labels" aria-hidden="true">
+        <span>{{ translate('admin.slug_rules_character') }}</span>
+        <span>{{ translate('admin.slug_rules_replacement') }}</span>
+      </li>
       <li
-        v-for="{ rule, index } in visible" :key="index" class="slug-controls slug-rule"
+        v-for="{ rule, index } in visible" :key="index" class="slug-rule"
         @focusin="focused = index" @focusout="leaveRow"
       >
         <div>
-          <label :for="`portal-slug-character-${index}`">{{ translate('admin.slug_rules_character') }}</label>
           <input
-            :id="`portal-slug-character-${index}`" :value="rule.character" :lang="language" :dir="direction"
+            :id="`portal-slug-character-${index}`" :value="rule.character" :aria-label="translate('admin.slug_rules_character')" :lang="language" :dir="direction"
             :aria-invalid="characterInvalid(rule, index) || undefined"
             aria-describedby="portal-slug-help" @input="updateRule(index, 'character', $event)"
           >
         </div>
         <div>
-          <label :for="`portal-slug-replacement-${index}`">{{ translate('admin.slug_rules_replacement') }}</label>
           <input
-            :id="`portal-slug-replacement-${index}`" :value="rule.replacement" dir="ltr" maxlength="16"
+            :id="`portal-slug-replacement-${index}`" :value="rule.replacement" :aria-label="translate('admin.slug_rules_replacement')" dir="ltr" maxlength="16"
             :aria-invalid="replacementInvalid(rule, index) || undefined"
             aria-describedby="portal-slug-help" @input="updateRule(index, 'replacement', $event)"
           >
         </div>
-        <button type="button" @click="removeRule(index)">{{ translate('admin.slug_rules_remove') }}</button>
+        <button type="button" class="slug-remove" :aria-label="translate('admin.slug_rules_remove')" :title="translate('admin.slug_rules_remove')" @click="removeRule(index)">
+          <span aria-hidden="true">×</span>
+        </button>
       </li>
     </ul>
+    <output v-else>{{ translate('admin.slug_rules_empty') }}</output>
   </section>
 </template>
 
 <style scoped>
 .slug-rules, .slug-rules-list, .slug-controls, .slug-controls > div {
   display: grid;
-  gap: .5rem;
+  gap: .45rem;
   min-inline-size: 0;
 }
-
-.slug-rules :is(h3, p), .slug-rules-list { margin: 0; }
-.slug-rules p { color: var(--admin-muted); }
-.slug-rules-list { list-style: none; padding: 0; }
-.slug-controls { align-items: end; }
-.slug-rule { padding-block-start: .5rem; border-block-start: 1px solid var(--admin-border); }
-
-.slug-controls button {
-  justify-self: start;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  min-block-size: 44px;
-  max-inline-size: 100%;
-  padding: .5rem .75rem;
-  border: 1px solid var(--admin-border);
-  border-radius: .4rem;
-  background: var(--admin-card);
-  color: var(--admin-text);
-  font: inherit;
+.slug-controls { align-items: end; grid-template-columns: repeat(2, minmax(0, 1fr)) auto; }
+.slug-controls button { min-block-size: 44px; }
+.slug-help summary { cursor: pointer; align-content: center; min-block-size: 44px; }
+.slug-help p, .slug-rules output { margin: 0; color: var(--admin-muted); }
+.slug-rules-list { list-style: none; padding: 0; margin: .35rem 0 0; gap: 0; }
+.slug-rule, .slug-rule-labels {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) 44px;
+  gap: .65rem;
+  padding: .35rem 0;
 }
-
-.slug-controls [aria-invalid='true'] { border-color: var(--admin-error); }
-.slug-rules :focus-visible { outline: 3px solid var(--admin-focus); outline-offset: 3px; }
-
-@media (min-width: 60rem) {
-  .slug-controls { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; }
+.slug-rule { border-block-start: 1px solid var(--admin-divider); }
+.slug-rule input { inline-size: 100%; }
+.slug-rule-labels { font-size: .875rem; font-weight: 650; color: var(--admin-muted); }
+.slug-remove { inline-size: 44px; }
+.slug-remove span { font-size: 1.2rem; }
+.slug-rules input[aria-invalid='true'] { border-color: var(--admin-error); }
+@media (width < 36rem) {
+  .slug-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .slug-controls button { grid-column: 1 / -1; }
 }
 </style>

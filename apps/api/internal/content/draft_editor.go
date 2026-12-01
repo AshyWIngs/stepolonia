@@ -51,7 +51,7 @@ const (
 )
 
 // ListDraftsForType returns one page of editor summaries visible to the actor.
-func (e *DraftEditor) ListDraftsForType(ctx context.Context, req identity.AuthRequest, typeKey string, limit, offset int) (identity.DraftPage, error) {
+func (e *DraftEditor) ListDraftsForType(ctx context.Context, req identity.AuthRequest, typeKey string, query identity.DraftListQuery) (identity.DraftPage, error) {
 	if e == nil || e.auth == nil {
 		return identity.DraftPage{}, identity.ErrSecurityUnavailable
 	}
@@ -65,7 +65,7 @@ func (e *DraftEditor) ListDraftsForType(ctx context.Context, req identity.AuthRe
 	if registeredNamespace(generic) {
 		namespaces = append(namespaces, generic)
 	}
-	return e.auth.ReadDraftPage(ctx, req, typeKey, limit, offset, identity.DraftListPresentation{
+	return e.auth.ReadDraftPage(ctx, req, typeKey, query, identity.DraftListPresentation{
 		RendererNamespaces: namespaces, TitleKey: titleFieldKey, MaxLocales: MaxDraftLocales,
 	})
 }

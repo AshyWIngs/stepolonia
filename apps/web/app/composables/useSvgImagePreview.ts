@@ -38,7 +38,7 @@ export function useSvgImagePreview(source: Readonly<Ref<string>>, saved: Readonl
   const decoded = ref<{ source: string, svg?: string }>()
   watch([source, saved], ([value, savedValue], _, onCleanup) => {
     decoded.value = undefined
-    if (!value.trim() || value === savedValue) return
+    if (import.meta.server || !value.trim() || value === savedValue) return
     let cancelled = false
     const timer = setTimeout(() => {
       void decodeIconPreview(value).then((svg) => {
@@ -49,7 +49,7 @@ export function useSvgImagePreview(source: Readonly<Ref<string>>, saved: Readonl
       cancelled = true
       clearTimeout(timer)
     })
-  })
+  }, { immediate: true })
   const svg = computed(() => {
     if (source.value === saved.value) return saved.value
     return decoded.value?.source === source.value ? decoded.value.svg ?? '' : ''

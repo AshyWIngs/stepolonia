@@ -9,7 +9,7 @@
   margin: .25rem 0;
 }
 
-.access-panel form, .access-rows, .access-codes {
+.access-panel form {
   display: grid;
   gap: .75rem;
 }
@@ -52,17 +52,59 @@
   gap: .5rem;
 }
 
-.access-rows {
+.access-panel button.access-primary {
+  border-color: var(--admin-action);
+  background: var(--admin-action);
+  color: var(--admin-action-text);
+}
+
+.access-context { margin-block-end: .75rem; }
+.access-panel :is(button.access-quiet, button.access-back) {
+  border-color: transparent;
+  background: transparent;
+  color: var(--admin-action);
+  font-weight: 550;
+}
+.access-panel button.access-back { padding-inline-start: 0; }
+.access-back::before { content: ''; display: inline-block; inline-size: .45em; block-size: .45em; margin-inline: .2em .55em; border-block-start: 1.5px solid; border-inline-start: 1.5px solid; transform: rotate(-45deg); }
+.access-back:dir(rtl)::before { transform: rotate(45deg); }
+
+.access-directory {
+  list-style: none;
+  margin: 0;
   padding: 0;
-  margin-block: .5rem;
+  border-block-start: 1px solid var(--admin-divider);
+}
+
+.access-directory button.admin-record, .access-detail-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .25rem 1rem;
+}
+.access-detail-header { padding-block-end: .75rem; border-block-end: 1px solid var(--admin-divider); }
+
+.access-state {
+  color: var(--admin-muted);
+  font-size: .875rem;
+  padding-inline: .25rem;
+}
+
+.access-detail-header :is(h2, h3), .access-detail-section :is(h3, h4) { margin: 0; }
+.access-detail-section { margin-block: 1rem; }
+
+.access-sessions {
+  padding: 0;
+  margin: 0;
+  inline-size: 100%;
   list-style: none;
 }
 
-.access-rows > li {
-  padding: .75rem;
-  border: 1px solid var(--admin-border);
-  border-radius: .4rem;
-}
+.access-sessions > li { padding-block: .75rem; border-block-end: 1px solid var(--admin-divider); }
+.access-sessions dl { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; margin-block: .25rem; }
+.access-panel .access-sessions dd { margin: 0; }
+.access-sessions dt { color: var(--admin-muted); font-size: .875rem; }
 
 .access-panel dt {
   font-weight: 650;

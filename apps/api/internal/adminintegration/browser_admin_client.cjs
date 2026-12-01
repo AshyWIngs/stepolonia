@@ -42,17 +42,14 @@ function browserAdminClient(browser, origin, variablePrefix) {
     return page;
   }
 
-  async function login(page, who, beforeMFA) {
+  async function login(page, who, beforeSignIn) {
     const auth = '/api/v1/admin/auth';
     const account = `${variablePrefix}_${who}`;
     const preauth = (await send(page, `${auth}/csrf`, 200)).body;
-    const pending = (await send(page, `${auth}/login`, 200, {
+    if (beforeSignIn) await beforeSignIn(preauth.csrf_token);
+    return (await send(page, `${auth}/login`, 200, {
       method: 'POST', csrf: preauth.csrf_token,
       body: { login: process.env[`${account}_LOGIN`], password: process.env[`${variablePrefix}_PASSWORD`] },
-    })).body;
-    if (beforeMFA) await beforeMFA(pending.csrf_token);
-    return (await send(page, `${auth}/mfa/verify`, 200, {
-      method: 'POST', csrf: pending.csrf_token, body: { code: process.env[`${account}_CODE`] },
     })).body.csrf_token;
   }
 

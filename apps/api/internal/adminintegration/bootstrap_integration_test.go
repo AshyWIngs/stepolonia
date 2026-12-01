@@ -124,7 +124,7 @@ func TestBootstrapSuccessAndReplayIntegration(t *testing.T) {
 		}
 	}
 	var audit string
-	requireNoError(t, db.QueryRow("SELECT string_agg(row_to_json(a)::text,' ') FROM public.security_audit a").Scan(&audit))
+	requireNoError(t, db.QueryRow(securityAuditFixtureTextSQL).Scan(&audit))
 	for _, secret := range append(codes, bootstrapTestPassphrase, enrollment.Secret, "$argon2id$", code) {
 		if strings.Contains(audit, secret) {
 			t.Fatal("secret present in audit")

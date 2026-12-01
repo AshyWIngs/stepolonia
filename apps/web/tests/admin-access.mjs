@@ -1,21 +1,10 @@
 import assert from 'node:assert/strict'
-import { createHmac, randomBytes } from 'node:crypto'
+import { randomBytes } from 'node:crypto'
 import { chooseTheme } from './header-preferences.mjs'
 
-const base32Symbols = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'
 const passphrase = randomBytes(24).toString('base64url')
 const button = (page, name) => page.getByRole('button', { name, exact: true })
 const heading = (page, name) => page.getByRole('heading', { name, exact: true })
-
-function totp(secret, offset = 0) {
-  const bits = [...secret].map(char => base32Symbols.indexOf(char).toString(2).padStart(5, '0')).join('')
-  const bytes = Buffer.from(bits.match(/.{8}/gu).map(byte => Number.parseInt(byte, 2)))
-  const counter = Buffer.alloc(8)
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000) + offset))
-  const hash = createHmac('sha1', bytes).update(counter).digest()
-  const start = hash.at(-1) & 15
-  return ((hash.readUInt32BE(start) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0')
-}
 
 async function pageResponse(page, path, status, perform) {
   const response = page.waitForResponse(candidate => new URL(candidate.url()).pathname === path && candidate.status() === status)
@@ -63,14 +52,23 @@ async function stageRole(page, name, grants) {
   })
   await button(page, 'Save role').click()
   await heading(page, name).waitFor()
-  const [operation, type, scope] = grants[0]
-  assert.ok(await page.getByText(`${roleActions[operation]} · ${roleCollections[type]} · ${roleScopes[scope]}`, { exact: true }).isVisible())
+  const [operation, type, scope, fields] = grants[0]
+  const policy = page.getByRole('region', { name, exact: true })
+  const grantTitle = page.getByText(`${roleActions[operation]} · ${roleCollections[type]} · ${roleScopes[scope]}`, { exact: true })
+  const rule = policy.getByRole('listitem').filter({ has: grantTitle })
+  await rule.waitFor()
+  await eachInOrder(fields, async (field) => {
+    assert.ok(await rule.getByText(roleFields[field] ?? field, { exact: true }).isVisible())
+  })
   await button(page, 'Enable').click()
-  await button(page, 'Verify').click()
+  await button(page.getByRole('dialog', { name: 'Enable', exact: true }), 'Enable').click()
   await page.getByRole('status').getByText('Changes saved.', { exact: true }).waitFor()
+  await button(page, 'Back to roles').click()
+  await button(page, name).and(page.locator(':focus')).waitFor()
 }
 
 async function proveIndependentDelegationControls(page) {
+  const viewport = page.viewportSize()
   await page.setViewportSize({ width: 390, height: 844 })
   await button(page, 'Create role').click()
   await page.getByLabel('Role name', { exact: true }).fill('Delegation review')
@@ -106,9 +104,11 @@ async function proveIndependentDelegationControls(page) {
   assert.equal(grants[0].object_ceiling, 'assigned')
   await verifyRoleChangePayload(page, id)
   await verifyRoleNames(page, id)
+  await page.setViewportSize(viewport)
 }
 
 async function verifyRoleNames(page, id) {
+  await page.getByText('Role actions', { exact: true }).click()
   await button(page, 'Role names by language').click()
   const field = page.locator('#role-name-translation')
   await field.waitFor()
@@ -129,6 +129,9 @@ async function verifyRoleChangePayload(page, id) {
   assert.equal(await save.isDisabled(), true)
   const name = page.getByLabel('Role name', { exact: true })
   await name.fill('Delegation reviewer')
+  await button(page, 'Reload').click()
+  await page.getByRole('status').getByText('Role list refreshed. Your changes are still in the editor.', { exact: true }).waitFor()
+  assert.equal(await name.inputValue(), 'Delegation reviewer')
   const path = `/api/v1/admin/roles/${id}/changes`
   const renamed = await pageResponse(page, path, 200, () => save.click())
   assert.equal(renamed.request().method(), 'POST')
@@ -136,13 +139,33 @@ async function verifyRoleChangePayload(page, id) {
   await heading(page, 'Delegation reviewer').waitFor()
   await button(page, 'Edit role policy').click()
   await page.getByLabel('Permission area', { exact: true }).selectOption({ label: 'All' })
-  await page.getByRole('checkbox', { name: 'View accounts · Entire portal', exact: true }).check()
+  const usersRead = page.getByRole('checkbox', { name: 'View accounts · Entire portal', exact: true })
+  await usersRead.check()
+  await page.route(url => url.pathname === path, async (route) => {
+    const otherEdit = await route.fetch({ postData: { expected_version: 2, name: 'Delegation policy editor' } })
+    assert.equal(otherEdit.status(), 200)
+    await route.continue()
+  }, { times: 1 })
+  await pageResponse(page, path, 409, () => save.click())
+  const review = button(page, 'Review latest role')
+  await review.waitFor()
+  assert.ok(await save.isDisabled())
+  assert.ok(await usersRead.isChecked())
+  await review.click()
+  const comparison = page.getByRole('region', { name: 'Review latest role', exact: true })
+  await comparison.getByText('Not granted', { exact: true }).waitFor()
+  await comparison.getByText('Granted', { exact: true }).waitFor()
+  await button(comparison, 'Keep my changes in the draft').click()
+  assert.equal(await name.inputValue(), 'Delegation policy editor')
+  assert.ok(await usersRead.isChecked())
   const changed = await pageResponse(page, path, 200, () => save.click())
   assert.deepEqual(changed.request().postDataJSON(), {
-    expected_version: 2,
+    expected_version: 3,
     upsert: [{ operation: 'users.read', scope: 'installation', can_delegate: false }],
   })
-  assert.equal((await changed.json()).grants.length, 2)
+  const saved = await changed.json()
+  assert.equal(saved.name, 'Delegation policy editor')
+  assert.equal(saved.grants.length, 2)
   await page.getByRole('status').getByText('Changes saved.', { exact: true }).waitFor()
 }
 
@@ -191,6 +214,7 @@ async function saveUserRole(page, login, role) {
 }
 
 async function verifyRoleRemoval(page, theme, fits) {
+  const viewport = page.viewportSize()
   const login = 'workflow-author'
   await button(page, 'Access').click()
   await button(page, 'Accounts').click()
@@ -210,15 +234,29 @@ async function verifyRoleRemoval(page, theme, fits) {
   })
   await checkbox.press('Space')
   assert.equal(await checkbox.isChecked(), false)
-  const committed = waitForMembershipSave(page)
-  await button(group, 'Save role assignments').click()
-  assert.deepEqual((await committed).request().postDataJSON().role_ids, [])
-  await page.getByRole('status').getByText('Changes saved.', { exact: true }).waitFor()
+  await verifyMembershipReadAfterSave(page, group)
+  await page.setViewportSize(viewport)
   await button(page, 'Roles').click()
   await button(page, 'Accounts').click()
   await button(page, login).click()
   await button(page, 'Manage roles').click()
   assert.equal(await checkbox.isChecked(), false)
+}
+
+async function verifyMembershipReadAfterSave(page, form) {
+  const path = /\/api\/v1\/admin\/users\/[^/]+\/roles$/u
+  await page.route(path, route => route.request().method() === 'GET'
+    ? route.fulfill({ status: 503 })
+    : route.continue(), { times: 2 })
+  const committed = waitForMembershipSave(page)
+  await button(form, 'Save role assignments').click()
+  assert.deepEqual((await committed).request().postDataJSON().role_ids, [])
+  await page.getByRole('status').getByText('Changes saved.', { exact: true }).waitFor()
+  const assignments = page.getByRole('region', { name: 'Account roles', exact: true })
+  await assignments.getByRole('alert').waitFor()
+  assert.equal(await assignments.getByText('Workflow author', { exact: true }).count(), 0)
+  await button(assignments, 'Retry').click()
+  await assignments.getByText('No roles assigned.', { exact: true }).waitFor()
 }
 
 async function verifyMembershipConflict(page, form, roleBox) {
@@ -234,45 +272,61 @@ async function verifyMembershipConflict(page, form, roleBox) {
   assert.ok(await roleBox.isChecked())
 }
 
-async function provision(page, userPage, login, role) {
-  await page.getByLabel('Login', { exact: true }).fill(login)
+async function checkCreateAccountErrors(page, login, loginField, password) {
+  await button(page, 'Back to accounts').click()
+  await button(page, login).and(page.locator(':focus')).waitFor()
   await button(page, 'Create account').click()
-  await heading(page, login).waitFor()
-  await button(page, 'Issue invitation').click()
-  const issued = page.waitForResponse(r =>
-    r.request().method() === 'POST' && new URL(r.url()).pathname.endsWith('/onboarding-token') && r.ok())
-  await button(page, 'Verify').click()
-  const { token } = await (await issued).json()
-  await page.getByText('Send this one-time token through a verified channel.', { exact: true }).waitFor()
-  await button(page, 'Done').click()
+  assert.equal(await password.inputValue(), '')
+  await loginField.fill(login)
+  await password.fill('Too short')
+  const create = button(page, 'Create account')
+  await create.click()
+  await page.getByRole('alert').getByText('Use 15 to 128 characters.', { exact: true }).waitFor()
+  assert.equal(await password.getAttribute('aria-invalid'), 'true')
+  await page.waitForFunction(() => document.activeElement?.id === 'access-new-password')
 
-  await heading(userPage, 'Sign in').waitFor()
-  await button(userPage, 'I have an invitation').click()
-  await userPage.getByLabel('Invitation token', { exact: true }).fill(token)
-  await userPage.getByLabel('New password', { exact: true }).fill(passphrase)
-  const prepared = await pageResponse(userPage, '/api/v1/admin/auth/enrollment', 200, () => button(userPage, 'Continue').click())
-  const { secret } = await prepared.json()
-  await userPage.getByLabel('Verification code', { exact: true }).fill(totp(secret, -1))
-  await button(userPage, 'Verify').click()
-  await heading(userPage, 'Recovery codes').waitFor()
-  assert.equal(await userPage.locator('.access-codes li').count(), 10)
-  await button(userPage, 'Done').click()
-  await heading(userPage, 'Sign in').waitFor()
-
-  await button(page, 'Reload').click()
+  await password.fill(passphrase)
+  const duplicate = waitForContentMutation(page, '/api/v1/admin/users', 'POST', 409)
+  await create.click()
+  await duplicate
+  await page.getByRole('alert').getByText('This login is already in use.', { exact: true }).waitFor()
+  assert.equal(await loginField.inputValue(), login)
+  assert.equal(await password.inputValue(), '')
+  await page.waitForFunction(() => document.activeElement?.id === 'access-new-login')
+  await button(page.getByRole('form', { name: 'Create account', exact: true }), 'Cancel').click()
   await button(page, login).click()
-  await saveUserRole(page, login, role)
-  await button(page, 'Activate account').click()
-  await button(page, 'Verify').click()
-  await page.getByRole('status').getByText('Changes saved.', { exact: true }).waitFor()
+}
 
+async function provision(page, userPage, login, role) {
+  const loginField = page.getByLabel('Login', { exact: true })
+  const password = page.getByLabel('Initial password', { exact: true })
+  await button(page, 'Create account').click()
+  await loginField.fill(login)
+  await password.fill(passphrase)
+  const created = waitForContentMutation(page, '/api/v1/admin/users', 'POST', 200)
+  await button(page, 'Create account').click()
+  const account = await (await created).json()
+  assert.equal(account.login, login)
+  assert.equal(account.state, 'active')
+  assert.ok(!Object.hasOwn(account, 'password'))
+  await heading(page, login).waitFor()
+  assert.equal(await password.count(), 0)
+  await page.waitForFunction(() => document.activeElement?.id === 'access-target-account')
+  const checkUnassignedAccount = login === 'workflow-author'
+  if (checkUnassignedAccount) await checkCreateAccountErrors(page, login, loginField, password)
+  else await saveUserRole(page, login, role)
+
+  await heading(userPage, 'Sign in').waitFor()
   await userPage.getByLabel('Login', { exact: true }).fill(login)
   await userPage.getByLabel('Password', { exact: true }).fill(passphrase)
-  await button(userPage, 'Continue').click()
-  await heading(userPage, 'Two-step verification').waitFor()
-  await userPage.getByLabel('Verification code', { exact: true }).fill(totp(secret))
-  await button(userPage, 'Verify').click()
-  await heading(userPage, 'Signed in').waitFor()
+  await button(userPage, 'Sign in').click()
+  if (checkUnassignedAccount) {
+    await heading(userPage, 'My account').waitFor()
+    await userPage.getByText('No collections are available.', { exact: true }).waitFor()
+    await saveUserRole(page, login, role)
+    await userPage.goto('/admin')
+  }
+  await userPage.locator('nav').getByRole('button', { name: 'Article', exact: true }).waitFor()
 }
 
 async function openCollection(page, type) {
@@ -317,8 +371,9 @@ async function writeAsAuthor(page, type, title, slugBase) {
   return id
 }
 
-async function reopenDraft(page, type, id) {
+async function reopenDraft(page, type, id, refresh = false) {
   await openCollection(page, type)
+  if (refresh) await button(page, 'Reload').click()
   await page.locator(`[data-item-id="${id}"]`).getByRole('button').click()
   const workspace = page.getByRole('region', { name: 'Draft editor', exact: true })
   await workspace.getByLabel(/^Title(?: \(|$)/).waitFor()
@@ -344,9 +399,29 @@ async function manageArticleAssignments(page, id) {
   assert.equal(await author.isChecked(), true)
   assert.equal(await editor.isChecked(), false)
   await editor.check()
-  await button(page, 'Review assignments').click()
-  await assertEditorMutationBlocksNavigation(page, `**/api/v1/admin/content/article/${id}/assignees`, 'PUT',
-    () => button(page, 'Verify').click(), ['Portal settings', 'Back to drafts'])
+  const review = button(page, 'Review assignments')
+  const dialog = page.getByRole('dialog', { name: 'Save the complete assignment set?', exact: true })
+  const save = button(dialog, 'Save assignments')
+  await review.click()
+  await button(dialog, 'Cancel').waitFor()
+  assert.ok(await button(dialog, 'Cancel').evaluate(element => document.activeElement === element))
+  await page.keyboard.press('Escape')
+  await dialog.waitFor({ state: 'hidden' })
+  assert.ok(await review.evaluate(element => document.activeElement === element))
+  assert.equal(await editor.isChecked(), true)
+  await review.click()
+  const path = `**/api/v1/admin/content/article/${id}/assignees`
+  await page.route(path, route => route.fulfill({ status: 503, json: { code: 'security_unavailable' } }), { times: 1 })
+  await save.click()
+  await dialog.getByRole('alert').waitFor()
+  await dialog.getByText('workflow-editor', { exact: true }).waitFor()
+  await page.route(path, route => route.fulfill({ status: 403, json: { code: 'step_up_required' } }), { times: 1 })
+  await save.click()
+  const password = page.getByRole('dialog', { name: 'Confirm your password', exact: true })
+  await button(password, 'Cancel').click()
+  assert.ok(await save.evaluate(element => document.activeElement === element))
+  await assertEditorMutationBlocksNavigation(page, path, 'PUT', () => save.click(), ['Portal settings', 'Back to drafts'])
+  await page.waitForFunction(() => document.activeElement?.matches('button.draft-assignees'))
   await button(page, 'Assignees').click()
   assert.equal(await author.isChecked(), true)
   assert.equal(await editor.isChecked(), true)
@@ -384,7 +459,7 @@ function publicLink(type, slug) {
 }
 
 async function publishAsEditor(page, visitor, type, id, slug, title) {
-  const workspace = await reopenDraft(page, type, id)
+  const workspace = await reopenDraft(page, type, id, true)
   assert.equal(await workspace.getByLabel('subtitle', { exact: true }).count(), 0)
   await button(page, 'Publish translations').click()
   await workspace.getByText('Translations published.', { exact: true }).waitFor()
@@ -408,7 +483,7 @@ async function publishAsEditor(page, visitor, type, id, slug, title) {
 async function unpublishAsEditor(page, visitor, type, id, paths) {
   await reopenDraft(page, type, id)
   await button(page, 'Unpublish').click()
-  await page.getByRole('region', { name: 'Remove this publication and clear readiness?', exact: true }).getByRole('button', { name: 'Confirm', exact: true }).click()
+  await page.getByRole('dialog', { name: 'Remove this publication and clear readiness?', exact: true }).getByRole('button', { name: 'Unpublish', exact: true }).click()
   await page.getByText('Publication removed.', { exact: true }).waitFor()
   const row = page.locator(`[data-item-id="${id}"]`).getByRole('button')
   await row.getByText('Unpublished', { exact: true }).waitFor()
@@ -417,6 +492,7 @@ async function unpublishAsEditor(page, visitor, type, id, paths) {
 }
 
 async function assertAccessLayout(page, theme, fits) {
+  const viewport = page.viewportSize()
   await eachInOrder([[1440, 900], [768, 1024], [390, 844], [320, 844]], async ([width, height]) => {
     await page.setViewportSize({ width, height })
     await eachInOrder(['light', 'dark'], async mode => {
@@ -427,23 +503,36 @@ async function assertAccessLayout(page, theme, fits) {
       console.log(`Access administration visible at ${width}×${height} in ${mode} mode`)
     })
   })
+  await page.setViewportSize(viewport)
 }
 
 async function verifyTargetSessionsRetry(page) {
   const account = page.getByRole('region', { name: 'workflow-editor', exact: true })
+  const sessions = account.getByRole('region', { name: 'Active sessions', exact: true })
   const path = /\/api\/v1\/admin\/users\/[^/]+\/sessions\?/u
   const requireConfirmation = route => route.fulfill({ status: 403, json: { code: 'step_up_required' } })
-  const dialog = page.getByRole('dialog', { name: 'Confirm your identity', exact: true })
-  const reload = button(account, 'Reload')
+  const dialog = page.getByRole('dialog', { name: 'Confirm your password', exact: true })
+  const reload = button(sessions, 'Reload')
   await page.route(path, requireConfirmation, { times: 2 })
   await button(account, 'Active sessions').click()
   await button(dialog, 'Cancel').click()
-  assert.equal(await account.getByText('No active sessions.', { exact: true }).count(), 0)
+  assert.equal(await sessions.getByText('No active sessions.', { exact: true }).count(), 0)
   await reload.click()
   await button(dialog, 'Cancel').click()
   assert.ok(await reload.evaluate(element => element === document.activeElement))
   await reload.click()
-  await button(account, 'Revoke session').first().waitFor()
+  await button(sessions, 'Revoke session').first().waitFor()
+}
+
+async function verifyAccountAudit(page) {
+  await button(page, 'Audit log').click()
+  const entry = page.locator('details').filter({ has: page.getByText('Create account', { exact: true }) })
+    .filter({ has: page.getByText('workflow-editor', { exact: true }) }).first()
+  await entry.getByText('workflow-editor', { exact: true }).waitFor()
+  const code = entry.getByText('users.created', { exact: true })
+  assert.equal(await code.isVisible(), false)
+  await entry.locator('summary').click()
+  await code.waitFor()
 }
 
 async function verifyAccountHandoff(author, editor) {
@@ -478,9 +567,23 @@ export async function verifyAccessAdministration(browser, page, origin, assertTh
   const editors = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true })
   const visitor = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true })
   try {
+    await page.route('**/api/v1/admin/sessions?*', route => route.fulfill({ status: 503 }), { times: 1 })
     await button(page, 'My account').click()
     await heading(page, 'Active sessions').waitFor()
+    await button(page, 'Retry').click()
     await page.getByText('Current session', { exact: true }).waitFor()
+    const viewport = page.viewportSize()
+    await page.setViewportSize({ width: 390, height: 720 })
+    const revokeAll = button(page, 'Revoke all sessions')
+    await revokeAll.click()
+    const sessionDialog = page.getByRole('dialog', { name: 'Revoke all sessions', exact: true })
+    const cancel = button(sessionDialog, 'Cancel')
+    await cancel.and(page.locator(':focus')).waitFor()
+    const confirmation = await cancel.boundingBox()
+    assert.ok(confirmation && confirmation.y >= 0 && confirmation.y + confirmation.height <= 720)
+    await cancel.press('Escape')
+    await revokeAll.and(page.locator(':focus')).waitFor()
+    await page.setViewportSize(viewport)
     assert.equal(await button(page, 'Close').count(), 0)
     assert.equal(await button(page, 'Sign out').count(), 1)
     await button(page, 'Access').click()
@@ -497,11 +600,10 @@ export async function verifyAccessAdministration(browser, page, origin, assertTh
     await author.goto('/admin')
     await editor.goto('/admin')
     await provision(page, author, 'workflow-author', 'Workflow author')
+    await button(page, 'Back to accounts').click()
     await provision(page, editor, 'workflow-editor', 'Workflow editor')
     await verifyTargetSessionsRetry(page)
-    await button(page, 'Audit log').click()
-    await page.getByText('Activate account', { exact: true }).first().waitFor()
-    assert.equal(await page.getByText('users.activated', { exact: true }).count(), 0)
+    await verifyAccountAudit(page)
     assert.equal(await button(page, 'Close').count(), 0)
 
     await eachInOrder([['article', 'author-feature', 'Author feature'], ['event', 'editor-workshop', 'Editor workshop']], async ([type, slugBase, title]) => {

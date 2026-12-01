@@ -3,11 +3,13 @@ package adminintegration
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 
+	"stepolonia/apps/api/internal/content"
 	"stepolonia/apps/api/internal/identity"
 )
 
@@ -16,7 +18,7 @@ const linkedDraftField = "b1000000-0000-4000-8000-000000000082"
 func TestAdminDraftRelationChangeHTTPSIntegration(t *testing.T) {
 	f := newDraftEditorFixture(t)
 	server := newDraftTLSServer(t, f)
-	installDraftRelationFixture(t, f)
+	installDraftRelationFixture(t, f, draftEditorType)
 	const path = draftEditorialPath + draftEditItem
 	post := func(body string, status int) string {
 		t.Helper()
@@ -53,7 +55,38 @@ func TestAdminDraftRelationChangeHTTPSIntegration(t *testing.T) {
 	}
 }
 
-func installDraftRelationFixture(t *testing.T, f draftEditorFixture) {
+func TestAdminDraftRelationTargetMetadataHTTPSIntegration(t *testing.T) {
+	f := newDraftEditorFixture(t)
+	targetTypeID := fixtureEventCollection(t, f.owner)
+	installDraftRelationFixture(t, f, targetTypeID)
+	server := newDraftTLSServer(t, f)
+	readTarget := func() string {
+		t.Helper()
+		body := sendDraftRequest(t, server, http.MethodGet, f.actor.Token, draftHTTPRequest{
+			path: draftEditorialPath + draftEditItem + "/schema", status: http.StatusOK,
+		})
+		var metadata content.DraftMetadata
+		requireNoError(t, json.Unmarshal([]byte(body), &metadata))
+		for _, field := range metadata.Fields {
+			if field.FieldID == linkedDraftField {
+				return field.RelationTarget
+			}
+		}
+		t.Fatal("readable relation field is missing")
+		return ""
+	}
+	if readTarget() != "" {
+		t.Fatal("metadata exposed a collection outside the actor's read scope")
+	}
+	_, err := f.owner.Exec(`INSERT INTO public.role_grants(id,role_id,operation,scope,type_id,object_scope)
+ VALUES(gen_random_uuid(),$1,'content.items.read','content',$2,'assigned')`, f.roleID, targetTypeID)
+	requireNoError(t, err)
+	if readTarget() != publicationEventType {
+		t.Fatal("metadata did not expose the readable relation collection")
+	}
+}
+
+func installDraftRelationFixture(t *testing.T, f draftEditorFixture, targetTypeID string) {
 	t.Helper()
 	requireNoError(t, identity.WithWriteMutex(context.Background(), f.owner, func(ctx context.Context, tx *sql.Tx) error {
 		if _, err := tx.ExecContext(ctx, `WITH schema AS (
@@ -62,7 +95,7 @@ func installDraftRelationFixture(t *testing.T, f draftEditorFixture) {
  INSERT INTO public.content_fields(type_id,field_id,key) SELECT type_id,$2::uuid,'related_draft' FROM schema RETURNING type_id,field_id
  )
  INSERT INTO public.content_field_definitions(type_id,schema_no,field_id,kind,scope,visibility,required,target_type_id)
- SELECT type_id,2,field_id,'relation','shared','public',false,type_id FROM field`, draftEditorType, linkedDraftField); err != nil {
+ SELECT type_id,2,field_id,'relation','shared','public',false,$3::uuid FROM field`, draftEditorType, linkedDraftField, targetTypeID); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_field_definitions(type_id,schema_no,field_id,kind,scope,visibility,required,config)

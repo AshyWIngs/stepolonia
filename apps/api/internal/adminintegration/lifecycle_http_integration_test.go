@@ -13,7 +13,7 @@ import (
 
 const (
 	lifecycleHTTPDisabledState = "disabled"
-	lifecycleHTTPActiveState   = "active"
+	activeAccountFixtureState  = "active"
 )
 
 func (f authHTTPFixture) lifecycleRead(t *testing.T, path string, session identity.SessionTokens, status int) map[string]any {
@@ -63,7 +63,7 @@ func TestAuthLifecycleHTTPReadAndTransitionsIntegration(t *testing.T) {
 	var active, disabled onboardingUserHTTP
 	f.onboardingHTTP(t, path+"/activate", onboardingVersionJSON(t, account.user.Version-1), onboardingIssuerCookie, full, 409, nil)
 	f.onboardingHTTP(t, path+"/activate", onboardingVersionJSON(t, account.user.Version), onboardingIssuerCookie, full, 200, &active)
-	if active.State != lifecycleHTTPActiveState || active.Version != account.user.Version+1 {
+	if active.State != activeAccountFixtureState || active.Version != account.user.Version+1 {
 		t.Fatal("activation failed state/version contract")
 	}
 	account.user.Version, account.user.State = active.Version, active.State
@@ -116,7 +116,7 @@ func TestAuthLifecycleBrowserIntegration(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, nodeExecutable, "-e", lifecycleBrowserScript)
-	command.Env = append(os.Environ(), "LIFECYCLE_ORIGIN="+f.server.URL, "LIFECYCLE_LOGIN="+bootstrapTestLogin, "LIFECYCLE_PASSWORD="+bootstrapTestPassphrase, "LIFECYCLE_CODE="+bootstrapCode(t, f.state.db, f.state.secret))
+	command.Env = append(os.Environ(), "LIFECYCLE_ORIGIN="+f.server.URL, "LIFECYCLE_LOGIN="+bootstrapTestLogin, "LIFECYCLE_PASSWORD="+bootstrapTestPassphrase)
 	output, err := command.CombinedOutput()
 	if err != nil {
 		t.Fatalf("real lifecycle Chromium scenario: %v: %s", err, output)
@@ -141,11 +141,10 @@ const assert=require('node:assert/strict');
   }
   const auth='/api/v1/admin/auth',users='/api/v1/admin/users';
   const pre=await send(auth+'/csrf',undefined,undefined,200);
-  const login=await send(auth+'/login',{login:process.env.LIFECYCLE_LOGIN,password:process.env.LIFECYCLE_PASSWORD},pre.csrf_token,200);
   const roleProbe='/api/v1/admin/roles/00000000-0000-4000-8000-000000000099';
-  await send(roleProbe+'/copy',{name:'Restricted clone',expected_version:1},login.csrf_token,401);
-  await send(roleProbe,{expected_version:1},login.csrf_token,401,'DELETE');
-  const full=await send(auth+'/mfa/verify',{code:process.env.LIFECYCLE_CODE},login.csrf_token,200);
+  await send(roleProbe+'/copy',{name:'Restricted clone',expected_version:1},pre.csrf_token,401);
+  await send(roleProbe,{expected_version:1},pre.csrf_token,401,'DELETE');
+  const full=await send(auth+'/login',{login:process.env.LIFECYCLE_LOGIN,password:process.env.LIFECYCLE_PASSWORD},pre.csrf_token,200);
   const cookies=await context.cookies(origin);const cookie=cookies.find(c=>c.name==='__Host-sp_session');
   assert(cookie&&cookie.secure&&cookie.httpOnly&&cookie.sameSite==='Strict'&&cookie.path==='/');
   assert.equal(await page.evaluate(()=>document.cookie.includes('__Host-sp_session')),false);

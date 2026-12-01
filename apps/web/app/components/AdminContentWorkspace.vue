@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { AdminContentError } from '~/utils/admin-request'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { components } from '@stepolonia/sdk'
 import { usePublicApi } from '~/composables/usePublicApi'
 import { createDraft, listDrafts } from '~/utils/admin-content'
-import type { CollectionChoice, DraftSummary } from '~/utils/admin-content'
+import type { CollectionChoice, DraftDisplayTitle, DraftSummary } from '~/utils/admin-content'
 import { ownValue } from '~/utils/draft-edit-buffer'
 import type { SlugRule } from '~/utils/slug-suggestion'
 
@@ -12,26 +12,35 @@ const props = defineProps<{
   csrf: string
   collection: CollectionChoice
   collectionLabel: string
+  itemId: string
   uiLanguage: string
   defaultLanguage: string
   slugRules: SlugRule[]
   translate: (key: string) => string
 }>()
-const emit = defineEmits<{ 'step-up': [], 'session-changed': [], 'editing-state': [state: { dirty: boolean, busy: boolean }] }>()
+const emit = defineEmits<{
+  'step-up': []
+  'session-changed': []
+  'editing-state': [state: { dirty: boolean, busy: boolean }]
+  'select-draft': [itemID: string]
+  'editor-open': [open: boolean]
+}>()
 const { client, request } = usePublicApi()
 const languages = ref<components['schemas']['Language'][]>([])
 const drafts = ref<DraftSummary[]>([])
 const selectedType = computed(() => props.collection.type_key)
 const selectedItem = ref('')
+const editorTitle = ref<DraftDisplayTitle | null>()
 const initialLanguage = ref('')
-const lastLanguages = new Map<string, string>()
+const lastLanguages = reactive(new Map<string, string>())
 const pageOffsets = new Map<string, number>()
 let draftChanged = false
 const unknownPublications = ref(new Set<string>())
 const openedType = ref('')
 const draftOffset = ref<number | null>(null)
 const opener = ref<HTMLElement | null>(null)
-const heading = ref<HTMLElement | null>(null)
+const listSection = ref<HTMLElement | null>(null)
+const draftList = ref<HTMLUListElement | null>(null)
 const busy = ref(false)
 const creating = ref(false)
 const editorState = ref({ dirty: false, busy: false })
@@ -45,9 +54,17 @@ watch([creating, editorState], ([creatingDraft, state]) => {
 
 function titleLanguage(item: DraftSummary) {
   const otherLanguages = Object.keys(item.titles ?? {}).sort((left, right) => left.localeCompare(right, 'en'))
-  return [props.uiLanguage, props.defaultLanguage, ...otherLanguages]
+  return [lastLanguages.get(item.item_id) ?? '', props.uiLanguage, props.defaultLanguage, ...otherLanguages]
     .find(code => ownValue(item.titles, code)) ?? ''
 }
+
+const draftRows = computed(() => drafts.value.map(item => {
+  if (item.item_id === selectedItem.value && editorTitle.value !== undefined) {
+    return { item, language: editorTitle.value?.language ?? '', title: editorTitle.value?.text }
+  }
+  const language = titleLanguage(item)
+  return { item, language, title: ownValue(item.titles, language) }
+}))
 
 function nativeName(code: string) {
   return languages.value.find(language => language.code === code)?.native_name ?? code
@@ -105,14 +122,36 @@ async function loadDraftPage(offset = 0) {
   loaded.value = true
 }
 
-function openDraft(itemID: string, target: EventTarget | null, language = '') {
-  if (selectedItem.value) return
+function showDraft(itemID: string, target: EventTarget | null, language: string) {
   draftChanged = false
+  editorTitle.value = undefined
   openedType.value = selectedType.value
   initialLanguage.value = language || lastLanguages.get(itemID) || ''
   selectedItem.value = itemID
+  emit('editor-open', true)
   opener.value = target instanceof HTMLElement ? target : null
 }
+
+async function openDraft(itemID: string, target: EventTarget | null, language = '') {
+  const previous = selectedItem.value
+  if (previous === itemID || editorState.value.dirty || editorState.value.busy) return
+  if (previous && draftChanged) {
+    await run(() => refreshDraftRow(previous))
+    if (!active.value || failure.value || selectedItem.value !== previous || editorState.value.dirty || editorState.value.busy) return
+  }
+  showDraft(itemID, target, language)
+  emit('select-draft', itemID)
+}
+
+watch([loaded, () => props.itemId], ([ready, itemID]) => {
+  if (!ready || itemID === selectedItem.value) return
+  if (!itemID) {
+    void returnToList()
+    return
+  }
+  const row = drafts.value.find(item => item.item_id === itemID)
+  showDraft(itemID, null, row ? titleLanguage(row) : '')
+})
 
 function rememberDraftLanguage(language: string) {
   lastLanguages.set(selectedItem.value, language)
@@ -130,29 +169,39 @@ function updateDraftPublication(locales: string[] | null) {
   drafts.value = drafts.value.map(item => item.item_id === itemID ? { ...item, published_locales: locales } : item)
 }
 
-async function closeDraft() {
+async function refreshDraftRow(itemID: string) {
+  const offset = pageOffsets.get(itemID) ?? 0
+  const page = await listDrafts(selectedType.value, offset)
+  if (!active.value) return
+  unknownPublications.value.delete(itemID)
+  const fresh = page.items.find(item => item.item_id === itemID)
+  if (fresh) drafts.value = drafts.value.map(item => item.item_id === itemID ? fresh : item)
+  else {
+    // A concurrent list change can move or hide the row. Keep the other loaded pages.
+    drafts.value = drafts.value.filter(item => item.item_id !== itemID)
+    pageOffsets.delete(itemID)
+  }
+}
+
+async function returnToList() {
   const closedItem = selectedItem.value
   const focusAtClose = document.activeElement
   selectedItem.value = ''
+  emit('editor-open', false)
   openedType.value = ''
   editorState.value = { dirty: false, busy: false }
-  if (draftChanged) await run(async () => {
-    const offset = pageOffsets.get(closedItem) ?? 0
-    const page = await listDrafts(selectedType.value, offset)
-    if (!active.value) return
-    unknownPublications.value.delete(closedItem)
-    const fresh = page.items.find(item => item.item_id === closedItem)
-    if (fresh) drafts.value = drafts.value.map(item => item.item_id === closedItem ? fresh : item)
-    else {
-      // A concurrent list change can move or hide the row. Keep the other loaded pages.
-      drafts.value = drafts.value.filter(item => item.item_id !== closedItem)
-      pageOffsets.delete(closedItem)
-    }
-  })
+  if (draftChanged) await run(() => refreshDraftRow(closedItem))
   await nextTick()
   if (!active.value || selectedItem.value || (document.activeElement !== document.body && document.activeElement !== focusAtClose)) return
-  if (opener.value?.isConnected) opener.value.focus()
-  else heading.value?.focus()
+  const row = draftList.value?.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(closedItem)}"] button`)
+  const target = opener.value?.isConnected ? opener.value : row ?? listSection.value
+  target?.focus()
+}
+
+function closeDraft() {
+  const returning = returnToList()
+  emit('select-draft', '')
+  void returning
 }
 
 async function create(event: Event) {
@@ -164,7 +213,7 @@ async function create(event: Event) {
     await run(async () => {
       const receipt = await createDraft(collection.type_key, collection.schema_no, props.csrf)
       if (!active.value) return
-      openDraft(receipt.item_id, target)
+      await openDraft(receipt.item_id, target)
       await loadDraftPage()
     })
   } finally {
@@ -173,39 +222,51 @@ async function create(event: Event) {
 }
 
 onMounted(() => { void loadWorkspace() })
-onBeforeUnmount(() => { active.value = false })
+onBeforeUnmount(() => {
+  active.value = false
+  if (selectedItem.value) emit('editor-open', false)
+})
 </script>
 
 <template>
-  <section :class="['content-workspace', { 'has-draft': selectedItem }]" aria-labelledby="content-workspace-title">
-    <div class="workspace-list" :aria-busy="busy">
-      <h2 id="content-workspace-title" ref="heading" tabindex="-1">{{ collectionLabel }}</h2>
+  <section :class="['content-workspace', { 'has-draft': selectedItem }]" :aria-label="collectionLabel">
+    <div ref="listSection" class="workspace-list" :aria-label="collectionLabel" role="group" tabindex="-1" :aria-busy="busy">
+      <h2 v-if="selectedItem" class="draft-index-title">{{ collectionLabel }}</h2>
+      <div v-if="loaded && !selectedItem" class="workspace-list-actions">
+        <button v-if="!failure" type="button" class="admin-secondary" :disabled="busy" @click="loadWorkspace">
+          {{ translate('admin.access_reload') }}
+        </button>
+        <button
+          v-if="collection.can_create" type="button" class="draft-create"
+          :disabled="busy" @click="create"
+        >{{ translate('admin.content_create') }}</button>
+      </div>
       <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
       <p v-if="failure" role="alert">{{ translate(failure) }}</p>
       <button v-if="failure && !selectedItem" type="button" :disabled="busy" @click="loadWorkspace">{{ translate('admin.retry') }}</button>
       <template v-if="loaded">
-        <button v-if="collection.can_create" type="button" :disabled="busy || Boolean(selectedItem)" @click="create">
-          {{ translate('admin.content_create') }}
-        </button>
-        <p v-if="loaded && !busy && !failure && !drafts.length">{{ translate('admin.content_no_drafts') }}</p>
-        <ul v-if="drafts.length" class="draft-list">
-          <li v-for="item in drafts" :key="item.item_id" :data-item-id="item.item_id">
+        <p v-if="!busy && !failure && !drafts.length">{{ translate('admin.content_no_drafts') }}</p>
+        <ul v-if="drafts.length" ref="draftList" class="draft-list" :aria-label="collectionLabel">
+          <li v-for="{ item, language, title } in draftRows" :key="item.item_id" :data-item-id="item.item_id">
             <button
-              type="button" class="admin-secondary" :disabled="busy || Boolean(selectedItem)"
-              @click="openDraft(item.item_id, $event.currentTarget, titleLanguage(item))"
+              type="button" class="admin-record draft-row" :disabled="busy || selectedItem === item.item_id || editorState.dirty || editorState.busy"
+              :aria-current="selectedItem === item.item_id ? 'true' : undefined"
+              @click="openDraft(item.item_id, $event.currentTarget, language)"
             >
-              <span class="draft-title" :lang="titleLanguage(item) || undefined" dir="auto">
-                {{ ownValue(item.titles, titleLanguage(item)) ?? translate('admin.draft_untitled') }}
-              </span>
-              <span class="draft-summary">
-                <span v-if="titleLanguage(item)" :lang="titleLanguage(item)">{{ nativeName(titleLanguage(item)) }}</span>
-                <template v-if="!unknownPublications.has(item.item_id)">
-                  <span v-if="item.published_locales?.length">
-                    {{ translate('admin.draft_status_published') }}
-                    <span v-for="(code, index) in item.published_locales" :key="code"><span v-if="index">, </span><span :lang="code">{{ nativeName(code) }}</span></span>
-                  </span>
-                  <span v-else>{{ translate('admin.draft_status_unpublished') }}</span>
-                </template>
+              <span class="draft-record-copy">
+                <span class="admin-record-name" :lang="language || undefined" dir="auto">
+                  {{ title ?? translate('admin.draft_untitled') }}
+                </span>
+                <span class="draft-summary">
+                  <span :lang="language || undefined">{{ language ? nativeName(language) : '' }}</span>
+                  <template v-if="!unknownPublications.has(item.item_id)">
+                    <span v-if="item.published_locales?.length">
+                      {{ translate('admin.draft_status_published') }}
+                      <span v-for="(code, index) in item.published_locales" :key="code"><span v-if="index">, </span><span :lang="code">{{ nativeName(code) }}</span></span>
+                    </span>
+                    <span v-else>{{ translate('admin.draft_status_unpublished') }}</span>
+                  </template>
+                </span>
               </span>
             </button>
           </li>
@@ -220,6 +281,7 @@ onBeforeUnmount(() => { active.value = false })
       :translate="translate" :ui-language="uiLanguage" :languages="languages" :slug-rules="slugRules"
       :initial-language="initialLanguage" :default-language="defaultLanguage"
       @language-changed="rememberDraftLanguage" @changed="draftChanged = true"
+      @display-title="editorTitle = $event"
       @published-languages="updateDraftPublication"
       @editing-state="editorState = $event"
       @close="closeDraft" @step-up="emit('step-up')" @session-changed="emit('session-changed')"
@@ -234,7 +296,21 @@ onBeforeUnmount(() => { active.value = false })
   gap: .75rem;
 }
 
-.content-workspace :deep(button) {
+.workspace-list {
+  container-type: inline-size;
+  align-content: start;
+}
+
+.draft-index-title { margin: 0; overflow-wrap: anywhere; font-size: 1rem; }
+
+.workspace-list-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+
+.workspace-list-actions > .draft-create {
+  background: var(--admin-action);
+  color: var(--admin-action-text);
+}
+
+.content-workspace :deep(button:where(:not(.admin-record))) {
   min-height: 44px;
   min-width: 0;
   max-width: 100%;
@@ -263,33 +339,34 @@ onBeforeUnmount(() => { active.value = false })
   outline-offset: 3px;
 }
 
-.workspace-list select {
-  min-width: 0;
-  min-height: 44px;
-  padding: .5rem;
-  border: 1px solid var(--admin-border);
-  border-radius: .4rem;
-  background: var(--admin-card);
-  color: var(--admin-text);
-  font: inherit;
-}
-
 .draft-list {
   display: grid;
   list-style: none;
-  gap: .45rem;
   margin: 0;
   padding: 0;
+  border-block-start: 1px solid var(--admin-border);
 }
 
-.draft-list button {
-  width: 100%;
-  overflow-wrap: anywhere;
-  text-align: start;
+.draft-list li {
+  min-inline-size: 0;
+  border-block-end: 1px solid var(--admin-border);
 }
 
-.draft-title {
-  display: block;
+.draft-record-copy {
+  display: grid;
+  gap: .25rem;
+  min-inline-size: 0;
+}
+
+.draft-row[aria-current='true'] {
+  background: color-mix(in srgb, var(--admin-action) 10%, transparent);
+}
+
+.draft-row[aria-current='true'] .admin-record-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .draft-summary {
@@ -299,6 +376,18 @@ onBeforeUnmount(() => { active.value = false })
   color: var(--admin-muted);
   font-size: .875rem;
   font-weight: 400;
+}
+
+@container (min-width: 34rem) {
+  .draft-record-copy {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+    align-items: baseline;
+  }
+
+  .draft-summary {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+  }
 }
 
 @media (min-width: 70rem) {

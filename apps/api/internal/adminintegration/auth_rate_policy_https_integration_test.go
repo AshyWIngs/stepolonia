@@ -81,7 +81,7 @@ func TestAuthRatePolicyHTTPSRetryAndStepUpIsolationIntegration(t *testing.T) {
 	requireNoError(t, err)
 	pre, err := f.state.service.NewPreauthFor(ctx, identity.AuthRequest{ClientIP: f.server.Listener.Addr().(*net.TCPAddr).AddrPort().Addr()})
 	requireNoError(t, err)
-	_, err = f.state.service.Login(ctx, authReq(pre), bootstrapTestLogin, "incorrect password")
+	_, err = f.state.service.Login(ctx, authReq(pre), bootstrapTestLogin, invalidTestPassword)
 	if !errors.Is(err, identity.ErrInvalidCredentials) {
 		t.Fatalf("first failed password did not reserve a legitimate attempt: %v", err)
 	}
@@ -97,7 +97,7 @@ func TestAuthRatePolicyHTTPSRetryAndStepUpIsolationIntegration(t *testing.T) {
 	}
 	expireSessionStepUp(t, f.state.db, full.Token)
 	requireNoError(t, resetAuthCounter(f.state))
-	rotated, err := f.state.service.StepUp(ctx, owner, bootstrapTestPassphrase, bootstrapCode(t, f.state.db, f.state.secret))
+	rotated, err := f.state.service.StepUp(ctx, owner, bootstrapTestPassphrase)
 	requireNoError(t, err)
 	preauth = strings.Replace(preauth, `"1"`, `"2"`, 1)
 	preauth = strings.Replace(preauth, `"ip_attempts":1`, `"ip_attempts":2`, 1)

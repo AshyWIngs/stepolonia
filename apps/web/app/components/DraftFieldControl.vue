@@ -7,6 +7,7 @@ const props = defineProps<{
   label: string
   help?: string
   value?: Scalar
+  relationLanguage?: string
   invalid: boolean
   translate: (key: string) => string
 }>()
@@ -35,14 +36,20 @@ function change(event: Event) {
 
 <template>
   <div class="draft-field">
-    <label :for="id">
+    <label :id="`${id}-label`" :for="field.kind === 'relation' && (!field.editable || !field.relation_target) ? undefined : id">
       {{ label }}
       <small v-if="field.required">({{ translate('admin.content_required') }})</small>
     </label>
     <span v-if="help" :id="`${id}-help`">{{ help }}</span>
     <span v-if="invalid" :id="`${id}-error`" class="field-error">{{ translate('admin.content_required') }}</span>
+    <DraftRelationControl
+      v-if="field.kind === 'relation'" :id="id" :described-by="describedBy" :editable="field.editable"
+      :target="field.relation_target" :selected-id="typeof value === 'string' ? value : undefined"
+      :language="relationLanguage" :translate="translate"
+      @select="emit('change', $event)" @clear="emit('clear-relation')"
+    />
     <select
-      v-if="field.kind === 'boolean' || field.kind === 'enum'" :id="id" :value="String(value ?? '')"
+      v-else-if="field.kind === 'boolean' || field.kind === 'enum'" :id="id" :value="String(value ?? '')"
       :disabled="!field.editable" :aria-invalid="invalid || undefined"
       :aria-describedby="describedBy" @change="change"
     >
@@ -62,13 +69,8 @@ function change(event: Event) {
       v-else :id="id" type="text" :inputmode="inputMode" :value="String(value ?? '')"
       :readonly="!field.editable" :aria-invalid="invalid || undefined"
       :aria-describedby="describedBy"
-      :autocomplete="field.kind === 'relation' ? 'off' : undefined"
       @input="change"
     >
-    <button
-      v-if="field.kind === 'relation' && field.editable" type="button" class="admin-secondary"
-      @click="emit('clear-relation')"
-    >{{ translate('admin.content_clear_relation') }}</button>
   </div>
 </template>
 

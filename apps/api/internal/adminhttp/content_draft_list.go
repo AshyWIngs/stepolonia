@@ -2,6 +2,9 @@ package adminhttp
 
 import (
 	"net/http"
+	"net/url"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/danielgtaylor/huma/v2"
 	"stepolonia/apps/api/internal/content"
@@ -12,12 +15,13 @@ const (
 	listDraftsOperation    = "contentListDrafts"
 	draftPageSchemaName    = "ContentDraftPage"
 	draftSummarySchemaName = "ContentDraftSummary"
+	draftTitleQuery        = "q"
 )
 
 var listDraftsRoute = route{
 	kind: fullKind, method: http.MethodGet, operationID: listDraftsOperation,
 	summary: "List accessible content drafts", response: draftPageSchemaName,
-	description: "Requires a full session and current content.items.read permission on the named collection. The actor's item scope applies before pagination. Returns draft summaries in ascending item UUID order. Titles require a current field grant on the item. Requires a verified draft database login.",
+	description: "Requires a full session, current content.items.read permission and a verified draft database login. Item and title filters apply before pagination in ascending item UUID order. Search matches only projected titles. Lookup by item_id resolves an authorized summary with a readable title. The q and item_id filters are mutually exclusive.",
 }
 
 func (h *handler) serveDraftList(w http.ResponseWriter, r *http.Request, target routeTarget, ip string) {
@@ -25,7 +29,7 @@ func (h *handler) serveDraftList(w http.ResponseWriter, r *http.Request, target 
 		writeError(w, identity.ErrValidation)
 		return
 	}
-	limit, offset, err := boundedPage(r.URL.RawQuery, identity.DefaultDraftPageLimit, identity.MaxDraftPageLimit, identity.MaxDraftPageOffset)
+	query, err := parseDraftListQuery(r.URL.RawQuery)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -38,12 +42,40 @@ func (h *handler) serveDraftList(w http.ResponseWriter, r *http.Request, target 
 	if !attachRequestID(w, &req) {
 		return
 	}
-	page, err := h.draftEditor.ListDraftsForType(r.Context(), req, target.typeKey, limit, offset)
+	page, err := h.draftEditor.ListDraftsForType(r.Context(), req, target.typeKey, query)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	respond(w, page)
+}
+
+func parseDraftListQuery(raw string) (identity.DraftListQuery, error) {
+	values, err := url.ParseQuery(raw)
+	if err != nil {
+		return identity.DraftListQuery{}, identity.ErrValidation
+	}
+	var query identity.DraftListQuery
+	if titles, ok := values[draftTitleQuery]; ok {
+		if len(titles) != 1 || values.Has(itemIDField) {
+			return query, identity.ErrValidation
+		}
+		query.Title = strings.TrimSpace(titles[0])
+		if query.Title == "" || strings.ContainsRune(query.Title, 0) || !utf8.ValidString(query.Title) ||
+			utf8.RuneCountInString(query.Title) > identity.MaxDraftTitleQueryChars {
+			return query, identity.ErrValidation
+		}
+	}
+	if ids, ok := values[itemIDField]; ok {
+		if len(ids) != 1 || !roleUUID(ids[0]) {
+			return query, identity.ErrValidation
+		}
+		query.ItemID = ids[0]
+	}
+	values.Del(draftTitleQuery)
+	values.Del(itemIDField)
+	query.Limit, query.Offset, err = boundedPage(values.Encode(), identity.DefaultDraftPageLimit, identity.MaxDraftPageLimit, identity.MaxDraftPageOffset)
+	return query, err
 }
 
 func draftListSchemas() map[string]*huma.Schema {

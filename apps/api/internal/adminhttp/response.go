@@ -43,13 +43,6 @@ type csrfSessionResponse struct {
 	SessionKind string `json:"session_kind"`
 }
 
-type recoveryEnrollmentResponse struct {
-	CSRFToken string `json:"csrf_token"`
-	Secret    string `json:"secret"`
-}
-type recoveryCodesResponse struct {
-	RecoveryCodes []string `json:"recovery_codes"`
-}
 type authProblem struct {
 	Status int    `json:"status" doc:"HTTP response status." example:"401"`
 	Code   string `json:"code" doc:"Stable machine-readable failure reason; each status response constrains the supported codes." example:"authentication_required"`

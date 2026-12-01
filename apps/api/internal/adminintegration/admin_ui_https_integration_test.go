@@ -57,7 +57,7 @@ func assertUIProjections(t *testing.T, f settingsHTTPFixture) {
 		workspace.Language.Code != "pl" || len(workspace.SlugRules) == 0 {
 		t.Fatal("UI audiences differ in publication or localized content")
 	}
-	for _, key := range []string{"admin.sign_in", "admin.sign_in_retry", "admin.code_help", "admin.entry_invitation", "admin.entry_recovery"} {
+	for _, key := range []string{"admin.sign_in", "admin.sign_in_retry", "admin.sign_in_action", "admin.password"} {
 		if entry.Messages[key] == "" || workspace.Messages[key] != entry.Messages[key] {
 			t.Fatalf("entry message %q is missing or differs from the workspace", key)
 		}

@@ -74,7 +74,7 @@ def main():
         owned_container(name, token)
         command(["docker", "container", "stop", name])
         command(["docker", "container", "rm", "--volumes", name])
-    print("PASS: PostgreSQL auth/session/recovery/ACL and Chromium CSRF; disposable resources removed")
+    print("PASS: PostgreSQL password login/session/ACL and Chromium CSRF; disposable resources removed")
 
 
 if __name__ == "__main__":

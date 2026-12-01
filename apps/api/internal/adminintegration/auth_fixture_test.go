@@ -34,6 +34,14 @@ const publisherTestRole = "sp_publisher"
 const languageImporterTestRole = "sp_language_importer"
 const nodeExecutable = "node"
 
+const invalidTestPassword = "incorrect password"
+
+const securityAuditFixtureTextSQL = `SELECT string_agg(row_to_json(a)::text,' ') FROM public.security_audit a`
+
+func passwordCredentialsJSON(login, password string) ([]byte, error) {
+	return json.Marshal(map[string]string{"login": login, "password": password})
+}
+
 type authFixtureState struct {
 	db      *sql.DB
 	service *identity.AuthService
@@ -88,9 +96,7 @@ func authLogin(t *testing.T, f authFixtureState) identity.SessionTokens {
 }
 func authFull(t *testing.T, f authFixtureState) identity.SessionTokens {
 	t.Helper()
-	full, err := f.service.VerifyMFA(context.Background(), authReq(authLogin(t, f)), bootstrapCode(t, f.db, f.secret))
-	requireNoError(t, err)
-	return full
+	return authLogin(t, f)
 }
 func authDenied(t *testing.T, err error) {
 	t.Helper()

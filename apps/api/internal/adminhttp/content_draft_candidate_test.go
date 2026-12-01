@@ -137,7 +137,7 @@ func TestDraftCandidateUsesPrivateRequestBoundary(t *testing.T) {
 	server := newDraftTLSServer(t, editor)
 	path := draftTestPath + "/ready-shared"
 	lifecycleResponse(t, server, roleRequest(t, server, http.MethodPatch, path, minimumDraftBody, fullKind), http.StatusMethodNotAllowed)
-	lifecycleResponse(t, server, roleRequest(t, server, http.MethodPost, path, minimumDraftBody, loginKind), http.StatusUnauthorized)
+	lifecycleResponse(t, server, roleRequest(t, server, http.MethodPost, path, minimumDraftBody, preauthKind), http.StatusUnauthorized)
 	for _, header := range []string{originHeader, testCSRFHeader} {
 		req := roleRequest(t, server, http.MethodPost, path, minimumDraftBody, fullKind)
 		req.Header.Del(header)

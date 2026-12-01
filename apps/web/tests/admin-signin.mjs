@@ -27,7 +27,7 @@ async function assertLayouts(page) {
       await chooseTheme(page, value)
       await assertTheme(page, value, value)
       await assertFit(page)
-      assert.ok(await page.getByRole('button', { name: 'Continue', exact: true }).isVisible())
+      assert.ok(await page.getByRole('button', { name: 'Sign in', exact: true }).isVisible())
       console.log(`Administration sign-in visible at ${width}×${height} in ${value} mode`)
     }
     await verifyTheme('light')
@@ -49,8 +49,13 @@ async function assertLayouts(page) {
 }
 
 async function signIn(page, context) {
+  await page.setViewportSize({ width: 390, height: 844 })
+  await assertFit(page)
   const loginField = page.getByLabel('Login', { exact: true })
   const password = page.getByLabel('Password', { exact: true })
+  const form = page.locator('.admin-card form')
+  assert.equal(await form.locator('input').count(), 2)
+  assert.equal(await form.getByRole('button').count(), 1)
   await loginField.fill('editor')
   assert.ok(await loginField.evaluate(element => element.validity.valid))
   await loginField.clear()
@@ -62,9 +67,12 @@ async function signIn(page, context) {
   const denied = waitForAuth(page, 'login', 401)
   await password.press('Enter')
   await denied
-  await page.getByRole('alert').waitFor()
+  await page.getByRole('alert').getByText('We could not verify your credentials. Check your entries and try again.').waitFor()
   await heading(page, 'Sign in').waitFor()
   assert.equal(await password.inputValue(), '')
+  assert.equal(await loginField.inputValue(), process.env.QA_ADMIN_LOGIN)
+  await page.waitForFunction(() => document.activeElement?.id === 'admin-password')
+  assert.equal(await password.getAttribute('aria-invalid'), 'true')
   await loginField.evaluate((element, credentials) => {
     element.value = credentials.login
     element.form.elements.namedItem('password').value = credentials.password
@@ -73,45 +81,40 @@ async function signIn(page, context) {
     const login = waitForAuth(page, 'login', 200)
     await password.press('Enter')
     await login
-    await heading(page, 'Two-step verification').waitFor()
+    await page.getByRole('button', { name: 'Create draft', exact: true }).waitFor()
   })
   await page.waitForFunction(() => document.activeElement === document.querySelector('main h1'))
-  assert.ok(!(await context.cookies(origin)).some(cookie => cookie.name === sessionCookie))
-
-  const challenge = waitForAuth(page, 'csrf', 200)
-  await page.reload()
-  assert.equal((await (await challenge).json()).session_kind, 'login')
-  await heading(page, 'Two-step verification').waitFor()
-  await page.setViewportSize({ width: 390, height: 844 })
-  await assertFit(page)
-  const code = page.getByLabel('Verification code', { exact: true })
-  assert.equal(await code.getAttribute('autocomplete'), 'one-time-code')
-  await code.fill(process.env.QA_ADMIN_CODE)
-  const verify = waitForAuth(page, 'mfa/verify', 200)
-  await code.press('Enter')
-  await verify
-  await heading(page, 'Signed in').waitFor()
+  assert.equal(await page.locator('input[autocomplete="one-time-code"]').count(), 0)
   const cookie = (await context.cookies(origin)).find(item => item.name === sessionCookie)
   assert.ok(cookie?.httpOnly && cookie.secure && cookie.sameSite === 'Strict')
   const refresh = waitForAuth(page, 'csrf', 200)
   await page.reload()
   assert.equal((await (await refresh).json()).session_kind, 'full')
-  await heading(page, 'Signed in').waitFor()
+  await page.getByRole('button', { name: 'Create draft', exact: true }).waitFor()
   await page.setViewportSize({ width: 768, height: 1024 })
   await assertFit(page)
-  return cookie
 }
 
-async function signOut(page, context, revokedCookie) {
+async function signOut(page, context) {
   const peer = await context.newPage()
   await peer.goto(admin)
   await peer.locator('.admin-navigation').waitFor()
-  // Session restoration rotates CSRF. Refresh the tab that performs logout.
-  await page.reload()
+  const confirmed = await peer.evaluate(async (password) => {
+    const tokens = await (await fetch('/api/v1/admin/auth/csrf')).json()
+    const response = await fetch('/api/v1/admin/auth/step-up', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': tokens.csrf_token },
+      body: JSON.stringify({ password }),
+    })
+    return response.status
+  }, process.env.QA_ADMIN_PASSWORD)
+  assert.equal(confirmed, 200)
+  const revokedCookie = (await context.cookies(origin)).find(item => item.name === sessionCookie)
+  assert.ok(revokedCookie)
   const logout = waitForAuth(page, 'logout', 204)
   await page.getByRole('button', { name: 'Sign out', exact: true }).click()
   await logout
   await heading(page, 'Sign in').waitFor()
+  await page.waitForURL(url => !['section', 'view', 'group', 'draft'].some(key => url.searchParams.has(key)))
   assert.ok(!(await context.cookies(origin)).some(cookie => cookie.name === sessionCookie))
 
   await peer.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -140,14 +143,30 @@ async function verifySessionPolicy(page) {
   assert.equal(await idle.inputValue(), '30')
   assert.equal(await absolute.inputValue(), '12')
   await idle.fill('45')
-  await absolute.fill('8')
+  const path = '/api/v1/admin/security/session-policy'
+  await page.route(`**${path}`, async (route) => {
+    const sent = route.request().postDataJSON()
+    const other = await route.fetch({ postData: { ...sent, idle_timeout_minutes: 30, absolute_timeout_hours: 8 } })
+    assert.equal(other.status(), 200)
+    await route.continue()
+  }, { times: 1 })
+  await action('Save session policy').click()
+  await action('Load saved version and keep my edits').click()
+  await page.getByText('Review values saved in another session', { exact: true }).waitFor()
+  await page.getByRole('group', { name: 'Inactivity limit (minutes)', exact: true }).getByText('30', { exact: true }).waitFor()
+  assert.equal(await idle.inputValue(), '45')
+  assert.equal(await absolute.inputValue(), '8')
   const saved = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/admin/security/session-policy' &&
     response.request().method() === 'PUT' && response.status() === 200)
   await action('Save session policy').click()
   const policy = await (await saved).json()
   assert.equal(policy.idle_timeout_minutes, 45)
   assert.equal(policy.absolute_timeout_hours, 8)
-  await page.getByText('Session policy saved.', { exact: true }).waitFor()
+  const receipt = page.getByText('Session policy saved.', { exact: true })
+  await receipt.waitFor()
+  await idle.fill('46')
+  assert.equal(await receipt.isVisible(), false)
+  await idle.fill('45')
 }
 
 async function verifyRatePolicy(page) {
@@ -157,14 +176,18 @@ async function verifyRatePolicy(page) {
   await page.reload()
   const credentials = page.locator('form[data-rate-scope="credentials"]')
   const preauth = page.locator('form[data-rate-scope="preauth"]')
+  const showCredentials = page.getByRole('button', { name: 'Credential checks', exact: true })
+  const showPreauth = page.getByRole('button', { name: 'Sign-in page access', exact: true })
   const activeWindow = credentials.locator('input[name="window_seconds"]')
   const otherWindow = preauth.locator('input[name="window_seconds"]')
   const save = credentials.locator('button[type="submit"]')
   await verifyScopedSaveButton(save, 'input[name="window_seconds"]')
   assert.equal(await section.getAttribute('aria-current'), 'page')
   const original = await activeWindow.inputValue()
+  await showPreauth.click()
   const other = await otherWindow.inputValue()
   await otherWindow.fill(String(Number(other) + 1))
+  await showCredentials.click()
   await activeWindow.fill(String(Number(original) + 1))
   const saveBeforeHover = await save.evaluate(button => getComputedStyle(button).boxShadow)
   await save.hover()
@@ -178,9 +201,12 @@ async function verifyRatePolicy(page) {
   const updated = await (await saved).json()
   assert.equal(updated.scope, 'credentials')
   assert.equal(updated.window_seconds, Number(original) + 1)
+  await showPreauth.click()
   assert.equal(await otherWindow.inputValue(), String(Number(other) + 1))
   await otherWindow.fill(other)
+  await showCredentials.click()
   await activeWindow.fill(original)
+  assert.equal(await credentials.getByText('Attempt limits saved.', { exact: true }).isVisible(), false)
   const restored = waitForContentMutation(page, path, 'POST', 200)
   await save.click()
   assert.equal((await (await restored).json()).window_seconds, Number(original))
@@ -218,7 +244,7 @@ try {
   const negotiated = await context.request.get(admin, { headers: { 'Accept-Language': 'kk-KZ, en;q=0.5' } })
   assert.match(await negotiated.text(), /<html[^>]+lang="kk"/u)
   await assertPublishedLocales(page)
-  const cookie = await signIn(page, context)
+  await signIn(page, context)
   await verifyWorkspaceGeometry(page)
   await verifyCompactNavigation(page)
   await verifySessionPolicy(page)
@@ -236,10 +262,10 @@ try {
   await verifyCustomCollection(page, context)
   await verifyEditorialNavigation(page)
   await verifyAccessAdministration(browser, page, origin, assertTheme, assertFit)
-  await signOut(page, context, cookie)
+  await signOut(page, context)
   await assertLayouts(page)
   assert.ok(pageErrors.length === 0, 'The admin page logged browser errors')
-  console.log('Settings draft and publication, published catalogs, password, TOTP, session reload, logout, revoked-cookie recovery and responsive themes passed')
+  console.log('Settings draft and publication, published catalogs, password sign-in, session reload, logout, revoked-cookie recovery and responsive themes passed')
 }
 finally {
   await browser.close()

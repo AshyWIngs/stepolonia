@@ -58,7 +58,7 @@ func (f *fakeDraftEditor) ReadDraftForType(_ context.Context, req identity.AuthR
 	return f.state, f.err
 }
 
-func (f *fakeDraftEditor) ListDraftsForType(_ context.Context, req identity.AuthRequest, key string, _, _ int) (identity.DraftPage, error) {
+func (f *fakeDraftEditor) ListDraftsForType(_ context.Context, req identity.AuthRequest, key string, _ identity.DraftListQuery) (identity.DraftPage, error) {
 	f.calls++
 	f.req, f.target = req, routeTarget{typeKey: key}
 	return identity.DraftPage{Items: []identity.DraftSummary{}}, f.err
@@ -174,7 +174,7 @@ func TestDraftSaveEnforcesPrivateBoundary(t *testing.T) {
 		method, kind, body string
 		status             int
 	}{
-		{http.MethodPatch, loginKind, minimumDraftBody, http.StatusUnauthorized},
+		{http.MethodPatch, preauthKind, minimumDraftBody, http.StatusUnauthorized},
 		{http.MethodPut, fullKind, minimumDraftBody, http.StatusMethodNotAllowed},
 		{http.MethodPatch, fullKind, strings.Repeat(" ", maxDraftBodyBytes+1), http.StatusRequestEntityTooLarge},
 	} {
@@ -239,7 +239,7 @@ func TestDraftReadUsesFullSessionAndSameOriginMetadata(t *testing.T) {
 func TestDraftReadRejectsInvalidBoundary(t *testing.T) {
 	editor := &fakeDraftEditor{}
 	server := newDraftTLSServer(t, editor)
-	lifecycleResponse(t, server, lifecycleGET(t, server, draftTestPath, loginKind), http.StatusUnauthorized)
+	lifecycleResponse(t, server, lifecycleGET(t, server, draftTestPath, preauthKind), http.StatusUnauthorized)
 	lifecycleResponse(t, server, lifecycleGET(t, server, draftTestPath+"?limit=1", fullKind), http.StatusBadRequest)
 	crossOrigin := lifecycleGET(t, server, draftTestPath, fullKind)
 	crossOrigin.Header.Del(refererHeader)

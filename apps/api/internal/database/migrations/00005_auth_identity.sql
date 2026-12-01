@@ -459,14 +459,13 @@ COMMENT ON COLUMN public.security_audit.details IS
 'Event identifiers and access changes. No credentials or content values.';
 
 COMMENT ON TABLE public.users IS
-'Account identities; activation requires verified password and MFA '
-'enrollment.';
+'Account identities with password credentials and versioned state.';
 
 COMMENT ON COLUMN public.users.login_key IS
-'Canonical login identifier used for enrollment and sign-in.';
+'Canonical login identifier used for sign-in.';
 
 COMMENT ON COLUMN public.users.state IS
-'Pending accounts can enroll. Active accounts can sign in.';
+'Only active accounts can sign in.';
 
 COMMENT ON COLUMN public.users.credential_version IS
 'Credential generation checked on every authenticated session access.';
@@ -482,7 +481,7 @@ COMMENT ON COLUMN public.sessions.credential_version IS
 'Credential generation at issuance; NULL only for anonymous preauth.';
 
 COMMENT ON COLUMN public.sessions.step_up_at IS
-'Database time of successful password and TOTP reauthentication.';
+'Database time of successful password authentication.';
 
 COMMENT ON COLUMN public.sessions.expires_at IS
 'Absolute expiry; idle touches update last_seen without extending this value.';
@@ -504,7 +503,7 @@ BEGIN
         RAISE EXCEPTION 'bootstrap installation binding is immutable' USING ERRCODE = '23514';
     END IF;
     IF NEW.bootstrap_completed AND NOT EXISTS (SELECT 1 FROM public.users u WHERE u.id=NEW.bootstrap_user_id AND u.state='active' AND u.enrollment_completed_at IS NOT NULL) THEN
-        RAISE EXCEPTION 'bootstrap completion requires active enrolled account' USING ERRCODE = '23514';
+        RAISE EXCEPTION 'bootstrap completion requires active account with initialized credentials' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
 END;
@@ -524,11 +523,6 @@ $body$;
 CREATE FUNCTION public.guard_user_activation() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog AS $body$
 BEGIN
-    IF NEW.state = 'active' AND NOT EXISTS (
-        SELECT 1 FROM public.mfa_totp m WHERE m.user_id=NEW.id AND m.confirmed_at IS NOT NULL AND m.last_counter >= 0
-    ) THEN
-        RAISE EXCEPTION 'active account requires verified MFA enrollment' USING ERRCODE = '23514';
-    END IF;
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'accounts cannot be deleted' USING ERRCODE = '23514';
     END IF;

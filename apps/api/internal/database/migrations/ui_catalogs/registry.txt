@@ -334,6 +334,42 @@ Kolekcja została włączona.
 Коллекция включена.
 Жинақ қосылды.
 
+admin.registry_back_to_collections
+Back to collections
+Wróć do kolekcji
+Назад к коллекциям
+Жинақтарға қайту
+
+admin.registry_back_to_fields
+Back to fields
+Wróć do pól
+Назад к полям
+Өрістерге қайту
+
+admin.registry_fields
+Fields
+Pola
+Поля
+Өрістер
+
+admin.registry_collection_settings
+Collection settings
+Ustawienia kolekcji
+Настройки коллекции
+Жинақ параметрлері
+
+admin.registry_field_unsaved
+Leave this field with unsaved changes?
+Opuścić pole z niezapisanymi zmianami?
+Выйти из поля с несохранёнными изменениями?
+Өрістен сақталмаған өзгерістермен шығу керек пе?
+
+admin.registry_keep_field_draft
+Keep in collection draft
+Zachowaj zmiany w szkicu kolekcji
+Оставить правки в черновике коллекции
+Өзгерістерді жинақ нобайында қалдыру
+
 admin.registry_disable_effect
 Editing will be paused and the collection will leave the menus. Published pages and drafts will be kept.
 Edycja zostanie wstrzymana, a kolekcja zniknie z menu. Opublikowane strony i szkice zostaną zachowane.

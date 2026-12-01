@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { useAsyncData, useHeadSafe, useI18n, useResponseHeader, useRoute, useRouter } from '#imports'
+import { useAsyncData, useHeadSafe, useI18n, useResponseHeader, useRouter } from '#imports'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { AdminAuthError, isAdminPreauthConflict, restoreAdminSession, submitAdminAuth } from '~/utils/admin-auth'
-import type { AdminAuthAction, AdminSessionKind, RestrictedEntryMode } from '~/utils/admin-auth'
+import type { AdminSessionKind } from '~/utils/admin-auth'
 import { portalSettingsPages } from '~/utils/admin-site-settings'
 import { useAdminUI, type AdminEntryCatalog, type AdminWorkspaceCatalog } from '~/composables/useAdminUI'
 import { themeModes, type ThemeMode } from '~/composables/usePublicTheme'
@@ -19,7 +19,6 @@ defineOptions({ name: 'AdminSignInPage' })
 const savedLanguage = usePortalLanguagePreference()
 const acceptedLanguage = usePortalAcceptLanguage()
 const adminUI = useAdminUI()
-const route = useRoute()
 const router = useRouter()
 
 const { data: initialCatalog, error } = await useAsyncData('admin-ui-entry', async () => {
@@ -67,7 +66,6 @@ async function activateWorkspace(next: AdminWorkspaceCatalog) {
     if (!active) return
   }
   catalogs.activateWorkspace(next)
-  restrictedEntry.value = null
   phase.value = 'full'
 }
 
@@ -75,7 +73,6 @@ const theme = ref<ThemeMode>('system')
 const phase = ref<AdminSessionKind | null>(null)
 const pending = ref(true)
 const notice = ref('')
-const restrictedEntry = ref<RestrictedEntryMode | null>(null)
 const confirmingIdentity = ref(false)
 const identityDialog = ref<HTMLDialogElement>()
 const identityFailure = ref('')
@@ -83,15 +80,16 @@ const identityPending = ref(false)
 const identityLimited = ref(false)
 const failure = ref('')
 const limited = ref(false)
-const heading = ref<HTMLElement | null>(null)
+const signInPassword = ref<HTMLInputElement>()
 const csrf = ref('')
 const signInLogin = ref('')
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 let identityRetryTimer: ReturnType<typeof setTimeout> | undefined
 let active = true
+let stopObservingHistory: (() => void) | undefined
 
 const navigation: AdminWorkspaceNavigation = new AdminWorkspaceNavigation(
-  route, router, () => active, () => navigationLocked.value, focusHeading,
+  router, () => active, () => navigationLocked.value, focusHeading,
   () => {
     failure.value = ''
     notice.value = ''
@@ -102,8 +100,11 @@ const navigation: AdminWorkspaceNavigation = new AdminWorkspaceNavigation(
 const {
   activeTool, editingState, leaveDialog, accessSection, portalPage, permissionTexts,
   collectionNavigationLoading, collectionNavigationError, selectedContent, registry, registrySelection, registryCreating, registryForm,
-  disabledCollections,
+  contentDraft,
 } = navigation
+const workingArea = ref<HTMLElement>()
+const contentEditorOpen = ref(false)
+const collectionOverview = ref<HTMLElement>()
 const showNavigationLabels = ref(false)
 const workspaceOpen = computed(() => phase.value === 'full')
 const catalogs: AdminCatalogs = new AdminCatalogs(initialCatalog.value, adminUI, {
@@ -137,23 +138,21 @@ watch(phase, (kind, previous) => {
 })
 
 const titleKey = computed(() => {
-  if (restrictedEntry.value) return restrictedEntry.value === 'enrollment' ? 'admin.entry_enrollment' : 'admin.entry_recovery'
-  switch (phase.value) {
-    case 'preauth': return 'admin.sign_in'
-    case 'login': return 'admin.two_step'
-    case 'full': return workspaceTitleKey.value
-    case null: return pending.value ? 'admin.checking' : 'admin.name'
-    default: return 'admin.name'
-  }
+  if (phase.value === 'preauth') return 'admin.sign_in'
+  if (phase.value === 'full') return workspaceTitleKey.value
+  return pending.value ? 'admin.checking' : 'admin.name'
 })
 const workspaceTitleKey = computed(() => {
   if (isPortalTool(activeTool.value)) return portalSettingsPages[portalPage.value].label
-  if (activeTool.value === 'registry') return registryCreating.value ? 'admin.registry_create' : 'admin.workspace_structure'
+  if (activeTool.value === 'access') return accessSection.value === 'security' ? 'admin.session_policy_heading' : `admin.${accessSection.value}`
+  if (activeTool.value === 'registry') return registryCreating.value ? 'admin.registry_create' : 'admin.content_collections'
   return `admin.${activeTool.value}`
 })
 const blocked = computed(() => pending.value || limited.value)
-const navigationLocked = computed(() => blocked.value || editingState.value.busy || confirmingIdentity.value)
+const navigationLocked = computed(() => blocked.value || editingState.value.busy || confirmingIdentity.value || navigation.returningToDraftList.value)
+const editorOwnsHeading = computed(() => workspaceOpen.value && activeTool.value === 'content' && selectedContent.value && contentEditorOpen.value)
 const localizedTitle = computed(() => {
+  if (workspaceOpen.value && activeTool.value === 'content' && selectedContent.value) return collectionLabel(selectedContent.value)
   if (phase.value === 'full' && activeTool.value === 'registry' && !registryCreating.value && registrySelection.value) {
     const entry = registry.value?.collections.find(entry => entry.type_key === registrySelection.value)
     if (entry) return collectionLabel(entry)
@@ -181,10 +180,21 @@ function loadPreferences() {
 
 async function focusHeading() {
   await nextTick()
-  heading.value?.focus()
+  workingArea.value?.querySelector<HTMLElement>('h1')?.focus()
 }
 
-function handleFailure(error: unknown, action?: AdminAuthAction) {
+function returnToCollections(key: string) {
+  navigation.selectRegistry('', false, async () => {
+    await nextTick()
+    const overview = collectionOverview.value
+    const row = overview?.querySelector<HTMLButtonElement>(`[data-collection-key="${CSS.escape(key)}"]`)
+    const target = row ?? overview?.querySelector<HTMLButtonElement>('button')
+    if (target) target.focus()
+    else await focusHeading()
+  })
+}
+
+function handleFailure(error: unknown) {
   if (error instanceof AdminAuthError && error.status === 429) {
     failure.value = 'limited'
     limited.value = true
@@ -192,7 +202,7 @@ function handleFailure(error: unknown, action?: AdminAuthAction) {
     return
   }
   if (error instanceof AdminAuthError && error.code === 'invalid_credentials') {
-    failure.value = action === 'mfa/verify' ? 'invalid_code' : 'invalid_credentials'
+    failure.value = 'invalid_credentials'
     return
   }
   // A failed response may follow a successful cookie or token rotation.
@@ -212,7 +222,6 @@ async function applyRestoredSession(restored: Awaited<ReturnType<typeof restoreA
   const language = requestedLanguage ?? (workspaceCatalog.value ? locale.value : undefined)
   resetWorkspace()
   phase.value = restored.kind
-  if (restored.kind === 'enrollment' || restored.kind === 'recovery') restrictedEntry.value = restored.kind
   if (language) await catalogs.update(language, false)
 }
 
@@ -233,7 +242,7 @@ async function refresh(moveFocus = false, requestedLanguage?: string) {
   if (moveFocus) await focusHeading()
 }
 
-function takeAuthFields(form: HTMLFormElement, ...names: Array<'login' | 'password' | 'code'>): Record<string, string> {
+function takeAuthFields(form: HTMLFormElement, ...names: Array<'login' | 'password'>): Record<string, string> {
   const data = new FormData(form)
   return Object.fromEntries(names.map((name) => {
     const field = form.elements.namedItem(name)
@@ -253,82 +262,75 @@ async function prepareSignIn(login: string) {
   return false
 }
 
-async function showAuthFailure(error: unknown, action: AdminAuthAction) {
-  if (!active) return
-  if (action === 'login' && isAdminPreauthConflict(error)) {
-    await refresh(true)
-    if (phase.value === 'preauth') failure.value = 'sign_in_retry'
-    return
-  }
-  handleFailure(error, action)
-}
-
-async function submit(action: Exclude<AdminAuthAction, 'step-up'>, event?: SubmitEvent) {
-  if (blocked.value) return
-  const form = event?.currentTarget
-  if (action !== 'logout' && !(form instanceof HTMLFormElement)) return
+async function signIn(event: SubmitEvent) {
+  const form = event.currentTarget
+  if (blocked.value || !(form instanceof HTMLFormElement)) return
   pending.value = true
   notice.value = ''
   failure.value = ''
+  const fields = takeAuthFields(form, 'login', 'password')
   try {
-    let fields: Record<string, string> = {}
-    if (form instanceof HTMLFormElement) {
-      if (action === 'login') {
-        fields = takeAuthFields(form, 'login', 'password')
-        if (!await prepareSignIn(fields.login ?? '')) return
-      }
-      if (action === 'mfa/verify') fields = takeAuthFields(form, 'code')
-    }
-    csrf.value = await submitAdminAuth(action, csrf.value, fields)
+    if (!await prepareSignIn(fields.login ?? '')) return
+    csrf.value = await submitAdminAuth('login', csrf.value, fields)
     if (!active) return
-    await afterAuthAction(action)
+    await enterWorkspace()
     await focusHeading()
   }
   catch (error: unknown) {
-    await showAuthFailure(error, action)
+    if (!active) return
+    if (isAdminPreauthConflict(error)) {
+      await refresh(true)
+      if (phase.value === 'preauth') failure.value = 'sign_in_retry'
+    }
+    else handleFailure(error)
+    if (phase.value === 'preauth') {
+      await nextTick()
+      signInPassword.value?.focus()
+    }
   }
   finally {
     pending.value = false
   }
 }
 
-async function afterAuthAction(action: Exclude<AdminAuthAction, 'step-up'>) {
-  if (action === 'logout') {
+async function endCurrentSession() {
+  const accountID = workspaceCatalog.value?.account_id
+  const restored = await restoreAdminSession()
+  if (!active || restored.kind !== 'full') return
+  if (restored.csrf !== csrf.value) {
+    const current = await adminUI.readWorkspace(locale.value)
+    if (!active) return
+    if (current.account_id !== accountID) throw new AdminAuthError(403, 'account_changed')
+  }
+  await submitAdminAuth('logout', restored.csrf, {})
+}
+
+async function signOut() {
+  if (blocked.value) return
+  pending.value = true
+  notice.value = ''
+  failure.value = ''
+  try {
+    await endCurrentSession()
+    if (!active) return
     const language = locale.value
     notice.value = 'signed_out'
     resetWorkspace()
     phase.value = null
-    await refresh(false, language)
+    await navigation.clearWorkspaceLocation()
+    await refresh(true, language)
   }
-  else if (action === 'login') phase.value = 'login'
-  else await enterWorkspace()
+  catch (error: unknown) {
+    if (active) handleFailure(error)
+  }
+  finally {
+    pending.value = false
+  }
 }
 
 function collectionLabel(entry: { type_key: string, display_name?: string }) {
   const key = `admin.registry_${entry.type_key}`
   return entry.display_name || (Object.hasOwn(catalog.value.messages, key) ? t(key) : t('collection'))
-}
-
-async function changeRestrictedEntry(mode: RestrictedEntryMode | null) {
-  if (restrictedEntry.value && phase.value === restrictedEntry.value) {
-    const oldPhase = phase.value
-    await submit('logout')
-    if (phase.value === oldPhase || phase.value === null) return
-  }
-  restrictedEntry.value = mode
-  failure.value = ''
-  if (!phase.value) await refresh(true)
-  else await focusHeading()
-}
-
-function receiveRestrictedCSRF(token: string) {
-  csrf.value = token
-  phase.value = restrictedEntry.value
-}
-
-function completeRestrictedEntry() {
-  csrf.value = ''
-  phase.value = null
 }
 
 function rememberWorkspaceFocus(event: FocusEvent | MouseEvent | KeyboardEvent) {
@@ -358,7 +360,7 @@ async function closeIdentityDialog() {
   await nextTick()
   if (phase.value === 'full') {
     target?.focus()
-    if (document.activeElement !== target) heading.value?.focus()
+    if (document.activeElement !== target) await focusHeading()
   }
 }
 
@@ -389,7 +391,7 @@ async function submitIdentityConfirmation(event: SubmitEvent) {
   if (!(form instanceof HTMLFormElement)) return
   identityPending.value = true
   identityFailure.value = ''
-  const fields = takeAuthFields(form, 'password', 'code')
+  const fields = takeAuthFields(form, 'password')
   try {
     const token = await submitAdminAuth('step-up', csrf.value, fields)
     if (!active) return
@@ -414,12 +416,14 @@ function revalidateWorkspaceOnFocus() {
 }
 
 onMounted(() => {
+  stopObservingHistory = navigation.observeHistory(() => workspaceOpen.value)
   loadPreferences()
   window.addEventListener('focus', revalidateWorkspaceOnFocus)
   void refresh()
 })
 onBeforeUnmount(() => {
   active = false
+  stopObservingHistory?.()
   csrf.value = ''
   window.removeEventListener('focus', revalidateWorkspaceOnFocus)
   window.removeEventListener('beforeunload', warnBeforeLeaving)
@@ -429,7 +433,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <main class="admin-shell">
+  <div class="admin-shell">
     <header class="admin-header" :class="{ 'admin-header--signed-in': workspaceOpen }">
       <div class="admin-brand">
         <span class="admin-name">{{ catalog.title }}</span>
@@ -452,7 +456,7 @@ onBeforeUnmount(() => {
           <button
             type="button" class="admin-header-action"
             :aria-label="t('admin.sign_out')" :title="t('admin.sign_out')" :disabled="blocked || editingState.busy"
-            @click="navigation.navigate(() => { void submit('logout') })"
+            @click="navigation.navigate(() => { void signOut() })"
           ><PreferenceIcon name="sign-out" /></button>
         </template>
       </div>
@@ -479,11 +483,6 @@ onBeforeUnmount(() => {
           id="admin-step-up-password" name="password" type="password" autocomplete="current-password" required autofocus
           :readonly="identityPending" :aria-describedby="identityFailure ? 'admin-step-up-error' : undefined"
         >
-        <label for="admin-step-up-code">{{ t('admin.code') }}</label>
-        <input
-          id="admin-step-up-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required
-          :readonly="identityPending" :aria-describedby="identityFailure ? 'admin-step-up-error' : undefined"
-        >
         <div class="admin-step-up-actions">
           <button type="submit" :disabled="identityPending || identityLimited">{{ t('admin.unlock') }}</button>
           <button type="button" class="admin-secondary" :disabled="identityPending" @click="cancelIdentityConfirmation">{{ t('admin.cancel') }}</button>
@@ -495,39 +494,25 @@ onBeforeUnmount(() => {
         v-if="workspaceOpen" v-model:show-labels="showNavigationLabels"
         :navigation="navigation" :locked="navigationLocked" :translate="t" :collection-label="collectionLabel"
       />
-      <section
-        class="admin-card" :class="{ 'admin-card--workspace': workspaceOpen }" aria-labelledby="admin-heading"
+      <main
+        ref="workingArea" class="admin-card" :class="{ 'admin-card--workspace': workspaceOpen }" :aria-labelledby="editorOwnsHeading ? 'draft-editor-heading' : 'admin-heading'"
         @focusin="rememberWorkspaceFocus" @click.capture="rememberWorkspaceFocus" @keydown.capture="rememberWorkspaceFocus"
       >
-        <h1 id="admin-heading" ref="heading" tabindex="-1">{{ localizedTitle }}</h1>
+        <h1 v-if="!editorOwnsHeading" id="admin-heading" tabindex="-1" dir="auto">{{ localizedTitle }}</h1>
         <output v-if="notice" class="admin-status">{{ t(`admin.${notice}`) }}</output>
         <p v-if="failure" id="admin-auth-error" class="admin-error" role="alert">{{ t(`admin.${failure}`) }}</p>
         <p v-if="catalogFailure" class="admin-error" role="alert">{{ t('admin.unavailable') }}</p>
         <output v-if="pending && phase !== null" class="admin-status">{{ t('admin.working') }}</output>
 
-        <AdminRestrictedEntry
-          v-if="restrictedEntry" :mode="restrictedEntry" :phase="phase" :csrf="csrf" :translate="t"
-          @started="receiveRestrictedCSRF" @finished="completeRestrictedEntry" @restart="changeRestrictedEntry(null)"
-        />
-        <form v-else-if="phase === 'preauth'" :aria-busy="pending" :aria-describedby="failure ? 'admin-auth-error' : undefined" @submit.prevent="submit('login', $event)">
+        <form v-if="phase === 'preauth'" class="admin-login-form" :aria-busy="pending" @submit.prevent="signIn">
           <label for="admin-login">{{ t('admin.login') }}</label>
-          <input id="admin-login" name="login" type="text" :value="signInLogin" required autocomplete="username" spellcheck="false">
+          <input id="admin-login" name="login" type="text" :value="signInLogin" :readonly="pending" required autocomplete="username" spellcheck="false">
           <label for="admin-password">{{ t('admin.password') }}</label>
-          <input id="admin-password" name="password" type="password" required autocomplete="current-password">
-          <button type="submit" :disabled="blocked">{{ t('admin.continue') }}</button>
-          <button type="button" class="admin-secondary" :disabled="blocked" @click="changeRestrictedEntry('enrollment')">{{ t('admin.entry_enrollment') }}</button>
-          <button type="button" class="admin-secondary" :disabled="blocked" @click="changeRestrictedEntry('recovery')">{{ t('admin.entry_recovery') }}</button>
-        </form>
-
-        <form v-else-if="phase === 'login'" :aria-busy="pending" @submit.prevent="submit('mfa/verify', $event)">
-          <p id="admin-code-help">{{ t('admin.code_help') }}</p>
-          <label for="admin-code">{{ t('admin.code') }}</label>
           <input
-            id="admin-code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required
-            :aria-describedby="failure ? 'admin-code-help admin-auth-error' : 'admin-code-help'"
+            id="admin-password" ref="signInPassword" name="password" type="password" required autocomplete="current-password" :readonly="pending"
+            :aria-invalid="failure === 'invalid_credentials' || undefined" :aria-describedby="failure ? 'admin-auth-error' : undefined"
           >
-          <button type="submit" :disabled="blocked">{{ t('admin.verify') }}</button>
-          <button type="button" class="admin-secondary" :disabled="blocked" @click="submit('logout')">{{ t('admin.restart') }}</button>
+          <button type="submit" :disabled="blocked">{{ t('admin.sign_in_action') }}</button>
         </form>
 
         <template v-else-if="phase === 'full' && workspaceCatalog">
@@ -546,8 +531,10 @@ onBeforeUnmount(() => {
             </template>
             <AdminContentWorkspace
               v-else-if="activeTool === 'content' && selectedContent" :key="selectedContent.type_id"
-              :collection="selectedContent" :collection-label="collectionLabel(selectedContent)" :csrf="csrf" :ui-language="locale" :translate="t"
+              :collection="selectedContent" :collection-label="collectionLabel(selectedContent)" :item-id="contentDraft"
+              :csrf="csrf" :ui-language="locale" :translate="t"
               :default-language="workspaceCatalog.default_language" :slug-rules="workspaceCatalog.slug_rules"
+              @select-draft="navigation.selectDraft" @editor-open="contentEditorOpen = $event"
               @step-up="confirmActionIdentity" @session-changed="refresh(true)" @editing-state="editingState = $event"
             />
             <p v-else-if="activeTool === 'content' && !collectionNavigationLoading">{{ t('admin.content_no_collections') }}</p>
@@ -556,24 +543,23 @@ onBeforeUnmount(() => {
                 v-if="registryCreating || registrySelection" :key="registryForm"
                 :collection-key="registrySelection" :renderers="registry.items" :csrf="csrf" :ui-language="locale" :translate="t"
                 :languages="catalog.languages" :slug-rules="workspaceCatalog.slug_rules" :collection-label="collectionLabel"
-                @saved="navigation.collectionSaved" @step-up="confirmActionIdentity" @session-changed="refresh(true)" @editing-state="editingState = $event"
+                @saved="navigation.collectionSaved" @close="returnToCollections" @step-up="confirmActionIdentity" @session-changed="refresh(true)" @editing-state="editingState = $event"
               />
-              <div v-else class="admin-collection-overview">
+              <div v-else ref="collectionOverview" class="admin-collection-overview">
                 <button type="button" class="admin-collection-action" @click="navigation.selectRegistry('', true)">
                   <AdminIcon name="add" />
                   {{ t('admin.registry_create') }}
                 </button>
-                <details v-if="disabledCollections.length">
-                  <summary>{{ t('admin.registry_disabled_collections') }}</summary>
-                  <ul>
-                    <li v-for="entry in disabledCollections" :key="entry.type_id">
-                      <button type="button" class="admin-secondary admin-collection-action" @click="navigation.selectRegistry(entry.type_key)">
-                        <AdminIcon name="collection" :icon-svg="entry.icon_svg" />
-                        <span dir="auto">{{ collectionLabel(entry) }}</span>
-                      </button>
-                    </li>
-                  </ul>
-                </details>
+                <ul v-if="registry.collections.length" :aria-label="t('admin.content_collections')">
+                  <li v-for="entry in registry.collections" :key="entry.type_id">
+                    <button type="button" class="admin-record admin-collection-action" :data-collection-key="entry.type_key" @click="navigation.selectRegistry(entry.type_key)">
+                      <AdminIcon name="collection" :icon-svg="entry.icon_svg" />
+                      <span class="admin-record-name" dir="auto">{{ collectionLabel(entry) }}</span>
+                      <small class="admin-state">{{ t(entry.enabled ? 'admin.registry_enabled_notice' : 'admin.registry_disabled_notice') }}</small>
+                    </button>
+                  </li>
+                </ul>
+                <p v-else>{{ t('admin.content_no_collections') }}</p>
               </div>
             </template>
           </template>
@@ -581,6 +567,7 @@ onBeforeUnmount(() => {
             v-if="activeTool === 'account'" :csrf="csrf" :ui-language="locale" :translate="t"
             @step-up="confirmActionIdentity" @session-changed="refresh(true)" @editing-state="editingState = $event"
           />
+          <p v-if="activeTool === 'account' && navigation.noCollectionsOnEntry.value">{{ t('admin.content_no_collections') }}</p>
           <template v-if="activeTool === 'access'">
             <AdminUsers v-if="accessSection === 'users'" :csrf="csrf" :ui-language="locale" :translate="t" @step-up="confirmActionIdentity" @session-changed="refresh(true)" @editing-state="editingState = $event" />
             <AdminRoles v-else-if="accessSection === 'roles'" :csrf="csrf" :ui-language="locale" :translate="t" @permission-texts="navigation.openPermissionTexts" @step-up="confirmActionIdentity" @session-changed="refresh(true)" @editing-state="editingState = $event" />
@@ -595,15 +582,13 @@ onBeforeUnmount(() => {
             />
           </template>
         </template>
-        <template v-else-if="phase">
-          <p>{{ t('admin.restricted') }}</p>
-          <button type="button" :disabled="blocked" @click="submit('logout')">{{ t('admin.restart') }}</button>
-        </template>
-        <button v-else-if="!pending" type="button" :disabled="limited" @click="refresh(true)">{{ t('admin.retry') }}</button>
-      </section>
+        <button v-else-if="!phase && !pending" type="button" :disabled="limited" @click="refresh(true)">{{ t('admin.retry') }}</button>
+      </main>
     </div>
-  </main>
+  </div>
 </template>
+
+<style src="../assets/admin-records.css"></style>
 
 <style scoped>
 @import '../assets/admin-sign-in.css';
@@ -621,15 +606,29 @@ onBeforeUnmount(() => {
 }
 
 .admin-collection-overview ul {
-  display: grid;
-  gap: .5rem;
+  inline-size: min(100%, 54rem);
   list-style: none;
-  padding-inline-start: 0;
+  margin: 0;
+  padding: 0;
+  border-block-start: 1px solid var(--admin-divider);
 }
 
-.admin-collection-overview summary {
-  align-content: center;
+.admin-collection-overview li .admin-collection-action {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  inline-size: 100%;
   min-block-size: 44px;
-  cursor: pointer;
+  border: 0;
+  border-block-end: 1px solid var(--admin-divider);
+  border-radius: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.admin-collection-overview small { color: var(--admin-muted); }
+
+@media (max-width: 36rem) {
+  .admin-collection-overview li .admin-collection-action { grid-template-columns: auto minmax(0, 1fr); }
+  .admin-collection-overview small { grid-column: 2; }
 }
 </style>

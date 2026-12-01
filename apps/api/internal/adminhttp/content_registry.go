@@ -54,17 +54,17 @@ var registryReadRoute = route{
 
 var registryCreateRoute = route{
 	kind: fullKind, method: http.MethodPost, operationID: registryCreateOperation, response: registryCollectionSchema,
-	summary: "Create a collection", description: "Requires content_types.manage, a full session and CSRF. A built-in renderer determines the collection key. A generic collection requires a type key, a matching collection namespace and a display name. Initial access is explicit, limited to the new collection and fields, and guarded by fresh MFA and additional permissions.",
+	summary: "Create a collection", description: "Requires content_types.manage, a full session and CSRF. A built-in renderer determines the collection key. A generic collection requires a type key, a matching collection namespace and a display name. Initial access is explicit, limited to the new collection and fields, and guarded by fresh password authentication and additional permissions.",
 }
 
 var registryReviseRoute = route{
 	kind: fullKind, method: http.MethodPatch, operationID: registryReviseOperation, response: registryCollectionSchema,
-	summary: "Revise a collection schema", description: "Requires content_types.manage, a full session, CSRF and the current collection version. Changes the navigation icon or labels, or adds optional fields. Explicit initial access requires fresh MFA and applies only to new fields and existing operations and scopes within the actor's delegation authority.",
+	summary: "Revise a collection schema", description: "Requires content_types.manage, a full session, CSRF and the current collection version. Changes the navigation icon or labels, or adds optional fields. Explicit initial access requires fresh password authentication and applies only to new fields and existing operations and scopes within the actor's delegation authority.",
 }
 
 var registryAvailabilityRoute = route{
 	kind: fullKind, method: http.MethodPatch, operationID: registryAvailabilityOperation, response: registryCollectionSchema,
-	summary: "Set collection availability for authoring", description: "Requires content_types.manage, a full session, CSRF, fresh MFA and the current collection version. Disabled collections are excluded from the authoring API. Stored content and published routes remain available according to their existing publication state.",
+	summary: "Set collection availability for authoring", description: "Requires content_types.manage, a full session, CSRF, fresh password authentication and the current collection version. Disabled collections are excluded from the authoring API. Stored content and published routes remain available according to their existing publication state.",
 }
 
 var registryIconRoute = route{
@@ -74,7 +74,7 @@ var registryIconRoute = route{
 
 var registryFieldChangesRoute = route{
 	kind: fullKind, method: http.MethodPost, operationID: registryFieldChangesOperation, response: registryCollectionSchema,
-	summary: "Save changes to collection fields", description: "Adds optional fields against the current schema number or edits explicit display labels against the affected field versions. Requires a full session, CSRF and content_types.manage. Initial field access is explicit and requires fresh MFA and delegation authority.",
+	summary: "Save changes to collection fields", description: "Adds optional fields against the current schema number or edits explicit display labels against the affected field versions. Requires a full session, CSRF and content_types.manage. Initial field access is explicit and requires fresh password authentication and delegation authority.",
 }
 
 func registryTarget(path, method string) (routeTarget, route, bool) {

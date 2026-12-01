@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { accountPageLimit, changePassword, completeFactor, hasLaterAccountPage, listSessions, prepareFactor, readProfile, regenerateCodes, revokeAllSessions, revokeSession } from '~/utils/admin-account'
-import type { AccountProfile, AccountSession, FactorPreparation } from '~/utils/admin-account'
+import { accountPageLimit, changePassword, hasLaterAccountPage, listSessions, readProfile, revokeAllSessions, revokeSession } from '~/utils/admin-account'
+import type { AccountProfile, AccountSession } from '~/utils/admin-account'
 import { AdminContentError } from '~/utils/admin-request'
 
 const props = defineProps<{ csrf: string, uiLanguage: string, translate: (key: string) => string }>()
@@ -12,26 +12,21 @@ const sessions = ref<AccountSession[]>([])
 const offset = ref(0)
 const busy = ref(false)
 const errorKey = ref('')
-const confirmation = ref<'password' | 'factor' | 'codes' | 'all' | AccountSession>()
-const factor = ref<FactorPreparation>()
-const codes = ref<string[]>([])
+const sessionNotice = ref('')
+const confirmation = ref<'password' | 'all' | AccountSession>()
 const password = ref('')
-const code = ref('')
-watch([() => Boolean(password.value || code.value || factor.value || codes.value.length), busy], ([edited, saving]) => {
+const passwordField = ref<HTMLInputElement>()
+const sessionsHeading = ref<HTMLElement>()
+const sessionsFailed = ref(false)
+let actionOpener: HTMLButtonElement | undefined
+watch([() => Boolean(password.value), busy], ([edited, saving]) => {
   emit('editing-state', { dirty: edited, busy: saving })
 })
-const sensitiveHeading = ref<HTMLElement>()
 let active = true
 let sessionsNeedRefresh = false
 
-function clearFactor() {
-  factor.value = undefined
-  code.value = ''
-}
-
 watch([() => props.csrf, busy], ([token, working], [previousToken]) => {
   if (token !== previousToken) {
-    clearFactor()
     sessionsNeedRefresh = Boolean(token)
   }
   if (!working && sessionsNeedRefresh && profile.value) {
@@ -41,20 +36,17 @@ watch([() => props.csrf, busy], ([token, working], [previousToken]) => {
 })
 onBeforeUnmount(() => {
   active = false
-  clearFactor()
   password.value = ''
-  codes.value = []
 })
 
 function showError(error: unknown) {
   errorKey.value = 'admin.unavailable'
   if (!(error instanceof AdminContentError)) return
   if (error.code === 'step_up_required') {
-    if (factor.value) clearFactor()
     errorKey.value = ''
     emit('step-up')
   } else if (error.code === 'invalid_credentials') {
-    errorKey.value = 'admin.invalid_code'
+    errorKey.value = 'admin.invalid_credentials'
   } else if (error.status === 401 || error.code === 'csrf_failed') {
     emit('session-changed')
   } else if (error.status === 400) {
@@ -77,8 +69,15 @@ async function run(action: () => Promise<void>) {
 
 async function loadSessions(next: number) {
   const token = props.csrf
-  const out = await listSessions(next)
+  let out
+  try {
+    out = await listSessions(next)
+  } catch (error) {
+    if (active && props.csrf === token) sessionsFailed.value = true
+    throw error
+  }
   if (!active || props.csrf !== token) return
+  sessionsFailed.value = false
   sessions.value = out.items
   offset.value = next
   if (typeof confirmation.value === 'object' && confirmation.value.current) {
@@ -88,7 +87,9 @@ async function loadSessions(next: number) {
 
 function load() {
   return run(async () => {
-    profile.value = await readProfile()
+    const current = await readProfile()
+    if (!active) return
+    profile.value = current
     await loadSessions(0)
   })
 }
@@ -97,37 +98,14 @@ function date(value: string) {
   return Intl.DateTimeFormat(props.uiLanguage, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
 }
 
-async function showCodes(value: string[]) {
-  if (!active) return
-  codes.value = value
-  clearFactor()
-  confirmation.value = undefined
-  await nextTick()
-  sensitiveHeading.value?.focus()
-}
-
-function finishCodes() {
-  codes.value = []
-  emit('session-changed')
-}
-
-function selectAction(action: NonNullable<typeof confirmation.value>) {
+async function selectAction(action: NonNullable<typeof confirmation.value>, event: MouseEvent) {
+  if (confirmation.value) return
+  actionOpener = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : undefined
+  sessionNotice.value = ''
+  errorKey.value = ''
   confirmation.value = action
-  password.value = ''
-  clearFactor()
-}
-
-async function updateFactor() {
-  const prepared = factor.value
-  if (!prepared) {
-    const pending = await prepareFactor(props.csrf)
-    if (active) factor.value = pending
-    return
-  }
-  const entered = code.value
-  code.value = ''
-  const out = await completeFactor(prepared.replacement_token, entered, props.csrf)
-  await showCodes(out.recovery_codes)
+  await nextTick()
+  if (action === 'password') passwordField.value?.focus()
 }
 
 async function confirmAction() {
@@ -141,12 +119,6 @@ async function confirmAction() {
         if (active) emit('session-changed')
         return
       }
-      case 'factor':
-        await updateFactor()
-        return
-      case 'codes':
-        await showCodes((await regenerateCodes(props.csrf)).recovery_codes)
-        return
       case 'all':
         await revokeAllSessions(props.csrf)
         if (active) emit('session-changed')
@@ -157,92 +129,100 @@ async function confirmAction() {
         if (action.current) emit('session-changed')
         else {
           confirmation.value = undefined
+          sessionNotice.value = 'admin.account_session_revoked'
+          sessions.value = sessions.value.filter(session => session.id !== action.id)
+          await nextTick()
+          sessionsHeading.value?.focus()
           await loadSessions(offset.value)
         }
     }
   })
 }
 
-function cancel() {
+async function cancel() {
   password.value = ''
-  clearFactor()
   confirmation.value = undefined
   errorKey.value = ''
+  await nextTick()
+  actionOpener?.focus()
+  actionOpener = undefined
 }
 
 onMounted(() => { void load() })
 </script>
 
 <template>
-  <div class="access-panel" :aria-busy="busy">
-    <template v-if="codes.length">
-      <h2 ref="sensitiveHeading" tabindex="-1">{{ translate('admin.account_codes') }}</h2>
-      <p>{{ translate('admin.account_codes_help') }}</p>
-      <ul class="access-codes">
-        <li v-for="recoveryCode in codes" :key="recoveryCode"><code>{{ recoveryCode }}</code></li>
-      </ul>
-      <button type="button" @click="finishCodes">{{ translate('admin.account_done') }}</button>
-    </template>
-    <template v-else>
-      <p v-if="errorKey" role="alert">{{ translate(errorKey) }}</p>
-      <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
-      <button v-if="!profile && errorKey" type="button" :disabled="busy" @click="load">{{ translate('admin.retry') }}</button>
-      <template v-if="profile">
-        <h2>{{ profile.login }}</h2>
-        <p>{{ translate('admin.account_codes_remaining') }} {{ profile.recovery_codes_remaining }}</p>
-        <div class="access-actions">
-          <button type="button" class="admin-secondary" :disabled="busy" @click="selectAction('password')">{{ translate('admin.account_change_password') }}</button>
-          <button type="button" class="admin-secondary" :disabled="busy || !profile.mfa_enabled" @click="selectAction('factor')">{{ translate('admin.account_replace_factor') }}</button>
-          <button type="button" class="admin-secondary" :disabled="busy" @click="selectAction('codes')">{{ translate('admin.account_regenerate_codes') }}</button>
-        </div>
-
-        <form v-if="confirmation" @submit.prevent="confirmAction">
-          <template v-if="typeof confirmation === 'string'">
-            <p>{{ translate(confirmation === 'codes' ? 'admin.account_replace_codes_warning' : 'admin.account_logout_warning') }}</p>
-            <template v-if="confirmation === 'password'">
-              <label for="account-new-password">{{ translate('admin.account_new_password') }}</label>
-              <input id="account-new-password" v-model="password" type="password" required autocomplete="new-password">
-            </template>
-            <template v-if="factor">
-              <p>{{ translate('admin.account_factor_help') }}</p>
-              <code>{{ factor.secret }}</code>
-              <label for="account-factor-code">{{ translate('admin.code') }}</label>
-              <input id="account-factor-code" v-model="code" inputmode="numeric" autocomplete="one-time-code" required pattern="[0-9]{6}" maxlength="6">
-            </template>
-          </template>
-          <p v-else>{{ translate('admin.account_revoke_confirmation') }} {{ date(confirmation.created_at) }}</p>
+  <section class="access-panel" aria-labelledby="admin-heading" :aria-busy="busy">
+    <p v-if="!profile && errorKey" role="alert">{{ translate(errorKey) }}</p>
+    <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
+    <button v-if="!profile && errorKey" type="button" :disabled="busy" @click="load">{{ translate('admin.retry') }}</button>
+    <template v-if="profile">
+      <header class="access-detail-header account-identity"><span>{{ translate('admin.login') }}</span><h2><bdi>{{ profile.login }}</bdi></h2></header>
+      <section class="account-section" aria-labelledby="account-password-heading">
+        <h2 id="account-password-heading">{{ translate('admin.password') }}</h2>
+        <button v-show="confirmation !== 'password'" type="button" :disabled="busy || Boolean(confirmation)" @click="selectAction('password', $event)">
+          {{ translate('admin.account_change_password') }}
+        </button>
+        <form v-if="confirmation === 'password'" class="account-password-form" aria-labelledby="account-password-heading" @submit.prevent="confirmAction">
+          <p>{{ translate('admin.account_logout_warning') }}</p>
+          <label for="account-new-password">{{ translate('admin.account_new_password') }}</label>
+          <input id="account-new-password" ref="passwordField" v-model="password" type="password" required :readonly="busy" autocomplete="new-password" aria-describedby="account-password-hint">
+          <p id="account-password-hint">{{ translate('admin.users_initial_password_hint') }}</p>
+          <p v-if="errorKey" role="alert">{{ translate(errorKey) }}</p>
           <div class="access-actions">
-            <button type="submit" :disabled="busy">{{ translate(confirmation === 'factor' && !factor ? 'admin.continue' : 'admin.verify') }}</button>
+            <button type="submit" :disabled="busy">{{ translate('admin.account_change_password') }}</button>
             <button type="button" class="admin-secondary" :disabled="busy" @click="cancel">{{ translate('admin.cancel') }}</button>
           </div>
         </form>
+      </section>
 
-        <section aria-labelledby="account-sessions-heading">
-          <h2 id="account-sessions-heading">{{ translate('admin.account_sessions') }}</h2>
-          <ul class="access-rows">
-            <li v-for="session in sessions" :key="session.id">
-              <strong v-if="session.current">{{ translate('admin.account_current_session') }}</strong>
-              <dl>
-                <div><dt>{{ translate('admin.account_started') }}</dt><dd>{{ date(session.created_at) }}</dd></div>
-                <div><dt>{{ translate('admin.account_last_seen') }}</dt><dd>{{ date(session.last_seen) }}</dd></div>
-                <div><dt>{{ translate('admin.account_expires') }}</dt><dd>{{ date(session.expires_at) }}</dd></div>
-              </dl>
-              <button type="button" class="admin-secondary" :disabled="busy" @click="selectAction(session)">
-                {{ translate('admin.account_revoke_session') }}
-              </button>
-            </li>
-          </ul>
-          <div class="access-actions">
-            <button v-if="offset" type="button" class="admin-secondary" :disabled="busy" @click="run(() => loadSessions(offset - accountPageLimit))">{{ translate('previous') }}</button>
-            <button v-if="hasLaterAccountPage(offset, sessions.length)" type="button" class="admin-secondary" :disabled="busy" @click="run(() => loadSessions(offset + accountPageLimit))">{{ translate('next') }}</button>
-            <button type="button" class="admin-secondary" :disabled="busy" @click="selectAction('all')">{{ translate('admin.account_revoke_all') }}</button>
-          </div>
-        </section>
-      </template>
+      <section class="account-section" aria-labelledby="account-sessions-heading">
+        <h2 id="account-sessions-heading" ref="sessionsHeading" tabindex="-1">{{ translate('admin.account_sessions') }}</h2>
+        <output v-if="sessionNotice">{{ translate(sessionNotice) }}</output>
+        <p v-if="errorKey && !confirmation" role="alert">{{ translate(errorKey) }}</p>
+        <button v-if="sessionsFailed" type="button" class="admin-secondary" :disabled="busy || Boolean(confirmation)" @click="run(() => loadSessions(offset))">{{ translate('admin.retry') }}</button>
+        <AdminConfirmationDialog
+          v-if="confirmation && confirmation !== 'password'"
+          :title="translate(confirmation === 'all' ? 'admin.account_revoke_all' : 'admin.account_revoke_session')"
+          :cancel-label="translate('admin.cancel')" :busy="busy" :error="errorKey && translate(errorKey)" @confirm="confirmAction" @cancel="cancel"
+        >
+          <bdi>{{ profile.login }}</bdi> ·
+          <template v-if="confirmation === 'all'">{{ translate('admin.account_logout_warning') }}</template>
+          <template v-else>
+            {{ translate('admin.account_revoke_confirmation') }} <time :datetime="confirmation.created_at">{{ date(confirmation.created_at) }}</time>
+            <strong v-if="confirmation.current"> · {{ translate('admin.account_current_session') }}</strong>
+          </template>
+        </AdminConfirmationDialog>
+        <p v-if="!busy && !sessionsFailed && !sessions.length">{{ translate('admin.account_no_sessions') }}</p>
+        <ul v-if="sessions.length" class="access-sessions">
+          <li v-for="session in sessions" :key="session.id">
+            <strong v-if="session.current">{{ translate('admin.account_current_session') }}</strong>
+            <dl>
+              <div><dt>{{ translate('admin.account_started') }}</dt><dd>{{ date(session.created_at) }}</dd></div>
+              <div><dt>{{ translate('admin.account_last_seen') }}</dt><dd>{{ date(session.last_seen) }}</dd></div>
+              <div><dt>{{ translate('admin.account_expires') }}</dt><dd>{{ date(session.expires_at) }}</dd></div>
+            </dl>
+            <button type="button" class="access-quiet" :disabled="busy || sessionsFailed || Boolean(confirmation)" @click="selectAction(session, $event)">
+              {{ translate('admin.account_revoke_session') }}
+            </button>
+          </li>
+        </ul>
+        <div class="access-actions">
+          <button v-if="offset" type="button" class="admin-secondary" :disabled="busy || Boolean(confirmation)" @click="run(() => loadSessions(offset - accountPageLimit))">{{ translate('previous') }}</button>
+          <button v-if="hasLaterAccountPage(offset, sessions.length)" type="button" class="admin-secondary" :disabled="busy || Boolean(confirmation)" @click="run(() => loadSessions(offset + accountPageLimit))">{{ translate('next') }}</button>
+          <button type="button" class="access-quiet" :disabled="busy || sessionsFailed || Boolean(confirmation)" @click="selectAction('all', $event)">{{ translate('admin.account_revoke_all') }}</button>
+        </div>
+      </section>
     </template>
-  </div>
+  </section>
 </template>
 
 <style scoped>
 @import '../assets/admin-access.css';
+
+.account-section { display: grid; gap: .5rem; justify-items: start; padding-block: .5rem; }
+.account-section + .account-section { border-block-start: 1px solid var(--admin-border); }
+.account-identity { flex-direction: column; align-items: flex-start; }
+.account-identity > span { color: var(--admin-muted); font-size: .875rem; }
+.account-password-form { inline-size: min(100%, 36rem); }
 </style>

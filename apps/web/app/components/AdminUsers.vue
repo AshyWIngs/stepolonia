@@ -1,11 +1,11 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { changeUserState, createAccessUser, issueInvitation, listAccessUsers, readMembership, replaceMembership, roleDisplayName } from '~/utils/admin-access'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { changeUserState, createAccessUser, listAccessUsers, readMembership, replaceMembership, roleDisplayName } from '~/utils/admin-access'
 import type { AccessUser, Membership, MembershipSet } from '~/utils/admin-access'
-import { useAccessActions } from '~/utils/admin-access-feedback'
+import { accessNotice, useAccessActions } from '~/utils/admin-access-feedback'
 import { AdminContentError } from '~/utils/admin-request'
 
-type UserAction = 'activate' | 'disable' | 'invite'
+type UserAction = 'activate' | 'disable'
 
 const membershipLabels: Record<Membership['domain'], string> = {
   content: 'admin.content',
@@ -23,17 +23,27 @@ const selected = ref<AccessUser>()
 const membership = ref<MembershipSet>()
 const membershipConflict = ref(false)
 const membershipHeading = ref<HTMLElement>()
-const membershipEntry = ref<HTMLButtonElement>()
 const chosen = ref<string[]>([])
 const nextOffset = ref<number | null>(null)
 const pageOffset = ref(0)
 const sessionsOpen = ref(false)
 const sessionsBusy = ref(false)
+const sessionsConfirming = ref(false)
+const creating = ref(false)
+const createButton = ref<HTMLButtonElement>()
 const name = ref('')
-const issue = ref<{ token: string, expires_at: string }>()
+const password = ref('')
+const loginField = ref<HTMLInputElement>()
+const passwordField = ref<HTMLInputElement>()
+const creationError = ref<'login' | 'password'>()
 const panel = ref<HTMLElement>()
 const confirmation = ref<UserAction>()
+const stateCommand = ref<HTMLButtonElement>()
+const currentMembership = ref<MembershipSet>()
+const membershipFailure = ref('')
+const membershipNotice = ref<HTMLElement>()
 const { active, busy, error, feedback, run } = useAccessActions(() => { emit('step-up') }, () => { emit('session-changed') })
+const assignedRoles = computed(() => currentMembership.value?.options.filter(role => currentMembership.value?.role_ids.includes(role.id)) ?? [])
 const membershipDirty = computed(() => {
   const current = membership.value?.role_ids
   return Boolean(current && (current.length !== chosen.value.length || current.some(id => !chosen.value.includes(id))))
@@ -46,8 +56,8 @@ const membershipGroups = computed(() => {
   })
 })
 const usersBusy = computed(() => busy.value || sessionsBusy.value)
-const usersLocked = computed(() => usersBusy.value || membershipDirty.value || membershipConflict.value)
-watch([() => Boolean(name.value || membershipDirty.value || issue.value), usersBusy], ([edited, saving]) => {
+const usersLocked = computed(() => usersBusy.value || sessionsConfirming.value || Boolean(confirmation.value) || membershipDirty.value || membershipConflict.value)
+watch([() => Boolean(name.value || password.value || membershipDirty.value), usersBusy], ([edited, saving]) => {
   emit('editing-state', { dirty: edited, busy: saving })
 })
 
@@ -71,9 +81,10 @@ async function select(user: AccessUser) {
   if (membershipDirty.value || membershipConflict.value) return
   selected.value = user
   membership.value = undefined
+  currentMembership.value = undefined
+  membershipFailure.value = ''
   sessionsOpen.value = false
   chosen.value = []
-  issue.value = undefined
   confirmation.value = undefined
   feedback.value = ''
   error.value = ''
@@ -81,15 +92,84 @@ async function select(user: AccessUser) {
   if (active.value) panel.value?.focus()
 }
 
-function create() {
+async function readAssignments(user: AccessUser) {
+  currentMembership.value = undefined
+  membershipFailure.value = ''
+  if (user.state === 'pending') return
+  try {
+    const found = await readMembership(user)
+    if (active.value && selected.value?.id === user.id) {
+      currentMembership.value = found
+      return found
+    }
+  } catch (failure: unknown) {
+    if (active.value && selected.value?.id === user.id) {
+      membershipFailure.value = accessNotice(failure, () => emit('step-up'), () => emit('session-changed'))
+    }
+  }
+}
+
+function openUser(user: AccessUser) {
   return run(async () => {
-    const user = await createAccessUser(name.value, props.csrf)
-    if (!active.value) return
-    name.value = ''
-    updateUser(user)
     await select(user)
-    feedback.value = 'admin.users_created'
+    await readAssignments(user)
   })
+}
+
+async function startCreation() {
+  if (usersLocked.value) return
+  creating.value = true
+  error.value = ''
+  feedback.value = ''
+  await nextTick()
+  loginField.value?.focus()
+}
+
+async function cancelCreation() {
+  creating.value = false
+  name.value = ''
+  password.value = ''
+  creationError.value = undefined
+  error.value = ''
+  await nextTick()
+  createButton.value?.focus()
+}
+
+async function create() {
+  if (usersLocked.value) return
+  creationError.value = undefined
+  error.value = ''
+  const length = Array.from(password.value).length
+  if (length < 15 || length > 128) {
+    creationError.value = 'password'
+    await nextTick()
+    passwordField.value?.focus()
+    return
+  }
+  await run(async () => {
+    try {
+      const user = await createAccessUser(name.value, password.value, props.csrf)
+      if (!active.value) return
+      name.value = ''
+      password.value = ''
+      creating.value = false
+      updateUser(user)
+      await select(user)
+      feedback.value = 'admin.users_created'
+      await readAssignments(user)
+    }
+    catch (failure: unknown) {
+      if (!(failure instanceof AdminContentError) || failure.code !== 'version_conflict') throw failure
+      if (active.value) {
+        password.value = ''
+        creationError.value = 'login'
+      }
+    }
+  })
+  if (creationError.value === 'login') {
+    await nextTick()
+    loginField.value?.focus()
+  }
 }
 
 function mergeMembershipChoices(before: MembershipSet, latest: MembershipSet, pending: string[]) {
@@ -101,8 +181,8 @@ function mergeMembershipChoices(before: MembershipSet, latest: MembershipSet, pe
 }
 
 async function loadMembership(user: AccessUser, before?: MembershipSet) {
-  const found = await readMembership(user)
-  if (!active.value || selected.value?.id !== user.id) return
+  const found = await readAssignments(user)
+  if (!found) return
   chosen.value = before ? mergeMembershipChoices(before, found, chosen.value) : found.role_ids.slice()
   membership.value = found
   membershipConflict.value = false
@@ -115,30 +195,51 @@ function saveMembership() {
   if (!current || !membershipDirty.value || membershipConflict.value || chosen.value.length > current.max_roles) return
   return run(async () => {
     const updated = await replaceMembership(current, chosen.value, props.csrf).catch((error_: unknown) => {
-      if (active.value && error_ instanceof AdminContentError && error_.code === 'version_conflict') membershipConflict.value = true
+      if (active.value && error_ instanceof AdminContentError && error_.code === 'version_conflict') {
+        membershipConflict.value = true
+        currentMembership.value = undefined
+      }
       throw error_
     })
     if (!active.value) return
     updateUser(updated)
     feedback.value = 'admin.access_saved'
-    try {
-      await loadMembership(updated)
-    } catch (error_: unknown) {
-      if (active.value) membership.value = undefined
-      throw error_
+    membership.value = undefined
+    chosen.value = []
+    await loadMembership(updated)
+    if (active.value && membershipFailure.value) {
+      await nextTick()
+      membershipNotice.value?.focus()
     }
   })
 }
 
 async function resetMembership() {
   if (!membership.value) return
-  if (!membershipConflict.value) chosen.value = membership.value.role_ids.slice()
+  const conflictedUser = membershipConflict.value ? selected.value : undefined
+  if (!conflictedUser) chosen.value = membership.value.role_ids.slice()
   else membership.value = undefined
   membershipConflict.value = false
   error.value = ''
   feedback.value = ''
+  if (conflictedUser) {
+    await retryAssignments(conflictedUser)
+    return
+  }
   await nextTick()
-  if (active.value) (membership.value ? membershipHeading.value : membershipEntry.value)?.focus()
+  if (active.value) membershipHeading.value?.focus()
+}
+
+function openConfirmation(action: UserAction) {
+  error.value = ''
+  confirmation.value = action
+}
+
+async function closeConfirmation() {
+  confirmation.value = undefined
+  error.value = ''
+  await nextTick()
+  stateCommand.value?.focus()
 }
 
 function saveUser(user: AccessUser, action: UserAction) {
@@ -147,28 +248,36 @@ function saveUser(user: AccessUser, action: UserAction) {
     if (!active.value) return
     confirmation.value = undefined
     feedback.value = 'admin.access_saved'
+    await nextTick()
+    panel.value?.focus()
   })
 }
 
 async function applyUserCommand(user: AccessUser, action: UserAction) {
-  if (action === 'invite') {
-    const result = await issueInvitation(user, props.csrf)
-    if (!active.value) return
-    updateUser(result.user)
-    issue.value = { token: result.token, expires_at: result.expires_at }
-    return
-  }
   const updated = await changeUserState(user, action, props.csrf)
   if (!active.value) return
   updateUser(updated)
   membership.value = undefined
   sessionsOpen.value = false
+  await readAssignments(updated)
 }
 
 function openMembership() {
   const user = selected.value
   const before = membershipConflict.value ? membership.value : undefined
   if (user) return run(() => loadMembership(user, before))
+}
+
+function retryAssignments(user: AccessUser) {
+  const saved = feedback.value
+  return run(async () => {
+    feedback.value = saved
+    await readAssignments(user)
+    if (!active.value) return
+    await nextTick()
+    const target = membershipNotice.value ?? panel.value
+    target?.focus()
+  })
 }
 
 function confirm() {
@@ -178,64 +287,115 @@ function confirm() {
   return saveUser(user, action)
 }
 
-function reset() {
-  issue.value = undefined
+async function backToDirectory() {
+  const id = selected.value?.id
   selected.value = undefined
   sessionsOpen.value = false
   membership.value = undefined
+  currentMembership.value = undefined
   confirmation.value = undefined
-  void load()
+  error.value = ''
+  feedback.value = ''
+  await nextTick()
+  const record = id ? document.getElementById(`access-account-${id}`) : undefined
+  const target = record ?? createButton.value
+  target?.focus()
 }
 
-function date(value: string) {
-  return Intl.DateTimeFormat(props.uiLanguage, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+async function reload() {
+  const id = selected.value?.id
+  await load(pageOffset.value)
+  if (!id || !active.value || error.value) return
+  const updated = users.value.find(user => user.id === id)
+  if (updated) await openUser(updated)
+  else await backToDirectory()
 }
 
 onMounted(() => { void load() })
-onBeforeUnmount(() => { issue.value = undefined })
 </script>
 
 <template>
-  <section class="access-panel" :aria-busy="usersBusy">
-    <h2>{{ translate('admin.users') }}</h2>
-    <p v-if="error" role="alert">{{ translate(error) }}</p>
+  <section class="access-panel" aria-labelledby="admin-heading" :aria-busy="usersBusy">
+    <p v-if="error && !confirmation" role="alert">{{ translate(error) }}</p>
     <p v-if="feedback"><output>{{ translate(feedback) }}</output></p>
-    <form @submit.prevent="create">
+    <form v-if="creating" class="access-create-form" aria-labelledby="access-create-heading" @submit.prevent="create">
+      <h2 id="access-create-heading">{{ translate('admin.users_create') }}</h2>
       <label for="access-new-login">{{ translate('admin.login') }}</label>
-      <input id="access-new-login" v-model="name" :disabled="usersLocked" required maxlength="256">
-      <button type="submit" :disabled="usersLocked">{{ translate('admin.users_create') }}</button>
+      <input
+        id="access-new-login" ref="loginField" v-model="name" :disabled="usersLocked" required maxlength="256" autocomplete="off"
+        :aria-invalid="creationError === 'login' || undefined" :aria-describedby="creationError === 'login' ? 'access-create-error' : undefined"
+        @input="creationError = undefined"
+      >
+      <label for="access-new-password">{{ translate('admin.users_initial_password') }}</label>
+      <input
+        id="access-new-password" ref="passwordField" v-model="password" :disabled="usersLocked" type="password" required autocomplete="new-password"
+        :aria-invalid="creationError === 'password' || undefined" aria-describedby="access-create-password-hint"
+        @input="creationError = undefined"
+      >
+      <p id="access-create-password-hint" :role="creationError === 'password' ? 'alert' : undefined">{{ translate('admin.users_initial_password_hint') }}</p>
+      <p v-if="creationError === 'login'" id="access-create-error" role="alert">{{ translate('admin.users_login_conflict') }}</p>
+      <div class="access-actions">
+        <button type="submit" :disabled="usersLocked">{{ translate('admin.users_create') }}</button>
+        <button type="button" :disabled="usersBusy" @click="cancelCreation">{{ translate('admin.cancel') }}</button>
+      </div>
     </form>
     <output v-if="usersBusy">{{ translate('admin.working') }}</output>
-    <ul class="access-rows">
-      <li v-for="user in users" :key="user.id">
-        <button type="button" :disabled="usersLocked" :aria-pressed="selected?.id === user.id" @click="select(user)">{{ user.login }}</button>
-        · {{ translate(`admin.access_state_${user.state}`) }}
-      </li>
-    </ul>
-    <div class="access-actions">
-      <button v-if="pageOffset" type="button" :disabled="usersLocked" @click="load(Math.max(0, pageOffset - 20))">{{ translate('previous') }}</button>
-      <button v-if="nextOffset !== null" type="button" :disabled="usersLocked" @click="load(nextOffset)">{{ translate('next') }}</button>
-      <button type="button" :disabled="usersLocked" @click="reset">{{ translate('admin.access_reload') }}</button>
-    </div>
-    <section v-if="selected" aria-labelledby="access-target-account">
-      <h3 id="access-target-account" ref="panel" tabindex="-1">{{ selected.login }}</h3>
-      <p>{{ translate(`admin.access_state_${selected.state}`) }}</p>
+    <template v-if="!creating && !selected">
       <div class="access-actions">
-        <button v-if="selected.state === 'pending'" type="button" :disabled="usersBusy" @click="confirmation = 'invite'">{{ translate('admin.users_issue_invite') }}</button>
-        <template v-else>
-          <button v-if="!membership" ref="membershipEntry" type="button" :disabled="usersBusy" @click="openMembership">{{ translate('admin.users_view_roles') }}</button>
-          <button v-if="selected.state === 'active'" type="button" :disabled="usersBusy" :aria-expanded="sessionsOpen" @click="sessionsOpen = !sessionsOpen">{{ translate('admin.account_sessions') }}</button>
-          <button type="button" :disabled="usersLocked" @click="confirmation = selected.state === 'active' ? 'disable' : 'activate'">
-            {{ translate(selected.state === 'active' ? 'admin.access_disable' : 'admin.users_activate') }}
+        <button ref="createButton" type="button" class="access-primary" :disabled="usersLocked" @click="startCreation">{{ translate('admin.users_create') }}</button>
+        <button type="button" class="access-quiet" :disabled="usersLocked" @click="reload">{{ translate('admin.access_reload') }}</button>
+      </div>
+      <ul class="access-directory">
+        <li v-for="user in users" :key="user.id">
+          <button
+            :id="`access-account-${user.id}`" type="button" class="admin-record" :aria-label="user.login"
+            :aria-describedby="`account-state-${user.id}`" :disabled="usersLocked" @click="openUser(user)"
+          >
+            <bdi class="admin-record-name">{{ user.login }}</bdi>
+            <span :id="`account-state-${user.id}`" class="admin-state">{{ translate(`admin.access_state_${user.state}`) }}</span>
           </button>
+        </li>
+      </ul>
+      <div v-if="pageOffset || nextOffset !== null" class="access-actions">
+        <button v-if="pageOffset" type="button" :disabled="usersLocked" @click="load(Math.max(0, pageOffset - 20))">{{ translate('previous') }}</button>
+        <button v-if="nextOffset !== null" type="button" :disabled="usersLocked" @click="load(nextOffset)">{{ translate('next') }}</button>
+      </div>
+    </template>
+    <section v-if="selected" aria-labelledby="access-target-account">
+      <div class="access-actions access-context">
+        <button type="button" class="access-back" :disabled="usersLocked" @click="backToDirectory">{{ translate('admin.users_back') }}</button>
+        <button type="button" class="access-quiet" :disabled="usersLocked" @click="reload">{{ translate('admin.access_reload') }}</button>
+      </div>
+      <header class="access-detail-header">
+        <h2 id="access-target-account" ref="panel" tabindex="-1"><bdi>{{ selected.login }}</bdi></h2>
+        <span class="admin-state">{{ translate(`admin.access_state_${selected.state}`) }}</span>
+      </header>
+      <section v-if="!membership && (currentMembership || membershipFailure)" aria-labelledby="access-current-roles" class="access-detail-section">
+        <h3 id="access-current-roles">{{ translate('admin.users_memberships') }}</h3>
+        <template v-if="currentMembership">
+          <ul v-if="assignedRoles.length" class="membership-assigned">
+            <li v-for="role in assignedRoles" :key="role.id"><bdi>{{ roleDisplayName(role, uiLanguage, currentMembership.options) }}</bdi></li>
+          </ul>
+          <p v-else>{{ translate('admin.users_no_assignments') }}</p>
         </template>
+        <template v-else>
+          <p ref="membershipNotice" role="alert" tabindex="-1">{{ translate(membershipFailure) }}</p>
+          <button v-if="membershipFailure !== 'admin.access_denied'" type="button" :disabled="usersLocked" @click="retryAssignments(selected)">{{ translate('admin.retry') }}</button>
+        </template>
+      </section>
+      <div v-if="selected.state !== 'pending'" class="access-actions">
+        <button v-if="!membership && !membershipFailure" type="button" class="access-primary" :disabled="usersBusy || sessionsConfirming || Boolean(confirmation)" @click="openMembership">{{ translate('admin.users_view_roles') }}</button>
+        <button v-if="selected.state === 'active'" type="button" :disabled="usersBusy || sessionsConfirming || Boolean(confirmation)" :aria-expanded="sessionsOpen" @click="sessionsOpen = !sessionsOpen">{{ translate('admin.account_sessions') }}</button>
+        <button ref="stateCommand" type="button" class="access-quiet" :disabled="usersLocked" @click="openConfirmation(selected.state === 'active' ? 'disable' : 'activate')">
+          {{ translate(selected.state === 'active' ? 'admin.access_disable' : 'admin.users_activate') }}
+        </button>
       </div>
       <AdminTargetSessions
-        v-if="sessionsOpen" :key="selected.id" :user-id="selected.id" :csrf="csrf" :ui-language="uiLanguage" :translate="translate"
-        @step-up="emit('step-up')" @session-changed="emit('session-changed')" @busy="sessionsBusy = $event"
+        v-if="sessionsOpen" :key="selected.id" :user-id="selected.id" :login="selected.login" :csrf="csrf" :ui-language="uiLanguage" :translate="translate"
+        @step-up="emit('step-up')" @session-changed="emit('session-changed')" @busy="sessionsBusy = $event" @confirming="sessionsConfirming = $event"
       />
       <form v-if="membership" class="admin-domain" @submit.prevent="saveMembership">
-        <fieldset class="membership-editor" :disabled="usersBusy || Boolean(confirmation)">
+        <fieldset class="membership-editor" :disabled="usersBusy || sessionsConfirming || Boolean(confirmation)">
           <legend ref="membershipHeading" tabindex="-1">{{ translate('admin.users_memberships') }} · <bdi>{{ selected.login }}</bdi></legend>
           <AdminDomainHeader :save-label="translate('admin.users_apply_roles')" :disabled="!membershipDirty || membershipConflict || chosen.length > membership.max_roles">
             <template #actions>
@@ -243,6 +403,7 @@ onBeforeUnmount(() => { issue.value = undefined })
               <button v-if="membershipDirty || membershipConflict" type="button" @click="resetMembership">{{ translate('admin.cancel') }}</button>
             </template>
           </AdminDomainHeader>
+          <p v-if="membershipFailure" role="alert">{{ translate(membershipFailure) }}</p>
           <p v-if="!membershipGroups.length">{{ translate('admin.users_roles_none') }}</p>
           <div v-else class="membership-groups">
             <section v-for="group in membershipGroups" :key="group.domain" class="membership-group">
@@ -276,25 +437,22 @@ onBeforeUnmount(() => { issue.value = undefined })
           <p v-if="chosen.length >= membership.max_roles">{{ translate('admin.users_roles_limit') }}</p>
         </fieldset>
       </form>
-      <div v-if="confirmation" class="access-confirm">
-        <p>{{ translate(`admin.users_confirm_${confirmation}`) }}</p>
-        <div class="access-actions">
-          <button type="button" :disabled="usersBusy" @click="confirm">{{ translate('admin.verify') }}</button>
-          <button type="button" :disabled="usersBusy" @click="confirmation = undefined">{{ translate('admin.cancel') }}</button>
-        </div>
-      </div>
-      <div v-if="issue" class="access-confirm">
-        <p><output>{{ translate('admin.users_invite_delivery') }}</output></p>
-        <code>{{ issue.token }}</code>
-        <p>{{ translate('admin.account_expires') }} {{ date(issue.expires_at) }}</p>
-        <button type="button" @click="issue = undefined">{{ translate('admin.account_done') }}</button>
-      </div>
+      <AdminConfirmationDialog
+        v-if="confirmation" :title="translate(confirmation === 'disable' ? 'admin.access_disable' : 'admin.users_activate')"
+        :cancel-label="translate('admin.cancel')" :busy="usersBusy" :error="error && translate(error)"
+        @confirm="confirm" @cancel="closeConfirmation"
+      >
+        <bdi>{{ selected.login }}</bdi> · {{ translate(`admin.users_confirm_${confirmation}`) }}
+      </AdminConfirmationDialog>
     </section>
   </section>
 </template>
 
 <style scoped>
 @import '../assets/admin-access.css';
+
+.access-create-form { max-inline-size: 36rem; }
+.membership-assigned { margin-block: .25rem; padding-inline-start: 1.25rem; }
 
 .membership-groups {
   display: grid;

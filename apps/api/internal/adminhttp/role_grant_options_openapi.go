@@ -10,7 +10,7 @@ func addRoleGrantOptionSchemas(schemas map[string]*huma.Schema) {
 		optionSchemaName = "RoleGrantOption"
 		fieldSchemaName  = "RoleGrantOptionField"
 	)
-	field := roleGrantOptionField{ID: exampleUUID, Key: "title"}
+	field := roleGrantOptionField{ID: exampleUUID, Key: exampleRoleFieldKey}
 	schemas[fieldSchemaName] = responseDTOSchema("An eligible field's stable identifier and machine key.", field)
 	option := roleGrantOptionDTO{
 		roleGrantDTO: roleGrantDTO{Operation: string(identity.OpContentRead), Scope: roleContentScope, TypeID: exampleUUID, ObjectScope: roleAssignedObjects},

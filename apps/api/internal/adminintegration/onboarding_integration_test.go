@@ -90,9 +90,7 @@ func TestAuthOnboardingSuccessDisabledIntegration(t *testing.T) {
 		t.Fatal("invalid restricted lifetime")
 	}
 	onboardingError(t, f.service.WithSession(ctx, authReq(enrollment.SessionTokens), true, authAllow), identity.ErrAuthenticationRequired)
-	_, err := f.service.StepUp(ctx, authReq(enrollment.SessionTokens), bootstrapTestPassphrase, bootstrapCode(t, f.db, enrollment.Secret))
-	onboardingError(t, err, identity.ErrAuthenticationRequired)
-	_, err = f.service.VerifyMFA(ctx, authReq(enrollment.SessionTokens), bootstrapCode(t, f.db, enrollment.Secret))
+	_, err := f.service.StepUp(ctx, authReq(enrollment.SessionTokens), bootstrapTestPassphrase)
 	onboardingError(t, err, identity.ErrAuthenticationRequired)
 	code := bootstrapCode(t, f.db, enrollment.Secret)
 	codes, err := f.service.CompleteEnrollment(ctx, authReq(enrollment.SessionTokens), code)
@@ -151,13 +149,15 @@ func TestAuthOnboardingAuthorizationIntegration(t *testing.T) {
 	f := authFixture(t)
 	ctx := context.Background()
 	full := authFull(t, f)
-	for _, req := range []identity.AuthRequest{{ClientIP: authReq(full).ClientIP}, authReq(authLogin(t, f))} {
+	preauth, err := f.service.NewPreauth(ctx)
+	requireNoError(t, err)
+	for _, req := range []identity.AuthRequest{{ClientIP: authReq(full).ClientIP}, authReq(preauth)} {
 		_, err := f.service.CreateUser(ctx, req, onboardingDeniedLogin)
 		onboardingError(t, err, identity.ErrAuthenticationRequired)
 	}
 	bad := authReq(full)
 	bad.CSRF = "forged"
-	_, err := f.service.CreateUser(ctx, bad, onboardingDeniedLogin)
+	_, err = f.service.CreateUser(ctx, bad, onboardingDeniedLogin)
 	onboardingError(t, err, identity.ErrCSRF)
 	_, err = f.db.Exec(`UPDATE public.sessions SET step_up_at=NULL WHERE kind='full'`)
 	requireNoError(t, err)
@@ -413,7 +413,7 @@ func TestAuthOnboardingFactorAdmissionAndIsolationIntegration(t *testing.T) {
 	onboardingError(t, err, identity.ErrValidation)
 	e, err := f.service.StartEnrollment(ctx, authReq(pre), token.Token, bootstrapTestPassphrase)
 	requireNoError(t, err)
-	rotated, err := f.service.RotateCSRF(ctx, e.Token, e.Kind)
+	rotated, err := f.service.SessionCSRF(ctx, e.Token, e.Kind)
 	requireNoError(t, err)
 	_, err = f.service.CompleteEnrollment(ctx, authReq(e.SessionTokens), "not-six-digits")
 	onboardingError(t, err, identity.ErrCSRF)

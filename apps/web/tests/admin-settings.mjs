@@ -14,29 +14,34 @@ async function reopenMissingText(page, sourceText) {
   const messageAlert = page.getByRole('alert')
   await messageAlert.waitFor()
   assert.equal(await messageAlert.textContent(), 'Fill in the missing texts or remove this language.')
+  await page.getByRole('textbox', { name: 'Translation', exact: true }).and(page.locator(':focus[aria-invalid="true"]')).waitFor()
   await page.getByRole('button', { name: 'Back to texts', exact: true }).click()
-  assert.ok(await page.getByRole('checkbox', { name: 'Only untranslated texts', exact: true }).isChecked())
-  assert.equal(await page.getByRole('searchbox', { name: 'Search texts', exact: true }).inputValue(), '')
-  await page.getByRole('list', { name: 'Text to edit', exact: true }).getByRole('button', { name: sourceText, exact: true }).click()
+  assert.equal(await page.getByRole('searchbox', { name: 'Search texts', exact: true }).inputValue(), sourceText)
+  await page.getByRole('list', { name: 'Text to edit', exact: true }).getByRole('button', { name: sourceText, exact: true }).and(page.locator(':focus')).click()
 }
 
 async function verifyPortalTitleSave(page, settings, newTitle) {
+  const viewport = page.viewportSize()
   await page.getByRole('button', { name: 'Portal settings', exact: true }).click()
   const portalName = page.getByLabel('Portal name', { exact: true })
   assert.equal(await portalName.inputValue(), settings.title)
   const save = page.getByRole('button', { name: 'Save changes', exact: true })
-  await verifyScopedSaveButton(save, '#portal-title')
+  await verifyScopedSaveButton(save, '#portal-title', 'Save changes')
   assert.equal(await save.isDisabled(), true)
   assert.equal(await page.getByRole('button', { name: 'Close', exact: true }).count(), 0)
   await page.setViewportSize({ width: 320, height: 844 })
   await assertFit(page)
   await portalName.fill(newTitle)
+  const sections = page.getByRole('button', { name: 'Sections', exact: true })
+  await sections.click()
   await page.getByRole('button', { name: 'Appearance', exact: true }).click()
   assert.ok(await page.getByLabel('Choose accent color', { exact: true }).isVisible())
   assert.equal(await portalName.count(), 0)
+  await sections.click()
   await page.getByRole('button', { name: 'Portal details', exact: true }).click()
   assert.equal(await portalName.inputValue(), newTitle)
   await verifyConcurrentDetailsUpdate(page, settings, save)
+  await page.setViewportSize(viewport)
 }
 
 async function verifyConcurrentDetailsUpdate(page, settings, save) {
@@ -70,26 +75,29 @@ export async function verifySettingsSave(page, context) {
   const oldSite = await readPublicSite(context)
   const oldEntry = await readAdminUI(context, 'entry')
   const newTitle = 'Polacy w Kazachstanie'
-  const newMessage = 'Enter your code to open the community portal.'
+  const newMessage = 'Checking your community portal session…'
   await verifyPortalTitleSave(page, oldSite.settings, newTitle)
   const beforeTranslation = await readPublicSite(context)
   assert.equal(beforeTranslation.settings.title, newTitle)
   assert.deepEqual(beforeTranslation.messages, oldSite.messages)
-  const message = await findSettingsTranslation(page, oldEntry.messages['admin.code_help'])
+  const message = await findSettingsTranslation(page, oldEntry.messages['admin.checking'])
   const saveTexts = page.getByRole('button', { name: 'Save translations', exact: true })
-  await verifyScopedSaveButton(saveTexts, '#portal-message-value')
+  await verifyScopedSaveButton(saveTexts, '#portal-message-value', 'Save translations')
   await message.fill('   ')
   assert.equal(await saveTexts.count(), 1)
   await saveTexts.click()
-  await reopenMissingText(page, oldEntry.messages['admin.code_help'])
+  await reopenMissingText(page, oldEntry.messages['admin.checking'])
   assert.deepEqual(await readPublicSite(context), beforeTranslation)
 
   await message.fill(newMessage)
+  await page.getByRole('button', { name: 'URL replacements', exact: true }).click()
+  await page.getByRole('button', { name: 'Interface texts', exact: true }).click()
+  assert.equal(await message.inputValue(), newMessage)
   const translation = waitForContentMutation(page, '/api/v1/admin/settings/catalogs', 'POST', 200)
   await assertEditorMutationBlocksNavigation(page, '**/api/v1/admin/settings/catalogs', 'POST', () => saveTexts.click(), ['Content', 'Sign out'])
   const payload = (await translation).request().postDataJSON()
   assert.equal(payload.language_code, 'en')
-  assert.deepEqual(payload.messages, { 'admin.code_help': newMessage })
+  assert.deepEqual(payload.messages, { 'admin.checking': newMessage })
   await page.getByTestId('scoped-settings-status').waitFor()
   assert.equal(await saveTexts.isDisabled(), true)
   await page.locator('.admin-name').getByText(newTitle, { exact: false }).waitFor()
@@ -99,18 +107,107 @@ export async function verifySettingsSave(page, context) {
   assert.deepEqual(published.messages, oldSite.messages)
   const entry = await readAdminUI(context, 'entry')
   assert.equal(entry.version, published.version)
-  assert.equal(entry.messages['admin.code_help'], newMessage)
+  assert.equal(entry.messages['admin.checking'], newMessage)
   const document = await page.reload()
   assert.equal(document.status(), 200)
   assert.match(await document.text(), /Polacy w Kazachstanie/u)
   await heading(page, 'Interface texts').waitFor()
   assert.equal(new URL(page.url()).searchParams.get('view'), 'translations')
+  await verifyCatalogRemoval(page, context)
+}
+
+async function openCatalogRemoval(page, code, unpublish) {
+  const language = page.getByRole('combobox', { name: 'Language to edit', exact: true })
+  const search = page.getByRole('searchbox', { name: 'Search texts', exact: true })
+  const pending = 'Проверка рабочей сессии…'
+  await language.selectOption(code)
+  await search.fill('admin.checking')
+  await page.getByRole('list', { name: 'Text to edit' }).getByRole('button').click()
+  const translation = page.getByLabel('Translation', { exact: true })
+  await translation.fill(pending)
+
+  await page.getByRole('button', { name: 'Filters and actions', expanded: false }).click()
+  const open = page.getByRole('button', { name: unpublish, exact: true }).first()
+  const prompt = page.getByRole('dialog', { name: 'Русский', exact: true })
+  await open.click()
+  await prompt.getByRole('button', { name: 'Cancel', exact: true }).and(page.locator(':focus')).click()
+  await open.and(page.locator(':focus')).waitFor()
+  assert.equal(await translation.inputValue(), pending)
+  assert.equal(await search.inputValue(), 'admin.checking')
+
+  await open.click()
+  assert.equal(await prompt.evaluate(dialog => dialog.matches(':modal')), true)
+  return prompt
+}
+
+async function verifyCatalogRemoval(page, context) {
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const code = 'ru'
+  const unpublish = 'Unpublish interface translations'
+  const settingsPath = '/api/v1/admin/settings'
+  const catalogPath = settingsPath + '/catalogs'
+  const readSettings = async () => {
+    const response = await context.request.get(origin + settingsPath, { headers: { Origin: origin } })
+    assert.equal(response.status(), 200)
+    return response.json()
+  }
+  const before = await readSettings()
+  const prompt = await openCatalogRemoval(page, code, unpublish)
+  const concurrentText = 'Проверяем доступ к рабочему пространству…'
+  let csrf
+  let concurrentVersion
+  await page.route(`**${catalogPath}`, async (route) => {
+    csrf = await route.request().headerValue('x-csrf-token')
+    const changed = await context.request.post(origin + catalogPath, {
+      headers: { Origin: origin, 'X-CSRF-Token': csrf },
+      data: { expected_version: before.catalog_versions[code], language_code: code, messages: { 'admin.checking': concurrentText } },
+    })
+    assert.equal(changed.status(), 200)
+    concurrentVersion = (await changed.json()).scope_version
+    await route.continue()
+  }, { times: 1 })
+  try {
+    const confirm = prompt.getByRole('button', { name: unpublish, exact: true })
+    const rejected = waitForContentMutation(page, catalogPath, 'POST', 409)
+    await confirm.click()
+    assert.equal((await rejected).request().postDataJSON().expected_version, before.catalog_versions[code])
+    assert.notEqual(concurrentVersion, before.catalog_versions[code])
+    const reload = prompt.getByRole('button', { name: 'Load saved version and keep my edits', exact: true })
+    await reload.and(page.locator(':focus')).click()
+    await prompt.getByText('Review values saved in another session', { exact: true }).and(page.locator(':focus')).waitFor()
+    await prompt.getByText(`Русский · ${concurrentText}`, { exact: true }).waitFor()
+    assert.equal((await readSettings()).catalogs[code]['admin.checking'], concurrentText)
+    const removed = waitForContentMutation(page, catalogPath, 'POST', 200)
+    await confirm.click()
+    assert.deepEqual((await removed).request().postDataJSON(), {
+      expected_version: concurrentVersion, language_code: code, remove_catalog: true,
+    })
+    await page.getByRole('button', { name: 'Add interface language', exact: true }).waitFor()
+    const after = await readSettings()
+    assert.equal(after.catalogs[code], undefined)
+    assert.deepEqual(after.languages, before.languages)
+    assert.deepEqual(after.catalogs.en, before.catalogs.en)
+  } finally {
+    if (csrf) {
+      const latest = await readSettings()
+      const restored = await context.request.post(origin + catalogPath, {
+        headers: { Origin: origin, 'X-CSRF-Token': csrf },
+        data: { expected_version: latest.catalog_versions[code], language_code: code, messages: before.catalogs[code] },
+      })
+      assert.equal(restored.status(), 200)
+      assert.deepEqual((await readSettings()).catalogs[code], before.catalogs[code])
+    }
+  }
+  await page.reload()
+  await heading(page, 'Interface texts').waitFor()
+  await page.setViewportSize(viewport)
 }
 
 export async function verifyCatalogConflictAfterDirectorySave(page, context) {
-  const key = 'admin.code_help'
-  const pending = 'Enter the verification code from your app.'
-  const concurrent = 'Use the code displayed by your authenticator.'
+  const key = 'admin.checking'
+  const pending = 'Checking your current session…'
+  const concurrent = 'Checking your session before continuing…'
   const languages = '/api/v1/admin/settings/languages'
   const catalogs = '/api/v1/admin/settings/catalogs'
   const settings = await context.request.get(`${origin}/api/v1/admin/settings`, { headers: { Origin: origin } })
@@ -164,18 +261,25 @@ export async function verifySlugRuleSettings(page, context) {
   assert.deepEqual(Object.fromEntries(polish.map(rule => [rule.character, rule.replacement])),
     { ą: 'a', ć: 'c', ę: 'e', ł: 'l', ń: 'n', ó: 'o', ś: 's', ź: 'z', ż: 'z' })
   await openSection(page, 'Languages and translations')
-  await page.getByRole('button', { name: 'Languages', exact: true }).click()
+  await page.getByRole('button', { name: 'Language preferences', exact: true }).click()
   await verifyLocalePreferences(page, context, snapshot.default_language)
+  const addressRules = page.getByRole('button', { name: 'URL replacements', exact: true })
+  await addressRules.click()
   const language = page.getByLabel('Rule language', { exact: true })
   const search = page.getByRole('searchbox', { name: 'Search rules', exact: true })
   const replacement = page.getByLabel('Replacement', { exact: true })
   const save = page.getByRole('button', { name: 'Save address rules', exact: true })
-  await verifyScopedSaveButton(save, '#portal-slug-language')
+  await verifyScopedSaveButton(save, '#portal-slug-language', 'Save address rules')
   await language.selectOption('pl')
   await search.fill('ł')
   assert.equal(await replacement.inputValue(), 'l')
   assert.equal(await save.isDisabled(), true)
   await replacement.fill('ll')
+  await page.getByRole('button', { name: 'Interface texts', exact: true }).click()
+  await addressRules.click()
+  assert.equal(await language.inputValue(), 'pl')
+  assert.equal(await search.inputValue(), 'ł')
+  assert.equal(await replacement.inputValue(), 'll')
   const publishedReplacement = async () => (await readAdminUI(context, 'catalog')).slug_rules.find(rule =>
     rule.language_code === 'pl' && rule.character === 'ł')?.replacement
   assert.equal(await publishedReplacement(), 'l')
@@ -246,6 +350,20 @@ async function verifyIndependentAppearanceSave(page, context, appearance, flag) 
   assert.equal(await accent.inputValue(), appearance.changed)
   const save = page.getByRole('button', { name: 'Save appearance', exact: true })
   const saved = page.getByTestId('scoped-settings-status')
+  const appearancePath = '/api/v1/admin/settings/appearance'
+  const otherColor = '#624112'
+  await page.route(`**${appearancePath}`, async (route) => {
+    const concurrent = await route.fetch({ postData: { ...route.request().postDataJSON(), accent: otherColor } })
+    assert.equal(concurrent.status(), 200)
+    await route.continue()
+  }, { times: 1 })
+  const conflict = waitForContentMutation(page, appearancePath, 'POST', 409)
+  await save.click()
+  await conflict
+  await page.getByRole('button', { name: 'Load saved version and keep my edits', exact: true }).and(page.locator(':focus')).click()
+  await page.getByText(otherColor, { exact: true }).first().waitFor()
+  assert.equal(await accent.inputValue(), appearance.changed)
+  assert.equal((await readPublicSite(context)).settings.accent, otherColor)
   await save.click()
   await saved.waitFor()
   const published = await readPublicSite(context)
@@ -280,6 +398,13 @@ async function verifyPublicFlagReset(page, context, preview, trigger, saveFlag, 
 }
 
 export async function verifyLanguageFlagSettings(page, context) {
+  await page.getByRole('button', { name: 'Languages', exact: true }).click()
+  const openLanguageFlag = async (name) => {
+    await page.getByRole('button', { name }).click()
+    await page.locator('.settings-language-flag > summary').click()
+  }
+  const english = /^English en\b/u
+  await openLanguageFlag(english)
   const source = page.getByRole('textbox', { name: 'Flag SVG', exact: true })
   const save = page.getByRole('button', { name: 'Save flag', exact: true })
   const saved = page.getByTestId('scoped-settings-status')
@@ -308,10 +433,10 @@ export async function verifyLanguageFlagSettings(page, context) {
   await waitForFlag(trigger, original)
   const appearance = await changeAppearanceDraft(page)
   await preview.locator('img[src*="%236a158c"]').waitFor()
-  await page.locator('#portal-flag-language').selectOption('pl')
+  await openLanguageFlag(/^Polski pl\b/u)
   const published = await readPublicSite(context)
   await waitForFlag(preview, published.language_flags.pl)
-  await page.locator('#portal-flag-language').selectOption('en')
+  await openLanguageFlag(english)
   await preview.locator('img[src*="%236a158c"]').waitFor()
   await saveFlag()
   const { language_flags: flags } = await readPublicSite(context)
@@ -337,22 +462,40 @@ export async function verifyTextSearchAfterResize(page) {
   const list = await page.locator('.catalog-list-pane').boundingBox()
   const editor = await page.locator('.catalog-editor').boundingBox()
   assert.ok(list && editor && editor.x >= list.x + list.width && editor.width > 760)
+  const reference = await page.locator('.catalog-reference').boundingBox()
+  const translation = await page.getByRole('textbox', { name: 'Перевод', exact: true }).boundingBox()
+  assert.ok(reference && translation && translation.x >= reference.x + reference.width, 'Source and translation must be visible side by side.')
   await page.getByRole('button', { name: 'К списку текстов', exact: true }).click()
   await search.clear()
-  await page.setViewportSize({ width: 390, height: 700 })
+  await page.setViewportSize({ width: 390, height: 760 })
   await page.evaluate(() => scrollTo(0, 0))
-  const box = await search.boundingBox()
-  assert.ok(box && box.y >= 0 && box.y + box.height <= 700)
+  const firstRows = page.getByRole('list', { name: 'Текст для редактирования', exact: true }).getByRole('button')
+  const third = await firstRows.nth(2).boundingBox()
+  assert.ok(third && third.y >= 0 && third.y + third.height <= 760, 'At least three full texts should be visible before scrolling.')
   await search.focus()
   await page.keyboard.insertText('Выйти')
   await signOutText.click()
   await page.getByRole('button', { name: 'К списку текстов', exact: true }).click()
   assert.equal(await search.inputValue(), 'Выйти')
+  await signOutText.and(page.locator(':focus')).waitFor()
   await selectInterfaceLanguage(page, 'en')
+  await page.getByRole('combobox', { name: 'Language to edit', exact: true }).selectOption('ru')
+  const entrySearch = page.getByRole('searchbox', { name: 'Search texts', exact: true })
+  await entrySearch.fill('Sign in')
+  const signIn = page.getByRole('list', { name: 'Text to edit' })
+  await Promise.all([['Page heading', 'Вход'], ['Button label', 'Войти']].map(async ([context, text]) => {
+    const result = signIn.getByRole('button', { name: `Sign in ${context}`, exact: true })
+    const description = await result.getAttribute('aria-describedby')
+    assert.ok(description)
+    assert.equal(await result.locator(`[id="${description}"]`).textContent(), text)
+  }))
+  await page.setViewportSize({ width: 1440, height: 900 })
   await page.getByRole('button', { name: 'Content', exact: true }).click()
 }
 
 async function verifyCatalogGroups(page) {
+  const options = page.getByRole('button', { name: 'Filters and actions', exact: true })
+  await options.click()
   const group = page.getByRole('combobox', { name: 'Section', exact: true })
   const search = page.getByRole('searchbox', { name: 'Search texts', exact: true })
   const results = page.getByRole('list', { name: 'Text to edit', exact: true })
@@ -372,6 +515,7 @@ async function verifyCatalogGroups(page) {
   assert.ok(await results.getByRole('button', { name: 'Multiple domains Roles', exact: true }).isVisible())
   await group.selectOption({ label: 'All texts' })
   await search.clear()
+  await options.click()
 }
 
 async function findSettingsTranslation(page, sourceText) {

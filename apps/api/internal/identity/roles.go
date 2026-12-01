@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"maps"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -43,6 +44,7 @@ type RoleGrant struct {
 	MayDelegateContent                    bool
 	DelegateOperations, FieldIDs          []string
 	collectionKey                         string
+	fieldKeys                             map[string]string
 }
 
 // CollectionKeys identifies only the collections referenced by the role's grants.
@@ -56,6 +58,24 @@ func (r Role) CollectionKeys() map[string]string {
 			keys = make(map[string]string)
 		}
 		keys[grant.TypeID] = grant.collectionKey
+	}
+	return keys
+}
+
+// FieldKeys identifies only fields referenced by the role's explicit grants.
+func (r Role) FieldKeys() map[string]map[string]string {
+	var keys map[string]map[string]string
+	for _, grant := range r.Grants {
+		if len(grant.fieldKeys) == 0 {
+			continue
+		}
+		if keys == nil {
+			keys = make(map[string]map[string]string)
+		}
+		if keys[grant.TypeID] == nil {
+			keys[grant.TypeID] = make(map[string]string)
+		}
+		maps.Copy(keys[grant.TypeID], grant.fieldKeys)
 	}
 	return keys
 }

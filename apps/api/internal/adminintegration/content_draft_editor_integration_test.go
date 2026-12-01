@@ -50,7 +50,7 @@ func newDraftEditorFixture(t *testing.T) draftEditorFixture {
 	requireNoError(t, err)
 	actor.user = user
 	token := lifecycleLoginFull(t, f, actor)
-	roleID := createAssignedTestRole(t, f, "Draft editor", lifecycleHTTPActiveState, actor.user.ID)
+	roleID := createAssignedTestRole(t, f, "Draft editor", activeRoleFixtureState, actor.user.ID)
 	requireNoError(t, identity.WithWriteMutex(ctx, f.db, func(ctx context.Context, tx *sql.Tx) error {
 		_, err := tx.ExecContext(ctx, `INSERT INTO public.content_types(id,key,route_namespace) VALUES($1,'editorial','editorial')`, draftEditorType)
 		if err != nil {

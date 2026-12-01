@@ -42,6 +42,20 @@ export function ruleScope(grant: RoleGrant, collection: string | undefined, tran
   return collection ? `${collection} · ${target}` : target
 }
 
+export function grantDetails(grant: RoleGrant, options: readonly RoleGrantOption[], translate: Translate) {
+  const fields = grant.field_ids?.map((id) => {
+    const key = options.find(cover => cover.type_id === grant.type_id &&
+      cover.fields?.some(field => field.id === id))?.fields?.find(field => field.id === id)?.key
+    return key ? fieldName(key, translate) : id
+  })
+  const delegates = grant.delegate_operations?.map(operation => operationName(operation, translate))
+  return [...fields ?? [], ...delegates ?? [],
+    grant.object_ceiling && translate(`admin.role_rule_scope_${grant.object_ceiling}`),
+    grant.can_delegate && translate('admin.roles_allow_delegation'),
+    grant.may_delegate_content && translate('admin.roles_allow_delegable_content'),
+  ].filter(Boolean).join(' · ')
+}
+
 export function groupRules<T>(rows: T[], domainFor: (row: T) => string) {
   const groups = new Map<string, T[]>()
   for (const row of rows) {
