@@ -104,7 +104,7 @@ func privateOperationSchema(registry huma.Registry, path string, rt route) *huma
 	case registryReadOperation, registryReviseOperation, registryAvailabilityOperation, registryIconOperation, registryFieldChangesOperation:
 		op.Parameters = append(op.Parameters, contentTypeParameter("Collection to manage."))
 	default:
-		if rt.operationID == replaceContentAssigneesOperation || rt.operationID == readContentAssigneesOperation || authTag(rt) == contentDraftTag {
+		if strings.Contains(path, "{"+itemIDField+"}") {
 			op.Parameters = append(op.Parameters, contentItemParameters()...)
 		}
 	}
@@ -277,6 +277,9 @@ func privateSchemas() map[string]*huma.Schema {
 		"AuthProblem": responseDTOSchema(
 			"Private transport problem; uses status, code and title only, without account existence or secret details. It is not the public Huma error model.",
 			authProblem{Status: 401, Code: authenticationCode, Title: "Unauthorized"}),
+		portalHomeResponseSchema: responseDTOSchema(
+			"The designated homepage item visible under the actor's current content read grants.",
+			portalHomeResponse{ItemID: exampleUUID}),
 	}
 
 	addAccountSchemas(schemas)
@@ -517,6 +520,8 @@ func authNotFoundDescription(operationID string) string {
 		return " Item is missing, belongs to a different collection or is outside the actor's authorized update scope."
 	case readDraftOperation, readDraftMetadataOperation:
 		return " Item is missing, belongs to a different collection or is outside the actor's authorized read scope."
+	case readPortalHomeOperation:
+		return " The installation has no designated homepage item, or the item is unavailable to the actor."
 	case replaceContentAssigneesOperation:
 		return " Item is missing, belongs to a different type or is outside authorized assignment scope, or a recipient is missing or outside the delegation envelope."
 	default:
@@ -612,7 +617,7 @@ func authTag(rt route) string {
 		return usersTag
 	case readContentAssigneesOperation, replaceContentAssigneesOperation:
 		return contentAssigneesTag
-	case createDraftOperation, listDraftsOperation, listCollectionsOperation, readDraftMetadataOperation, readDraftOperation, saveDraftOperation, readySharedOperation, readyLocaleOperation, publishOperation, adoptSchemaOperation, unpublishOperation:
+	case readPortalHomeOperation, createDraftOperation, listDraftsOperation, listCollectionsOperation, readDraftMetadataOperation, readDraftOperation, saveDraftOperation, readySharedOperation, readyLocaleOperation, publishOperation, adoptSchemaOperation, unpublishOperation:
 		return contentDraftTag
 	case readSettingsOperation, applySettingsOperation, appearanceSettingsOperation, languageFlagSettingsOperation, portalDetailsSettingsOperation, localeDefaultsSettingsOperation, slugRulesSettingsOperation, catalogSettingsOperation, readLanguagesOperation, readLanguageDefinitionOperation, saveLanguageOperation, languageAvailabilityOperation:
 		return settingsTag

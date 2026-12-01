@@ -87,6 +87,7 @@ export type DraftCommand = 'ready-shared' | 'ready' | 'publish' | 'unpublish' | 
 
 const collectionsPath = '/api/v1/admin/content-types'
 const contentPrefix = '/api/v1/admin/content'
+export const portalHomeTypeKey = 'portal_home'
 
 function collectionPath(type: string) {
   return `${contentPrefix}/${encodeURIComponent(type)}`
@@ -131,6 +132,17 @@ export function listCollections(offset = 0) {
 
 export function listDrafts(type: string, offset = 0) {
   return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?offset=${offset}`)
+}
+
+export async function readPortalHomeItem(): Promise<string | undefined> {
+  try {
+    const result = await administrationRequest<{ item_id: string }>('/api/v1/admin/portal-home')
+    return result.item_id
+  }
+  catch (error: unknown) {
+    if (error instanceof AdminContentError && error.status === 404) return
+    throw error
+  }
 }
 
 export function findRelationDrafts(type: string, filter: { q: string } | { item_id: string }, offset = 0) {

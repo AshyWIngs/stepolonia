@@ -5,6 +5,7 @@ import type { components } from '@stepolonia/sdk'
 import { commandDraft, readDraft, saveDraft, uploadContentImage } from '~/utils/admin-content'
 import type { DraftCommand, DraftDisplayTitle, DraftSummary, EditableDraft, EditorMetadata } from '~/utils/admin-content'
 import { draftPatch, ownValue } from '~/utils/draft-edit-buffer'
+import { homePath } from '~/utils/public-content'
 import { DraftFields } from '~/features/content-draft/DraftFields'
 import type { SlugRule } from '~/utils/slug-suggestion'
 
@@ -12,6 +13,7 @@ const props = defineProps<{
   typeKey: string
   itemId: string
   csrf: string
+  portalHome?: boolean
   uiLanguage: string
   initialLanguage: string
   defaultLanguage: string
@@ -73,7 +75,9 @@ const confirmationAction = computed(() => {
   if (publicationConfirmation.value) return `admin.content_${confirmation.value}`
   return confirmation.value === 'reload' ? 'admin.content_reload' : 'admin.discard_changes'
 })
-const publicLinks = computed(() => metadata.value?.published.filter(item => /^\/[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/u.test(item.canonical_url)) ?? [])
+const publicLinks = computed(() => metadata.value?.published
+  .filter(item => /^\/[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/u.test(item.canonical_url))
+  .map(item => props.portalHome ? { ...item, canonical_url: homePath(item.language) } : item) ?? [])
 const locked = computed(() => busy.value || conflict.value || edits.value.size > 0)
 const outdated = computed(() => draft.value?.schema_no !== metadata.value?.current_schema_no)
 const hasChanges = computed(() => edits.value.size > 0 || assignmentsState.value.dirty)

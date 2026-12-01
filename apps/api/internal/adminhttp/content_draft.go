@@ -24,6 +24,7 @@ const (
 
 // DraftEditor verifies current permissions before creating, projecting or editing a draft.
 type DraftEditor interface {
+	ReadPortalHome(context.Context, identity.AuthRequest) (string, error)
 	CreateDraftForType(context.Context, identity.AuthRequest, string, int64) (content.DraftState, error)
 	ListDraftsForType(context.Context, identity.AuthRequest, string, identity.DraftListQuery) (identity.DraftPage, error)
 	ListReadableCollections(context.Context, identity.AuthRequest, int, int) (identity.ReadableCollectionPage, error)

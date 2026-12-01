@@ -31,15 +31,19 @@ export function usePublicContent() {
 
   async function home(code: string) {
     const { selected, languages } = await language(code)
-    const sections = await Promise.all((['events', 'articles'] as const).map(async (namespace) => {
-      const { data, response } = await request(() => client.listContent({
-        path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: 3 },
-      }))
-      if (response.status === 404) return null
-      if (!data) throw publicError(response.status)
-      return { namespace, items: data.items }
-    }))
-    return { language: selected, languages, sections: sections.filter(section => section !== null) }
+    const [intro, sections] = await Promise.all([
+      request(() => client.getHomeIntro({ query: { language: selected.code } })),
+      Promise.all((['events', 'articles'] as const).map(async (namespace) => {
+        const { data, response } = await request(() => client.listContent({
+          path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: 3 },
+        }))
+        if (response.status === 404) return null
+        if (!data) throw publicError(response.status)
+        return { namespace, items: data.items }
+      })),
+    ])
+    if (!intro.data) throw publicError(intro.response.status)
+    return { language: selected, languages, intro: intro.data.intro, sections: sections.filter(section => section !== null) }
   }
 
   async function collectionAvailable(namespace: ContentNamespace, language: string) {

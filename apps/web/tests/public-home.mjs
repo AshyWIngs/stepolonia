@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict'
+
+export async function checkPublicHome(base, documentResponse) {
+  const authored = await fetch(`${base}/api/v1/home-intro?language=fr`)
+  assert.equal(authored.status, 200)
+  assert.deepEqual(await authored.json(), {
+    intro: { title: 'Bienvenue à Stepolonia', body: 'Notre **communauté** en France.' },
+  })
+  const empty = await fetch(`${base}/api/v1/home-intro?language=en`)
+  assert.equal(empty.status, 200)
+  assert.deepEqual(await empty.json(), { intro: null })
+  const unavailable = await Promise.all(['pl', 'de'].map(locale => fetch(`${base}/api/v1/home-intro?language=${locale}`)))
+  for (const response of unavailable) assert.equal(response.status, 404)
+  const home = await documentResponse('/fr', 200)
+  assert.match(home.html, /<h1[^>]*>Bienvenue à Stepolonia<\/h1>/u)
+  assert.match(home.html, /<strong>communauté<\/strong>/u)
+  assert.ok(!home.html.includes('Unpublished homepage title'))
+  assert.ok(home.html.includes('/fr/events/stage32-event') && home.html.includes('/fr/articles/stage15-fr-current'))
+  assert.match(home.html, /<time\b[^>]*\bdatetime="2027-05-03T15:00:00Z"/u)
+  assert.ok(!home.html.includes('private-event-secret'))
+}

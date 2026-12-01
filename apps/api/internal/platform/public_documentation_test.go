@@ -115,7 +115,7 @@ func TestPublicDocumentationDomainGroups(t *testing.T) {
 		"health":            {"liveness", "readiness"},
 		"site-publication":  {"getSite"},
 		"content-languages": {"listLanguages"},
-		"published-content": {"listContent", "getContent", "getContentImage"},
+		"published-content": {"listContent", "getContent", "getContentImage", "getHomeIntro"},
 	}
 	declared := map[string]bool{}
 	for _, tag := range api.OpenAPI().Tags {

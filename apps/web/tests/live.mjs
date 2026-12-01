@@ -3,6 +3,7 @@ import { get } from 'node:http'
 import process from 'node:process'
 import { chromium } from 'playwright'
 import { assertStablePreferences, chooseTheme, headerGeometry } from './header-preferences.mjs'
+import { checkPublicHome } from './public-home.mjs'
 
 const mode = process.argv[2] ?? '--published'
 const endpoint = new URL(process.env.STAGE14_API_URL)
@@ -51,10 +52,7 @@ function publishedHTML(html) {
 }
 
 async function checkSSR() {
-  const home = await documentResponse('/fr', 200)
-  assert.ok(home.html.includes('/fr/events/stage32-event') && home.html.includes(currentPath))
-  assert.match(home.html, /<time\b[^>]*\bdatetime="2027-05-03T15:00:00Z"/u)
-  assert.ok(!home.html.includes('private-event-secret'))
+  await checkPublicHome(base, documentResponse)
   const event = await documentResponse('/fr/events/stage32-event', 200)
   assert.ok(event.html.includes('Stage 3.2 Event'))
   assert.match(event.html, /aria-hidden="true"[^>]+data-current-language="fr"/u)

@@ -8,7 +8,8 @@ import (
 
 const (
 	initialSettingsVersion int64 = 7
-	finalMigrationVersion  int64 = 8
+	contentImagesVersion   int64 = 8
+	finalMigrationVersion  int64 = 9
 )
 
 type migrationEvent struct {
@@ -25,10 +26,12 @@ func migrationVersion(events []migrationEvent) (int64, error) {
 		}
 		current = next
 	}
-	if current != 0 && current != initialSettingsVersion && current != finalMigrationVersion {
+	switch current {
+	case 0, initialSettingsVersion, contentImagesVersion, finalMigrationVersion:
+		return current, nil
+	default:
 		return 0, fmt.Errorf("partial Goose migration set at version %d; recreate the disposable database", current)
 	}
-	return current, nil
 }
 
 func readMigrationVersion(ctx context.Context, db *sql.DB) (int64, error) {

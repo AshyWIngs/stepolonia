@@ -53,7 +53,31 @@ func populateRuntimeFixture(t *testing.T, db *sql.DB, mode string) {
 	_, err = s.SaveDraft(ctx, Actor{}, state.ItemID, state.Version, DraftPatch{SchemaNo: schema, Locales: map[string]ValuePatch{"ru": fullLocale("stage22-ru-draft")}})
 	must(t, err)
 	createEventRuntimeFixture(t, s)
+	createHomeRuntimeFixture(t, db, s)
 }
+
+func createHomeRuntimeFixture(t *testing.T, db *sql.DB, s *Service) {
+	t.Helper()
+	ctx := context.Background()
+	input := initialType()
+	input.Key = "portal_home"
+	input.RouteNamespace = "collection-portal-home"
+	schema, err := s.CreateType(ctx, Actor{}, input)
+	must(t, err)
+	entry := fullLocale("home-intro-fr")
+	entry.Values[titleFieldKey] = stringValue("Bienvenue à Stepolonia")
+	entry.Values[bodyFieldKey] = FieldValue{kindMarkdown, json.RawMessage(`"Notre **communauté** en France."`)}
+	state := createTestDraft(t, s, schema.TypeID, map[string]ValuePatch{"fr": entry})
+	_, err = db.Exec(`INSERT INTO public.portal_home(item_id) VALUES($1)`, state.ItemID)
+	must(t, err)
+	state = readyTestDraft(t, s, state, "fr")
+	state, err = s.Publish(ctx, Actor{}, state.ItemID, state.Version, state.SchemaNo, []string{"fr"})
+	must(t, err)
+	entry.Values[titleFieldKey] = stringValue("Unpublished homepage title")
+	_, err = s.SaveDraft(ctx, Actor{}, state.ItemID, state.Version, DraftPatch{SchemaNo: state.SchemaNo, Locales: map[string]ValuePatch{"fr": entry}})
+	must(t, err)
+}
+
 func createEventRuntimeFixture(t *testing.T, s *Service) {
 	t.Helper()
 	ctx := context.Background()

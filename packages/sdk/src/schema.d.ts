@@ -64,6 +64,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/home-intro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the published homepage introduction
+         * @description Returns the homepage introduction in the exact requested content language. An active language without a published introduction returns intro null. The response requires no session and is served with Cache-Control: no-store.
+         */
+        get: operations["getHomeIntro"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/languages": {
         parameters: {
             query?: never;
@@ -204,6 +224,11 @@ export interface components {
              */
             status: string;
         };
+        /** @description The published homepage introduction or null for an active content language without a published introduction. */
+        HomeIntroResponse: {
+            /** @description Published introduction, or null when no publication is available in this language. */
+            intro: components["schemas"]["PublicHomeIntro"] | null;
+        };
         /** @description Published UI language metadata used for catalog selection and text direction. */
         Language: {
             /**
@@ -251,6 +276,13 @@ export interface components {
              * @example Polski
              */
             native_name: string;
+        };
+        /** @description The published homepage introduction for the requested content language. */
+        PublicHomeIntro: {
+            /** @description Published Markdown source for safe rendering in the requested language. */
+            body: string;
+            /** @description Published introduction title in the requested language. */
+            title: string;
         };
         /**
          * @description A published content snapshot for one exact language and pinned Registry schema. Only public fields and publicly resolvable relations are returned. Detail responses may include their sealed display labels. Optional absent scalar values are omitted from maps, and values never use JSON null.
@@ -951,6 +983,83 @@ export interface operations {
                      *       "status": 409,
                      *       "detail": "The published version has changed.",
                      *       "code": "version_conflict"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
+    getHomeIntro: {
+        parameters: {
+            query: {
+                /** @description Required BCP 47 content language, normalized by the server. The introduction uses this exact language. */
+                language: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The published introduction in the requested language, or intro null when it is absent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeIntroResponse"];
+                };
+            };
+            /** @description Missing, repeated, empty, unsupported or malformed query parameters return code invalid_parameters. A malformed language tag returns code invalid_language. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The requested content language is unknown or disabled. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["PublicProblem"];

@@ -255,6 +255,8 @@ func draftReadSchema() *huma.Schema {
 
 func draftSuccessDescription(operationID string) string {
 	switch operationID {
+	case readPortalHomeOperation:
+		return "Returns the UUID of the designated homepage item."
 	case listCollectionsOperation:
 		return "Returns a bounded page of collections within the actor's read grants."
 	case readDraftMetadataOperation:

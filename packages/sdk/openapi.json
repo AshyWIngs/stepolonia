@@ -100,6 +100,27 @@
         ],
         "type": "object"
       },
+      "HomeIntroResponse": {
+        "additionalProperties": false,
+        "description": "The published homepage introduction or null for an active content language without a published introduction.",
+        "properties": {
+          "intro": {
+            "description": "Published introduction, or null when no publication is available in this language.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/PublicHomeIntro"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "intro"
+        ],
+        "type": "object"
+      },
       "Language": {
         "additionalProperties": false,
         "description": "Published UI language metadata used for catalog selection and text direction.",
@@ -187,6 +208,25 @@
           "name",
           "native_name",
           "direction"
+        ],
+        "type": "object"
+      },
+      "PublicHomeIntro": {
+        "additionalProperties": false,
+        "description": "The published homepage introduction for the requested content language.",
+        "properties": {
+          "body": {
+            "description": "Published Markdown source for safe rendering in the requested language.",
+            "type": "string"
+          },
+          "title": {
+            "description": "Published introduction title in the requested language.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "title",
+          "body"
         ],
         "type": "object"
       },
@@ -1738,6 +1778,112 @@
         ]
       }
     },
+    "/api/v1/home-intro": {
+      "get": {
+        "description": "Returns the homepage introduction in the exact requested content language. An active language without a published introduction returns intro null. The response requires no session and is served with Cache-Control: no-store.",
+        "operationId": "getHomeIntro",
+        "parameters": [
+          {
+            "description": "Required BCP 47 content language, normalized by the server. The introduction uses this exact language.",
+            "explode": false,
+            "in": "query",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "description": "Required BCP 47 content language, normalized by the server. The introduction uses this exact language.",
+              "examples": [
+                "pl"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "empty": {
+                    "summary": "Active language without a published introduction",
+                    "value": {
+                      "intro": null
+                    }
+                  },
+                  "published": {
+                    "summary": "Published homepage introduction in Polish",
+                    "value": {
+                      "intro": {
+                        "title": "Witamy w portalu",
+                        "body": "Poznaj **najnowsze artykuły** i nadchodzące wydarzenia."
+                      }
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HomeIntroResponse"
+                }
+              }
+            },
+            "description": "The published introduction in the requested language, or intro null when it is absent."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "The request parameters are invalid.",
+                  "code": "invalid_parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Missing, repeated, empty, unsupported or malformed query parameters return code invalid_parameters. A malformed language tag returns code invalid_language."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "The requested resource was not found.",
+                  "code": "content_not_found"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "The requested content language is unknown or disabled. Code content_not_found."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": "A required dependency is unavailable.",
+                  "code": "database_unavailable"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery."
+          }
+        },
+        "summary": "Get the published homepage introduction",
+        "tags": [
+          "published-content"
+        ]
+      }
+    },
     "/api/v1/languages": {
       "get": {
         "description": "Returns active content languages ordered by language code. The array may be empty. This endpoint accepts no query parameters and requires no session. UI catalog availability is reported separately by getSite.",
@@ -2091,7 +2237,7 @@
       "name": "content-languages"
     },
     {
-      "description": "Public collection items and canonical content addresses with private fields excluded.",
+      "description": "Published homepage introduction, public collection items and canonical content addresses.",
       "name": "published-content"
     }
   ]

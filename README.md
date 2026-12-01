@@ -85,6 +85,8 @@ make SITE=sandbox.test migrate ACTION=status
 
 The one-shot `db-tools` container uses the target database's owner secret. The runtime login can read approved public views. It has no DDL access. The domain Goose migrations define the PostgreSQL 18 schema. Before schema creation and on repeated `up`, the tooling rejects inconsistent runtime privileges and schema drift, including public-view filters, constraints, and guard function bodies. Inspect `ACTION=status`, fix the cause, and retry `migrate up` after a failure. Before MVP, edit the domain migration that owns the definition.
 
+To designate a homepage introduction, create a collection through the Registry API with key `portal_home` and namespace `collection-portal-home`. Use the standard title and slug fields and add a required public localized Markdown field named `body`. Create a draft in that collection and run `python3 scripts/db_tools.py --site example.test bind-portal-home ITEM_ID` as the installation's database operator. Editors open the bound draft from its collection, translate it, and publish it through the regular editorial workflow. The binding survives changes to the draft's slugs.
+
 `ACTION=down` removes the application schema and its data. It requires `DISPOSABLE=1` and the test harness's ownership marker. The project, database, volume, `stage12_` database prefix, and database metadata token must agree. Recover persistent data from a separately managed backup.
 
 Migrations install `en`, `ru`, `pl` and `kk` as disabled language entries. Import preserves the enabled state of existing languages. Initialization enables the starter catalogs together with the first publication.

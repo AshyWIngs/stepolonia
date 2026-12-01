@@ -42,11 +42,12 @@ const sections = data.value.sections.map(section => ({
     <PublicSiteHeader :languages="data.languages" :current="data.language" :current-path="homePath(language)" />
     <ContentCollectionNav :language="language" :available="sections.map(section => section.namespace)" />
 
-    <section class="home-intro" :lang="site.default_language">
-      <h1 tabindex="-1">{{ (language === site.default_language && site.tagline) || site.title }}</h1>
-      <p v-if="language === site.default_language && site.description" class="home-intro-lead">{{ site.description }}</p>
-      <p v-if="language === site.default_language && site.notice" class="note">{{ site.notice }}</p>
-    </section>
+    <PortalHomeIntro
+      :title="data.intro?.title ?? site.title" :body="data.intro?.body"
+      :language="data.intro ? data.language.code : site.default_language"
+      :direction="data.intro ? data.language.direction : undefined"
+    />
+    <p v-if="language === site.default_language && site.notice" class="note" :lang="site.default_language">{{ site.notice }}</p>
 
     <section v-for="section in sections" :key="section.namespace" class="home-section" :aria-labelledby="`home-${section.namespace}`">
       <h2 :id="`home-${section.namespace}`">
@@ -67,13 +68,6 @@ const sections = data.value.sections.map(section => ({
 </template>
 
 <style scoped>
-.home-intro {
-  padding-block: clamp(1.75rem, 5vw, 3.25rem);
-  border-block-end: 1px solid var(--public-border);
-}
-.home-intro h1 { margin: 0; font-size: clamp(2.5rem, 8vw, 5rem); }
-.home-intro p { max-inline-size: 54ch; margin-block: .75rem 0; overflow-wrap: anywhere; }
-.home-intro-lead { font-size: clamp(1.125rem, 2vw, 1.5rem); }
 .home-section { padding-block-start: 1.5rem; }
 .home-section h2 { margin: 0 0 .85rem; font-size: clamp(1.5rem, 4vw, 2.25rem); }
 .home-section h2 a { display: inline-block; min-block-size: 44px; }

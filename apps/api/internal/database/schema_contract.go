@@ -6,6 +6,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 )
 
@@ -68,8 +69,11 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 		return err
 	}
 	definitions := contract.definitions()
+	if version < finalMigrationVersion {
+		excludeSchemaObjects(definitions, "portal_home", "public_home_intro")
+	}
 	if version == initialSettingsVersion {
-		excludeImageDefinitions(definitions)
+		excludeSchemaObjects(definitions, "content_images", "content_publication_images", "public_content_images")
 		constants := definitions["constraints"]
 		const audit = "security_audit.security_audit_operation_check"
 		constants[audit] = strings.Replace(constants[audit], ", 'content.image_uploaded'::text", "", 1)
@@ -77,14 +81,12 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 	return checkSchemaDefinitions(ctx, tx, definitions)
 }
 
-// The only supported upgrade starts from the exact seven-domain schema.
-func excludeImageDefinitions(definitions map[string]map[string]string) {
+func excludeSchemaObjects(definitions map[string]map[string]string, objects ...string) {
 	for _, category := range definitions {
 		for key := range category {
 			name := strings.TrimPrefix(strings.TrimPrefix(key, "table."), "column.")
 			object, _, _ := strings.Cut(name, ".")
-			switch object {
-			case "content_images", "content_publication_images", "public_content_images":
+			if slices.Contains(objects, object) {
 				delete(category, key)
 			}
 		}

@@ -3,7 +3,7 @@ import { AdminContentError } from '~/utils/admin-request'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { components } from '@stepolonia/sdk'
 import { usePublicApi } from '~/composables/usePublicApi'
-import { createDraft, listDrafts } from '~/utils/admin-content'
+import { createDraft, listDrafts, portalHomeTypeKey, readPortalHomeItem } from '~/utils/admin-content'
 import type { CollectionChoice, DraftDisplayTitle, DraftSummary } from '~/utils/admin-content'
 import { ownValue } from '~/utils/draft-edit-buffer'
 import type { SlugRule } from '~/utils/slug-suggestion'
@@ -30,6 +30,7 @@ const languages = ref<components['schemas']['Language'][]>([])
 const drafts = ref<DraftSummary[]>([])
 const selectedType = computed(() => props.collection.type_key)
 const selectedItem = ref('')
+const portalHomeItem = ref<string>()
 const editorTitle = ref<DraftDisplayTitle | null>()
 const initialLanguage = ref('')
 const lastLanguages = reactive(new Map<string, string>())
@@ -105,6 +106,10 @@ async function loadWorkspace() {
     if (!active.value) return
     languages.value = activeLanguages.data
     await loadDraftPage()
+    if (!active.value || selectedType.value !== portalHomeTypeKey) return
+    const itemID = await readPortalHomeItem()
+    if (!active.value) return
+    portalHomeItem.value = itemID
   })
 }
 
@@ -278,6 +283,7 @@ onBeforeUnmount(() => {
     </fieldset>
     <AdminDraftEditor
       v-if="selectedItem" :key="selectedItem" :type-key="openedType" :item-id="selectedItem" :csrf="csrf"
+      :portal-home="selectedItem === portalHomeItem"
       :translate="translate" :ui-language="uiLanguage" :languages="languages" :slug-rules="slugRules"
       :initial-language="initialLanguage" :default-language="defaultLanguage"
       @language-changed="rememberDraftLanguage" @changed="draftChanged = true"

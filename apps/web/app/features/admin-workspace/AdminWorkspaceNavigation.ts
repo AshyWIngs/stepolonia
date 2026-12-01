@@ -1,7 +1,7 @@
 import type { useRouter } from '#imports'
 import { computed, ref } from 'vue'
 import type { LocationQuery, LocationQueryRaw } from 'vue-router'
-import { listCollections, listRegistryRenderers, type CollectionChoice, type RegistryCollection } from '~/utils/admin-content'
+import { listCollections, listRegistryRenderers, portalHomeTypeKey, readPortalHomeItem, type CollectionChoice, type RegistryCollection } from '~/utils/admin-content'
 import { AdminContentError } from '~/utils/admin-request'
 import { portalSettingsPages, type PortalSettingsPage } from '~/utils/admin-site-settings'
 
@@ -50,6 +50,7 @@ export class AdminWorkspaceNavigation {
   readonly returningToDraftList = ref(false)
   readonly noCollectionsOnEntry = ref(false)
   private collectionNavigationRequest = 0
+  private contentSelectionRequest = 0
   private openingDefault = false
   readonly portalPage = ref<PortalSettingsPage>('identity')
   readonly permissionTexts = ref(false)
@@ -364,14 +365,37 @@ export class AdminWorkspaceNavigation {
   }
 
   selectContent = (key: string) => {
-    if (key === this.contentSelection.value) return
-    this.navigate(() => {
-      this.editingState.value = { dirty: false, busy: false }
-      this.contentSelection.value = key
-      this.contentDraft.value = ''
-      this.rememberWorkspace('push')
-      void this.focusHeading()
-    })
+    if (this.locked()) return
+    if (key === this.contentSelection.value && key !== portalHomeTypeKey) return
+    const request = ++this.contentSelectionRequest
+    if (key === portalHomeTypeKey) void this.openPortalHome(request)
+    else this.navigate(() => this.openContentSelection(key))
+  }
+
+  private async openPortalHome(request: number) {
+    const from = this.router.currentRoute.value.fullPath
+    const current = () => this.isActive() && this.activeTool.value === 'content' &&
+      this.router.currentRoute.value.fullPath === from && this.contentSelectionRequest === request
+    this.collectionPageError.value = ''
+    try {
+      const itemID = await readPortalHomeItem() ?? ''
+      if (this.contentSelection.value === portalHomeTypeKey && this.contentDraft.value === itemID) return
+      if (current()) this.navigate(() => this.openContentSelection(portalHomeTypeKey, itemID))
+    }
+    catch (error: unknown) {
+      if (!current()) return
+      if (error instanceof AdminContentError && error.status === 401) await this.sessionChanged()
+      else this.collectionPageError.value = 'admin.unavailable'
+    }
+  }
+
+  private openContentSelection(key: string, itemID = '') {
+    if (this.contentSelection.value === key && this.contentDraft.value === itemID) return
+    this.editingState.value = { dirty: false, busy: false }
+    this.contentSelection.value = key
+    this.contentDraft.value = itemID
+    this.rememberWorkspace('push')
+    void this.focusHeading()
   }
 
   selectDraft = (id: string) => {
