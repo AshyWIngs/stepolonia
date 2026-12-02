@@ -43,10 +43,10 @@ export function usePublicContent() {
     return { ...data, language: selected, languages }
   }
 
-  async function homeSections(code: string, limits: Record<HomeSectionName, number>): Promise<HomeSection[]> {
-    const sections = await Promise.all((['events', 'articles'] as const).map(async (namespace) => {
+  async function homeSections(code: string, limits: ReadonlyMap<HomeSectionName, number>): Promise<HomeSection[]> {
+    const sections = await Promise.all([...limits].map(async ([namespace, limit]) => {
       const { data, response } = await request(() => client.listContent({
-        path: { type_key: contentType(namespace) }, query: { language: code, limit: limits[namespace] },
+        path: { type_key: contentType(namespace) }, query: { language: code, limit },
       }))
       if (response.status === 404) return null
       if (!data) throw publicError(response.status)

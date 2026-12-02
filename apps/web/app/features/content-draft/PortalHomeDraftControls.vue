@@ -15,10 +15,10 @@ const props = defineProps<{
   translate: (key: string) => string
 }>()
 const orderField = computed(() => portalHomeOrderField(props.fields.localeFields.value))
-const sections = computed(() => homeCurationSections.map(section => ({
-  section,
-  pins: readHomeCurationGroup(props.fields.localeFields.value, section),
-  count: homeCardCountField(props.fields.localeFields.value, section),
+const sections = computed(() => homeCurationSections.map(spec => ({
+  section: spec.section,
+  pins: readHomeCurationGroup(props.fields.localeFields.value, spec),
+  count: homeCardCountField(props.fields.localeFields.value, spec),
 })).filter(section => section.pins || section.count))
 const languageActive = computed(() => props.fields.activeLanguage(props.language))
 

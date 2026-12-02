@@ -47,8 +47,10 @@ func (r *PublicReader) AuthorProfile(ctx context.Context, profileID, language st
 	if err != nil {
 		return AuthorProfile{}, databaseError(err)
 	}
-	items, err := readPublicFeedPage(ctx, tx, `SELECT m.* FROM public.public_content_feed m WHERE m.profile_id=$1 AND m.language_code=$2`,
-		"m.published_at DESC NULLS LAST, m.item_id DESC", profileID, code, limit+1, offset)
+	const profileOrder = " ORDER BY m.published_at DESC NULLS LAST, m.item_id DESC"
+	const profilePage = `WITH page AS MATERIALIZED (SELECT m.* FROM public.public_content_feed m
+ WHERE m.profile_id=$1 AND m.language_code=$2` + profileOrder + publicPageCards + profileOrder
+	items, err := scanPublicItems(tx.QueryContext(ctx, profilePage, profileID, code, limit+1, offset))
 	if err != nil {
 		return AuthorProfile{}, err
 	}

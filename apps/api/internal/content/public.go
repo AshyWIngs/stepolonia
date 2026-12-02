@@ -132,29 +132,29 @@ const publicItemColumns = `i.item_id,i.type_key,i.route_namespace,i.schema_no,i.
  i.language_code,i.slug,i.shared_values,i.localized_values,i.field_metadata,m.published_at,m.public_author_enabled,
  coalesce(m.author_login,''),coalesce(m.profile_id::text,''),coalesce(m.public_publisher_name,''),coalesce(m.author_label,''),coalesce(m.date_label,'')`
 
-func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language string, limit, offset int, window publication.Window) ([]PublicItem, error) {
-	from, before := window.SQLBounds()
-	order := "m.published_at DESC, m.item_id DESC"
-	if window.Sort == publication.Oldest {
-		order = "m.published_at ASC, m.item_id DESC"
-	}
-	return readPublicFeedPage(ctx, tx, `SELECT m.* FROM public.public_content_feed m
- WHERE m.type_key=$1 AND m.language_code=$2
- AND ($5::timestamptz IS NULL OR m.published_at >= $5)
- AND ($6::timestamptz IS NULL OR m.published_at < $6)`, order, typeKey, language, limit, offset, from, before)
-}
-
-// Read heavy field projections only for the selected page. An explicit, bounded
-// key array lets PostgreSQL push an index condition through the public view.
-func readPublicFeedPage(ctx context.Context, tx *sql.Tx, projection, order string, args ...any) ([]PublicItem, error) {
-	rows, err := tx.QueryContext(ctx, `WITH page AS MATERIALIZED (`+projection+` ORDER BY `+order+` LIMIT $3 OFFSET $4),
+// Read heavy field projections only for the selected page. The bounded key
+// array lets PostgreSQL push an index condition through the public view.
+const publicPageCards = ` LIMIT $3 OFFSET $4),
  cards AS MATERIALIZED (SELECT i.* FROM public.public_content_items i
  WHERE i.language_code=$2 AND i.item_id=ANY((SELECT array_agg(item_id) FROM page)::uuid[]))
- SELECT `+publicItemColumns+` FROM page m JOIN cards i USING(item_id,publication_id,language_code) ORDER BY `+order, args...)
-	if err != nil {
-		return nil, databaseError(err)
+ SELECT ` + publicItemColumns + ` FROM page m JOIN cards i USING(item_id,publication_id,language_code)`
+
+func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language string, limit, offset int, window publication.Window) ([]PublicItem, error) {
+	const filteredPage = `WITH page AS MATERIALIZED (SELECT m.* FROM public.public_content_feed m
+ WHERE m.type_key=$1 AND m.language_code=$2
+ AND ($5::timestamptz IS NULL OR m.published_at >= $5)
+ AND ($6::timestamptz IS NULL OR m.published_at < $6)`
+	const newestOrder = " ORDER BY m.published_at DESC, m.item_id DESC"
+	const oldestOrder = " ORDER BY m.published_at ASC, m.item_id DESC"
+	const newestPage = filteredPage + newestOrder + publicPageCards + newestOrder
+	const oldestPage = filteredPage + oldestOrder + publicPageCards + oldestOrder
+
+	query := newestPage
+	if window.Sort == publication.Oldest {
+		query = oldestPage
 	}
-	return scanPublicItems(rows)
+	from, before := window.SQLBounds()
+	return scanPublicItems(tx.QueryContext(ctx, query, typeKey, language, limit, offset, from, before))
 }
 
 func publicCollectionDateEnabled(ctx context.Context, tx *sql.Tx, code, typeKey string) (bool, error) {
@@ -166,7 +166,10 @@ func publicCollectionDateEnabled(ctx context.Context, tx *sql.Tx, code, typeKey 
 	}
 	return enabled, databaseError(err)
 }
-func scanPublicItems(rows *sql.Rows) ([]PublicItem, error) {
+func scanPublicItems(rows *sql.Rows, err error) ([]PublicItem, error) {
+	if err != nil {
+		return nil, databaseError(err)
+	}
 	defer func() { _ = rows.Close() }()
 	items := []PublicItem{}
 	for rows.Next() {
@@ -267,14 +270,15 @@ func (r *PublicReader) Resolve(ctx context.Context, typeKey, language, slug stri
 	}
 	defer func() { _ = tx.Rollback() }()
 	// Resolve the canonical route or alias before loading this translation's fields.
-	row := tx.QueryRowContext(ctx, `WITH route AS MATERIALIZED (
+	const resolveRoute = `WITH route AS MATERIALIZED (
  SELECT item_id,publication_id FROM public.public_content_routes
  WHERE namespace=(SELECT route_namespace FROM public.public_content_types WHERE key=$1)
  AND type_key=$1 AND language_code=$2 AND requested_slug=$3)
- SELECT `+publicItemColumns+`,i.display_metadata FROM public.public_content_items i
+ SELECT ` + publicItemColumns + `,i.display_metadata FROM public.public_content_items i
  JOIN public.public_content_publication_metadata m USING(publication_id,language_code)
  WHERE i.item_id=(SELECT item_id FROM route) AND m.publication_id=(SELECT publication_id FROM route)
- AND i.language_code=$2`, typeKey, code, slug)
+ AND i.language_code=$2`
+	row := tx.QueryRowContext(ctx, resolveRoute, typeKey, code, slug)
 	var displayMetadata []byte
 	item, err := scanPublicItem(row, &displayMetadata)
 	if err != nil {
@@ -350,7 +354,10 @@ func completePublicItem(ctx context.Context, tx *sql.Tx, item *PublicItem) error
 
 func completePublicRelations(ctx context.Context, tx *sql.Tx, item *PublicItem) error {
 	item.Relations = []PublicRelation{}
-	rows, err := tx.QueryContext(ctx, `SELECT field_key,target_item_id,target_route_namespace,target_slug FROM public.public_content_relations WHERE publication_id=$1 AND language_code=$2 ORDER BY field_key COLLATE "C"`, item.PublicationID, item.Language)
+	const itemRelations = `SELECT field_key,target_item_id,target_route_namespace,target_slug
+ FROM public.public_content_relations WHERE publication_id=$1 AND language_code=$2
+ ORDER BY field_key COLLATE "C"`
+	rows, err := tx.QueryContext(ctx, itemRelations, item.PublicationID, item.Language)
 	if err != nil {
 		return databaseError(err)
 	}

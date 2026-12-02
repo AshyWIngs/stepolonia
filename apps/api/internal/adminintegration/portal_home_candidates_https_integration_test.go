@@ -99,11 +99,11 @@ func assertExistingHomeSelectionLocked(t *testing.T, f draftEditorFixture, serve
 	if strings.Contains(draft, firstCandidateID) || strings.Contains(metadata, firstCandidateID) {
 		t.Fatal("the draft or read-only hint exposed the restricted material")
 	}
-	clear := fmt.Sprintf(`{"expected_version":"%d","schema_no":"1",
+	clearPinsRequest := fmt.Sprintf(`{"expected_version":"%d","schema_no":"1",
  "locales":{"pl":{"values":{"home_articles_mode":{"kind":"enum","value":"latest"}}}},
  "relation_changes":[{"field_id":%q,"locale":"pl"},{"field_id":%q,"locale":"pl"},{"field_id":%q,"locale":"pl"}]}`,
 		version, first, second, third)
-	sendDraftPatch(t, server, f.actor.Token, draftHTTPRequest{path: path, body: clear, csrf: f.actor.CSRF, status: http.StatusForbidden})
+	sendDraftPatch(t, server, f.actor.Token, draftHTTPRequest{path: path, body: clearPinsRequest, csrf: f.actor.CSRF, status: http.StatusForbidden})
 	var preserved bool
 	requireNoError(t, f.owner.QueryRow(`SELECT version=$2 AND EXISTS (SELECT FROM public.content_draft_relations
  WHERE item_id=$1 AND target_item_id=$3 AND locale_scope='pl') FROM public.content_items WHERE id=$1`, homePickerItemID, version, firstCandidateID).Scan(&preserved))

@@ -149,7 +149,7 @@ export function listDrafts(type: string, offset = 0, filters: PublicationFilters
   for (const [key, value] of Object.entries(filters)) {
     if (value) params.set(key, value)
   }
-  return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?${params}`)
+  return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?${params.toString()}`)
 }
 
 export async function readPortalHomeItem(): Promise<string | undefined> {

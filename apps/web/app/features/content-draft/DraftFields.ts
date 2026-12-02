@@ -134,7 +134,7 @@ export class DraftFields {
     if (!draft || !this.activeLanguage(locale) || !canEditHomeCuration(group) || this.homeCurationLocked(group.section, locale)) return
     if (items.length > homePinLimit || new Set(items).size !== items.length) return
     const saved = savedHomeCurationSelection(draft, group, locale)
-    const unchanged = items.length === saved.length && items.every((id, index) => id === saved[index])
+    const unchanged = items.length === saved.length && items.every((id, index) => id === saved.at(index))
     // The stored mode and slots also represent selections from earlier homepage versions.
     const mode = items.length ? 'manual' : 'latest'
     for (const [index, field] of [group.mode, ...group.slots].entries()) {

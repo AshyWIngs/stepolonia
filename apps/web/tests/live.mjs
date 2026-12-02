@@ -20,16 +20,19 @@ const seoOrigin = process.env.STAGE23_ORIGIN ?? ''
 // The standalone SDK scenario supports Go HTTP tests without Nuxt.
 if (['--published', '--unavailable', '--restored'].includes(mode)) await import('../../../packages/sdk/tests/live.mjs')
 
-async function documentResponse(path, status, headers) {
-  // Connect to the harness loopback port without following Location.
-  // Request the SSR document explicitly because Nitro also serves JSON errors.
+// Connect to the harness loopback port without following Location.
+async function loopbackResponse(path, headers, requestPort = port, signal = AbortSignal.timeout(15000)) {
   const incoming = await new Promise((resolve, reject) => {
-    // Allow the five-second API timeout and subsequent error page rendering.
-    get({ hostname: '127.0.0.1', port, path, headers: { Accept: 'text/html', ...headers }, signal: AbortSignal.timeout(15000) }, resolve).on('error', reject)
+    get({ hostname: '127.0.0.1', port: requestPort, path, headers, signal }, resolve).on('error', reject)
   })
   const chunks = []
   for await (const chunk of incoming) chunks.push(chunk)
-  const response = new Response(Buffer.concat(chunks), { status: incoming.statusCode, headers: incoming.headers })
+  return new Response(Buffer.concat(chunks), { status: incoming.statusCode, headers: incoming.headers })
+}
+
+async function documentResponse(path, status, headers) {
+  // Request the SSR document explicitly because Nitro also serves JSON errors.
+  const response = await loopbackResponse(path, { Accept: 'text/html', ...headers })
   const html = await response.text()
   assert.equal(response.status, status, `SSR ${path}: ${response.status}, expected ${status}`)
   assert.match(response.headers.get('x-robots-tag') ?? '', /noindex/u)
@@ -52,7 +55,7 @@ function publishedHTML(html) {
 }
 
 async function checkSSR() {
-  await checkPublicHome(base, documentResponse)
+  await checkPublicHome(loopbackResponse, documentResponse)
   const event = await documentResponse('/fr/events/stage32-event', 200)
   assert.ok(event.html.includes('Stage 3.2 Event'))
   assert.match(event.html, /aria-hidden="true"[^>]+data-current-language="fr"/u)
@@ -236,13 +239,10 @@ async function entryRedirect(origin, headers, language, signal = AbortSignal.tim
   assert.equal(target.protocol, 'http:')
   assert.equal(target.hostname, '127.0.0.1')
   assert.ok(Number.isInteger(entryPort) && entryPort > 0 && entryPort <= 65535)
-  const response = await new Promise((resolve, reject) => {
-    get({ hostname: '127.0.0.1', port: entryPort, path: '/', headers, signal }, resolve).on('error', reject)
-  })
-  response.resume()
-  assert.ok([302, 307].includes(response.statusCode), `Entry redirect: ${response.statusCode}`)
-  assert.equal(new URL(response.headers.location, origin).pathname, `/${language}`)
-  assert.match(response.headers['cache-control'] ?? '', /no-store/u)
+  const response = await loopbackResponse('/', headers, entryPort, signal)
+  assert.ok([302, 307].includes(response.status), `Entry redirect: ${response.status}`)
+  assert.equal(new URL(response.headers.get('location'), origin).pathname, `/${language}`)
+  assert.match(response.headers.get('cache-control') ?? '', /no-store/u)
 }
 
 async function checkLanguageSelection() {

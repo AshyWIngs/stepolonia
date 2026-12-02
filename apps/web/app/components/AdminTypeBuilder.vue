@@ -266,7 +266,8 @@ async function save() {
     return
   }
   await run(async () => {
-    const saved = wasPresent ? await fields.saveChanges(wasPresent, props.csrf, publicationDirty.value ? publicationFields.value : undefined)
+    const updatedPublication = publicationDirty.value ? publicationFields.value : undefined
+    const saved = wasPresent ? await fields.saveChanges(wasPresent, props.csrf, updatedPublication)
       : await saveNewCollection(rows.value.map(row => row.field))
     if (!active || !saved) return
     collection.value = icon.acceptFieldResult(saved, wasPresent)

@@ -19,7 +19,7 @@ const addButton = ref<HTMLButtonElement>()
 const list = ref<HTMLOListElement>()
 const names = ref(new Map<string, string>())
 const pending = ref(false)
-const selectionKey = computed(() => [...props.selection].sort().join('/'))
+const selectionKey = computed(() => [...props.selection].sort((left, right) => left.localeCompare(right, 'en')).join('/'))
 const canAdd = computed(() => !props.disabled && props.selection.length < homePinLimit)
 
 watch([selectionKey, () => props.revision], async (_, __, onCleanup) => {

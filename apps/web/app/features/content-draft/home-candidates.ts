@@ -21,7 +21,7 @@ export function readHomeCandidates(section: HomeSectionName, language: string, f
     if (filter.q) params.set('q', filter.q)
     if (filter.offset) params.set('offset', String(filter.offset))
   }
-  return administrationRequest<HomeCandidatePage>(`/api/v1/admin/portal-home/candidates?${params}`)
+  return administrationRequest<HomeCandidatePage>(`/api/v1/admin/portal-home/candidates?${params.toString()}`)
 }
 
 export async function readHomeCandidate(section: HomeSectionName, language: string, itemID: string) {

@@ -19,17 +19,17 @@ function checkKazakhClock() {
   finally { incompleteICU.mock.restore() }
 }
 
-export async function checkPublicHome(base, documentResponse) {
-  const authored = await fetch(`${base}/api/v1/home-intro?language=fr`)
+export async function checkPublicHome(apiResponse, documentResponse) {
+  const authored = await apiResponse('/api/v1/home-intro?language=fr')
   assert.equal(authored.status, 200)
   assert.deepEqual(await authored.json(), {
     intro: { title: 'Bienvenue à Stepolonia', body: 'Notre **communauté** en France.' },
     section_order: 'articles_first',
   })
-  const empty = await fetch(`${base}/api/v1/home-intro?language=en`)
+  const empty = await apiResponse('/api/v1/home-intro?language=en')
   assert.equal(empty.status, 200)
   assert.deepEqual(await empty.json(), { intro: null, section_order: 'events_first' })
-  const unavailable = await Promise.all(['pl', 'de'].map(locale => fetch(`${base}/api/v1/home-intro?language=${locale}`)))
+  const unavailable = await Promise.all(['pl', 'de'].map(locale => apiResponse(`/api/v1/home-intro?language=${locale}`)))
   for (const response of unavailable) assert.equal(response.status, 404)
   const home = await documentResponse('/fr', 200)
   assert.match(home.html, /<h1[^>]*>Bienvenue à Stepolonia<\/h1>/u)

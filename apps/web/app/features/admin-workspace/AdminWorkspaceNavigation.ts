@@ -369,7 +369,7 @@ export class AdminWorkspaceNavigation {
     if (key === this.contentSelection.value && key !== portalHomeTypeKey) return
     const request = ++this.contentSelectionRequest
     if (key === portalHomeTypeKey) void this.openPortalHome(request)
-    else this.navigate(() => this.openContentSelection(key))
+    else this.navigate(() => { this.openContentSelection(key) })
   }
 
   private async openPortalHome(request: number) {
@@ -380,7 +380,7 @@ export class AdminWorkspaceNavigation {
     try {
       const itemID = await readPortalHomeItem() ?? ''
       if (this.contentSelection.value === portalHomeTypeKey && this.contentDraft.value === itemID) return
-      if (current()) this.navigate(() => this.openContentSelection(portalHomeTypeKey, itemID))
+      if (current()) this.navigate(() => { this.openContentSelection(portalHomeTypeKey, itemID) })
     }
     catch (error: unknown) {
       if (!current()) return

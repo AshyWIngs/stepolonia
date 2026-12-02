@@ -96,7 +96,10 @@ const editorBusy = computed(() => busy.value || assignmentsState.value.busy || c
 const needsSave = computed(() => draftDirty.value || Boolean(missingAddress.value))
 const homePreviewLanguage = computed(() => props.portalHome ? props.languages.find(locale => locale.code === selectedLanguage.value) : undefined)
 const homePreviewSaved = computed(() => homePreviewLanguage.value && portalHomeDraftIntro(draft.value, metadata.value, homePreviewLanguage.value.code))
-const homePreviewHint = computed(() => needsSave.value ? 'admin.home_preview_save' : !homePreviewSaved.value ? 'admin.home_preview_incomplete' : '')
+const homePreviewHint = computed(() => {
+  if (needsSave.value) return 'admin.home_preview_save'
+  return homePreviewSaved.value ? '' : 'admin.home_preview_incomplete'
+})
 const genericLocaleFields = computed(() => props.portalHome
   ? visibleLocaleFields.value.filter(field => !isHomeCurationField(field.key) && field !== portalHomeOrderField(localeFields.value))
   : visibleLocaleFields.value)
@@ -135,7 +138,6 @@ const primaryAction = computed(() => {
   if (canPrepareShared.value) return 'ready-shared'
   return ''
 })
-
 const publicationHint = computed(() => {
   if (conflict.value) return 'admin.content_conflict'
   if (needsSave.value) return 'admin.content_save_before_publication'

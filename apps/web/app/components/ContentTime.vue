@@ -5,7 +5,10 @@ import { localDate } from '~/utils/formatting'
 
 const props = defineProps<{ datetime: string, language: string, label?: string, withTime?: boolean }>()
 const clockReady = useState<boolean>('browser-clock-ready')
-const formatted = computed(() => clockReady.value ? localDate(props.datetime, props.language, props.withTime ? 'medium' : undefined) : '')
+const formatted = computed(() => {
+  if (!clockReady.value) return ''
+  return localDate(props.datetime, props.language, props.withTime ? 'medium' : undefined)
+})
 </script>
 
 <template>

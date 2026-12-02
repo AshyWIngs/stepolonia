@@ -3,11 +3,11 @@ import type { EditorMetadata, ContentPatch } from '~/utils/admin-content'
 
 export function useDraftAnonymity(metadata: Ref<EditorMetadata | undefined>) {
   const editing = ref<string[]>([])
-  const overrides = ref<Record<string, boolean>>({})
+  const overrides = ref(new Map<string, boolean>())
   const publishing = computed({
     get() {
       const hidden = new Set(metadata.value?.anonymous_locales ?? [])
-      for (const [code, anonymous] of Object.entries(overrides.value)) {
+      for (const [code, anonymous] of overrides.value) {
         if (anonymous || cannotReveal(code)) hidden.add(code)
         else hidden.delete(code)
       }
@@ -16,13 +16,14 @@ export function useDraftAnonymity(metadata: Ref<EditorMetadata | undefined>) {
     set(selected: string[]) {
       const previous = publishing.value
       for (const code of new Set([...previous, ...selected])) {
-        if (selected.includes(code) !== previous.includes(code)) overrides.value[code] = selected.includes(code)
+        const anonymous = selected.includes(code)
+        if (anonymous !== previous.includes(code)) overrides.value.set(code, anonymous)
       }
     },
   })
-  function resetPublicationChoices() { overrides.value = {} }
+  function resetPublicationChoices() { overrides.value.clear() }
   function publicationChoices(locales: string[]) {
-    return Object.fromEntries(Object.entries(overrides.value).filter(([code, anonymous]) =>
+    return Object.fromEntries([...overrides.value].filter(([code, anonymous]) =>
       locales.includes(code) && (anonymous || !cannotReveal(code))))
   }
   watch(metadata, (value) => {
@@ -38,8 +39,7 @@ export function useDraftAnonymity(metadata: Ref<EditorMetadata | undefined>) {
   function withAnonymity(patch: ContentPatch) {
     if (changes.value.length) {
       patch.anonymous_by_locale = Object.fromEntries(changes.value.map(code => [code, editing.value.includes(code)]))
-      patch.locales ??= {}
-      for (const code of changes.value) patch.locales[code] ??= {}
+      patch.locales = { ...Object.fromEntries(changes.value.map(code => [code, {}])), ...patch.locales }
     }
     return patch
   }
@@ -50,7 +50,7 @@ export function useDraftAnonymity(metadata: Ref<EditorMetadata | undefined>) {
     }
   }
   async function preservePublicationChoices(refresh: () => Promise<void>) {
-    const staged = { ...overrides.value }
+    const staged = new Map(overrides.value)
     await refresh()
     overrides.value = staged
   }

@@ -17,7 +17,7 @@ if (import.meta.client) {
   router.beforeEach((to) => {
     const active = document.activeElement
     const followsPublicLink = active instanceof HTMLAnchorElement &&
-      active.closest('.public-site') && !active.hasAttribute('data-language') &&
+      active.closest('.public-site') && !Object.hasOwn(active.dataset, 'language') &&
       active.href === new URL(to.fullPath, window.location.origin).href
     focusPath = followsPublicLink ? to.fullPath : undefined
   })

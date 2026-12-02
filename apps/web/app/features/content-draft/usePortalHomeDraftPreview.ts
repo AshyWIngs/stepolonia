@@ -18,10 +18,10 @@ type PreviewRequest = {
 }
 
 function getSelections(draft: EditableDraft, metadata: EditorMetadata, language: string) {
-  return new Map(homeCurationSections.flatMap((section) => {
-    if (isHomeCurationLocked(metadata, language, section)) return []
-    const group = readHomeCurationGroup(metadata.fields, section)
-    return group ? [[section, savedHomeCurationSelection(draft, group, language)] as const] : []
+  return new Map(homeCurationSections.flatMap(spec => {
+    if (isHomeCurationLocked(metadata, language, spec.section)) return []
+    const group = readHomeCurationGroup(metadata.fields, spec)
+    return group ? [[spec.section, savedHomeCurationSelection(draft, group, language)] as const] : []
   }))
 }
 
@@ -46,7 +46,7 @@ export function usePortalHomeDraftPreview() {
     const { draft, metadata, language } = target
     const selected = getSelections(draft, metadata, language.code)
     const limits = savedCardCounts(draft, metadata, language.code)
-    const hasCount = homeCurationSections.some(section => homeCardCountField(metadata.fields, section))
+    const hasCount = homeCurationSections.some(spec => homeCardCountField(metadata.fields, spec))
     const canShowSections = hasCount || selected.size > 0 || portalHomeOrderField(metadata.fields) !== undefined
     const [site, latest, cards] = await Promise.all([
       request(() => client.getSite({ query: { lang: language.code } })),
@@ -68,7 +68,7 @@ export function usePortalHomeDraftPreview() {
     const fresh = getSelections(saved.draft, saved.metadata, language.code)
     const order = portalHomeDraftOrder(saved.draft, saved.metadata, language.code)
     const sections: HomeSection[] = (latest ?? [])
-      .filter(({ namespace }) => limits[namespace] === freshLimits[namespace] && selected.has(namespace) === fresh.has(namespace) &&
+      .filter(({ namespace }) => limits.get(namespace) === freshLimits.get(namespace) && selected.has(namespace) === fresh.has(namespace) &&
         !isHomeCurationLocked(metadata, language.code, namespace) &&
         !isHomeCurationLocked(saved.metadata, language.code, namespace))
       .map((section) => {
@@ -77,7 +77,7 @@ export function usePortalHomeDraftPreview() {
         const resolved = cards.find(([namespace]) => namespace === section.namespace)?.[1] ?? []
         const pins = selection.flatMap(id => resolved.filter(item => item.item_id === id))
         const latestItems = section.items.filter(item => !pins.some(pin => pin.item_id === item.item_id))
-        return { namespace: section.namespace, items: [...pins, ...latestItems].slice(0, limits[section.namespace]) }
+        return { namespace: section.namespace, items: [...pins, ...latestItems].slice(0, limits.get(section.namespace)) }
       })
     return {
       intro, language,

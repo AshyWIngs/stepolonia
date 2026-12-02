@@ -110,7 +110,8 @@ func readHomeSectionItems(ctx context.Context, tx *sql.Tx, language string, opti
 	if err != nil {
 		return nil, databaseError(err)
 	}
-	return readPublicFeedPage(ctx, tx, `SELECT m.*,array_position($5::uuid[],m.item_id) AS card_position
- FROM public.public_content_feed m WHERE m.language_code=$2 AND m.type_key=$1`,
-		"card_position ASC NULLS LAST, m.published_at DESC, m.item_id DESC", option.typeKey, language, option.cardLimit, 0, pins)
+	const sectionOrder = " ORDER BY card_position ASC NULLS LAST, m.published_at DESC, m.item_id DESC"
+	const sectionPage = `WITH page AS MATERIALIZED (SELECT m.*,array_position($5::uuid[],m.item_id) AS card_position
+ FROM public.public_content_feed m WHERE m.language_code=$2 AND m.type_key=$1` + sectionOrder + publicPageCards + sectionOrder
+	return scanPublicItems(tx.QueryContext(ctx, sectionPage, option.typeKey, language, option.cardLimit, 0, pins))
 }
