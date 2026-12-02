@@ -1,4 +1,23 @@
 import assert from 'node:assert/strict'
+import { mock } from 'node:test'
+import { localDate } from '../app/utils/formatting.ts'
+
+function checkKazakhClock() {
+  const date = new Date(2026, 11, 2, 0, 15, 0)
+  const format = () => localDate(date.toISOString(), 'kk-KZ', 'medium')
+  const nativeParts = Intl.DateTimeFormat.prototype.formatToParts
+  const incompleteICU = mock.method(Intl.DateTimeFormat.prototype, 'formatToParts', function (value) {
+    const parts = nativeParts.call(this, value)
+    return this.resolvedOptions().dateStyle === 'medium'
+      ? parts.map(part => part.type === 'month' ? { ...part, value: 'M12' } : part)
+      : parts
+  })
+  try {
+    assert.doesNotMatch(format(), /M12|GMT|UTC/u)
+    assert.match(format(), /00:15:00/u)
+  }
+  finally { incompleteICU.mock.restore() }
+}
 
 export async function checkPublicHome(base, documentResponse) {
   const authored = await fetch(`${base}/api/v1/home-intro?language=fr`)
@@ -29,7 +48,10 @@ export async function checkPublicationFilterFocus(page, base) {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(path)
   const start = page.locator('input[type="datetime-local"]').first()
+  checkKazakhClock()
   await start.fill('2026-07-01T00:15')
+  assert.doesNotMatch(await page.locator('form.publication-filter').innerText(), /Europe\/Warsaw|GMT|UTC/u)
+  assert.doesNotMatch(await page.locator('.publication-details time').first().innerText(), /GMT|UTC/u)
   await page.getByRole('button', { name: 'Fixture ru publication_filter', exact: true }).press('Enter')
   await page.waitForURL(url => url.searchParams.get('published_from') === '2026-06-30T22:15:00.000Z')
   await waitForResults()

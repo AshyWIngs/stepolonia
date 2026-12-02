@@ -6,15 +6,11 @@ import (
 	"testing"
 )
 
-func TestDomainMigrationsPortalHomeUpgradeIntegration(t *testing.T) {
+func TestDomainMigrationsPortalHomeIntegration(t *testing.T) {
 	db, role := domainQAFixture(t)
 	ctx := context.Background()
-	provider, err := Provider(db)
-	requireNoError(t, err)
-	_, err = provider.UpTo(ctx, contentImagesVersion)
-	requireNoError(t, err)
-	requireNoError(t, CheckSchema(ctx, db))
-	_, err = db.ExecContext(ctx, `UPDATE public.languages SET is_enabled=true WHERE code='pl'`)
+	requireNoError(t, Up(ctx, db, role))
+	_, err := db.ExecContext(ctx, `UPDATE public.languages SET is_enabled=true WHERE code='pl'`)
 	requireNoError(t, err)
 	requireNoError(t, Up(ctx, db, role))
 	requireNoError(t, CheckSchema(ctx, db))
@@ -26,7 +22,7 @@ func TestDomainMigrationsPortalHomeUpgradeIntegration(t *testing.T) {
  pg_catalog.has_table_privilege($1,'public.portal_home','INSERT,UPDATE,DELETE')`, role).
 		Scan(&languagePreserved, &publicRead, &privateRead, &privateWrite))
 	if !languagePreserved || !publicRead || privateRead || privateWrite {
-		t.Fatal("homepage upgrade must preserve languages and expose only the public projection")
+		t.Fatal("repeated Up must preserve languages and expose only the public projection")
 	}
 	var comment string
 	requireNoError(t, db.QueryRowContext(ctx, `SELECT pg_catalog.obj_description('public.public_home_intro'::regclass,'pg_class')`).Scan(&comment))

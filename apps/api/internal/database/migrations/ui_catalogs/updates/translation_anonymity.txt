@@ -1,5 +1,0 @@
-admin.translation_anonymity_conflict
-Choose the same author visibility for all published translations, then publish them together.
-Ustaw jednakową widoczność autora we wszystkich opublikowanych tłumaczeniach i opublikuj je razem.
-Выберите одинаковую видимость автора для всех опубликованных переводов и опубликуйте их вместе.
-Барлық жарияланған аудармаларда автордың көріну параметрін бірдей етіп, оларды бірге жариялаңыз.

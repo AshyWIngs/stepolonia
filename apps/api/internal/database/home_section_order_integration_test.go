@@ -4,21 +4,15 @@ import (
 	"context"
 	"database/sql"
 	"maps"
-	"stepolonia/apps/api/internal/content"
 	"testing"
 )
 
 const homeSectionChoices = `{"en":"articles_first","pl":"events_first","kk":23,"ru":"unknown_order"}`
 
-func TestDomainMigrationsHomeSectionOrderUpgradeIntegration(t *testing.T) {
+func TestDomainMigrationsHomeSectionOrderIntegration(t *testing.T) {
 	db, runtime := domainQAFixture(t)
 	ctx := context.Background()
-	provider, err := Provider(db)
-	requireNoError(t, err)
-	_, err = provider.UpTo(ctx, homePreviewVersion)
-	requireNoError(t, err)
-	requireNoError(t, CheckSchema(ctx, db))
-	requireNoError(t, content.SeedInitialRegistry(ctx, db))
+	requireNoError(t, Up(ctx, db, runtime))
 	page := createHomeSectionOrderFixtures(t, ctx, db)
 	original := publishHomeSectionOrderFixture(t, ctx, db, page, 1, `{"en":null}`)
 	requireNoError(t, BindPortalHome(ctx, db, page))
@@ -31,9 +25,6 @@ func TestDomainMigrationsHomeSectionOrderUpgradeIntegration(t *testing.T) {
 	current := publishHomeSectionOrderFixture(t, ctx, db, page, 2, homeSectionChoices)
 	orders := map[string]string{"en": "articles_first", "pl": "events_first"}
 	assertHomeSectionOrder(t, ctx, db, runtime, orders)
-	_, err = provider.DownTo(ctx, homePreviewVersion)
-	requireNoError(t, err)
-	requireNoError(t, CheckSchema(ctx, db))
 	assertHomeSectionOrderReady(t, ctx, db, page, current)
 	requireNoError(t, Up(ctx, db, runtime))
 	assertHomeSectionOrder(t, ctx, db, runtime, orders)

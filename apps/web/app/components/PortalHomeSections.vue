@@ -9,6 +9,7 @@ const props = defineProps<{
   sections: HomeSection[]
   order: HomeSectionOrder
   language: string
+  uiLanguage: string
   direction: 'ltr' | 'rtl'
   translate: (key: HomeSectionName | 'empty' | 'published_label' | 'publication_author' | 'anonymous_author' | 'event_date') => string
   preview?: boolean
@@ -45,9 +46,9 @@ const sectionCards = computed(() => sectionsInOrder.value.map(section => ({
     </h2>
     <ul v-if="section.cards.length" class="home-cards" :lang="language" :dir="direction">
       <li v-for="card in section.cards" :key="card.id" class="home-card">
-        <span v-if="card.date" class="event-date">{{ translate('event_date') }} · <ContentTime :datetime="card.date" :language="language" /></span>
+        <ContentTime v-if="card.date" class="event-date" :datetime="card.date" :language="uiLanguage" :label="translate('event_date')" />
         <h3><NuxtLink :to="card.href" :target="preview ? '_blank' : undefined">{{ card.title }}</NuxtLink></h3>
-        <PublicPublicationDetails :item="card.item" :language="language" :translate="translate" :preview="preview" />
+        <PublicPublicationDetails :item="card.item" :language="uiLanguage" :translate="translate" :preview="preview" />
         <p v-if="card.excerpt">{{ card.excerpt }}</p>
       </li>
     </ul>

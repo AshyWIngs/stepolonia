@@ -68,11 +68,11 @@ func TestDomainMigrationsStepContractsIntegration(t *testing.T) {
 
 	_, err = provider.UpTo(ctx, 4)
 	requireNoError(t, err)
-	testDomainEngineStep(t, ctx, db)
+	testDomainIdentityStep(t, ctx, db)
 
 	_, err = provider.UpTo(ctx, 5)
 	requireNoError(t, err)
-	testDomainIdentityStep(t, ctx, db)
+	testDomainEngineStep(t, ctx, db)
 
 	_, err = provider.UpTo(ctx, 6)
 	requireNoError(t, err)
@@ -220,6 +220,8 @@ func testDomainAssigneeStep(t *testing.T, ctx context.Context, db *sql.DB) {
 func TestDomainMigrationsSQLPreflightIntegration(t *testing.T) {
 	for _, setup := range []string{
 		`CREATE TABLE public.auth_attempt_buckets(foreign_payload text)`,
+		`CREATE TYPE public.public_home_section_limits AS ENUM ('foreign')`,
+		`CREATE TABLE public.foreign_fixture(id integer); CREATE INDEX content_items_author_idx ON public.foreign_fixture(id)`,
 		`CREATE TABLE public.auth_attempts(foreign_payload text)`,
 		`CREATE TABLE public.foreign_fixture(id integer); CREATE INDEX roles_name_key ON public.foreign_fixture(id)`,
 		`CREATE TABLE public.foreign_fixture(id integer); CREATE INDEX enrollment_attempts_token_idx ON public.foreign_fixture(id)`,

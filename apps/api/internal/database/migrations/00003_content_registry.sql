@@ -10,6 +10,16 @@ CREATE TABLE public.content_types (
     enabled boolean NOT NULL DEFAULT true,
     current_schema_no bigint NOT NULL DEFAULT 1,
     version bigint NOT NULL DEFAULT 1,
+    public_author_enabled boolean NOT NULL DEFAULT true,
+    public_date_enabled boolean NOT NULL DEFAULT true,
+    public_author_labels jsonb NOT NULL DEFAULT '{}'::jsonb,
+    public_date_labels jsonb NOT NULL DEFAULT '{}'::jsonb,
+    CONSTRAINT content_types_public_author_labels_check CHECK (
+        jsonb_typeof(public_author_labels) = 'object'
+    ),
+    CONSTRAINT content_types_public_date_labels_check CHECK (
+        jsonb_typeof(public_date_labels) = 'object'
+    ),
     CONSTRAINT content_types_key_check CHECK (key ~ '^[a-z][a-z0-9_]{0,63}$'),
     CONSTRAINT content_types_namespace_check CHECK (
         route_namespace ~ '^[a-z][a-z0-9-]{0,63}$'
@@ -280,14 +290,29 @@ public.content_fields,
 public.content_field_definitions TO sp_publisher;
 
 GRANT UPDATE (
-    current_schema_no, version, enabled, icon_svg
+    current_schema_no, version, enabled, icon_svg,
+    public_author_enabled, public_date_enabled,
+    public_author_labels, public_date_labels
 ) ON public.content_types TO sp_publisher;
 
 GRANT UPDATE (sealed) ON public.content_schemas TO sp_publisher;
 
 GRANT UPDATE (display_labels) ON public.content_fields TO sp_publisher;
 
+CREATE VIEW public.public_content_system_fields
+WITH (security_barrier = true) AS
+SELECT
+    key,
+    public_date_enabled
+FROM public.content_types;
+
+COMMENT ON VIEW public.public_content_system_fields IS
+'Publication date filter availability for each collection.';
+
+REVOKE ALL ON public.public_content_system_fields FROM public;
+
 -- +goose Down
+DROP VIEW public.public_content_system_fields;
 ALTER TABLE public.content_types DROP CONSTRAINT content_types_schema_fkey;
 DROP TABLE public.content_field_definitions;
 DROP TABLE public.content_fields;

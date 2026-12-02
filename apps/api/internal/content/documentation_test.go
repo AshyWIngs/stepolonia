@@ -5,8 +5,6 @@ import (
 	"strconv"
 	"testing"
 
-	"stepolonia/apps/api/internal/apiexamples"
-
 	"stepolonia/apps/api/internal/content"
 	"stepolonia/apps/api/internal/platform"
 )
@@ -19,9 +17,11 @@ const (
 
 func documentationSchemas() map[string]content.TypeSchema {
 	article := content.DocumentationInitialType()
-	// Scalar validation does not resolve relation identities. Real fixture tests
-	// bind the Event descriptor to the installation's Article type UUID.
-	event := apiexamples.EventSchema("")
+	event := content.TypeSchema{Key: "event", SchemaNo: 1, Fields: append(article.Fields,
+		content.Definition{Key: "featured", Kind: "boolean", Scope: sharedScope, Visibility: publicVisibility, Config: json.RawMessage(`{}`)},
+		content.Definition{Key: "price", Kind: "decimal", Scope: sharedScope, Visibility: publicVisibility, Config: json.RawMessage(`{}`)},
+	)}
+
 	return map[string]content.TypeSchema{
 		article.Key: {Key: article.Key, SchemaNo: 1, Fields: article.Fields},
 		event.Key:   event,

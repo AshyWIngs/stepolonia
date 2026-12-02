@@ -6,7 +6,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"slices"
 	"strings"
 )
 
@@ -16,20 +15,19 @@ var schemaContractJSON []byte
 // Canonical definitions describe the complete domain migration set on PostgreSQL 18.
 // Compare complete catalog definitions, including literal whitespace and function bodies.
 type schemaContract struct {
-	Predecessors  map[int64]map[string]map[string]*string `json:"predecessors"`
-	PostgresMajor int                                     `json:"postgres_major"`
-	Constraints   map[string]string                       `json:"constraints"`
-	Triggers      map[string]string                       `json:"triggers"`
-	Functions     map[string]string                       `json:"functions"`
-	Views         map[string]string                       `json:"views"`
-	ViewOptions   map[string]string                       `json:"view_options"`
-	Defaults      map[string]string                       `json:"defaults"`
-	Collations    map[string]string                       `json:"collations"`
-	Columns       map[string]string                       `json:"columns"`
-	Indexes       map[string]string                       `json:"indexes"`
-	Comments      map[string]string                       `json:"comments"`
-	Operations    map[string]string                       `json:"operations"`
-	Privileges    map[string]string                       `json:"privileges"`
+	PostgresMajor int               `json:"postgres_major"`
+	Constraints   map[string]string `json:"constraints"`
+	Triggers      map[string]string `json:"triggers"`
+	Functions     map[string]string `json:"functions"`
+	Views         map[string]string `json:"views"`
+	ViewOptions   map[string]string `json:"view_options"`
+	Defaults      map[string]string `json:"defaults"`
+	Collations    map[string]string `json:"collations"`
+	Columns       map[string]string `json:"columns"`
+	Indexes       map[string]string `json:"indexes"`
+	Comments      map[string]string `json:"comments"`
+	Operations    map[string]string `json:"operations"`
+	Privileges    map[string]string `json:"privileges"`
 }
 
 func readSchemaContract() (schemaContract, error) {
@@ -69,68 +67,7 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 	if err := checkAdministrationPrivileges(ctx, tx); err != nil {
 		return err
 	}
-	definitions := contract.definitions()
-	if version < homeLimitsVersion {
-		excludeSchemaObjects(definitions, "public_home_section_limits")
-	}
-	contract.restorePredecessor(definitions, version)
-	if version < publicationMetadataVersion {
-		excludeTranslationMetadata(definitions)
-	}
-	if version < homeCurationVersion {
-		excludeSchemaObjects(definitions, "public_home_curation")
-	}
-	if version < homeSectionOrderVersion {
-		excludeSchemaObjects(definitions, "public_home_section_order")
-	}
-	if version < portalHomeVersion {
-		excludeSchemaObjects(definitions, "portal_home", "public_home_intro")
-	}
-	if version == initialSettingsVersion {
-		excludeSchemaObjects(definitions, "content_images", "content_publication_images", "public_content_images")
-		constants := definitions["constraints"]
-		const audit = "security_audit.security_audit_operation_check"
-		constants[audit] = strings.Replace(constants[audit], ", 'content.image_uploaded'::text", "", 1)
-	}
-	return checkSchemaDefinitions(ctx, tx, definitions)
-}
-
-// Walk back in migration order so older installations are checked against their own definitions.
-func (contract schemaContract) restorePredecessor(definitions map[string]map[string]string, version int64) {
-	for migration := publicFeedVersion; migration > version; migration-- {
-		for category, entries := range contract.Predecessors[migration] {
-			for name, old := range entries {
-				if old == nil {
-					delete(definitions[category], name)
-				} else {
-					definitions[category][name] = *old
-				}
-			}
-		}
-	}
-}
-
-func excludeTranslationMetadata(definitions map[string]map[string]string) {
-	excludeSchemaObjects(definitions, "public_content_publication_metadata")
-	for _, category := range definitions {
-		for _, suffix := range []string{"published_at", "publisher_id", "public_publisher_name",
-			"content_publication_locales_publisher_id_fkey", "content_publication_locales_public_publisher_name_check",
-			"content_publication_locales_publisher_idx"} {
-			delete(category, "content_publication_locales."+suffix)
-		}
-	}
-}
-
-func excludeSchemaObjects(definitions map[string]map[string]string, objects ...string) {
-	for _, category := range definitions {
-		for key := range category {
-			name := strings.TrimPrefix(strings.TrimPrefix(key, "table."), "column.")
-			object, _, _ := strings.Cut(name, ".")
-			if slices.Contains(objects, object) {
-				delete(category, key)
-			}
-		}
-	}
+	return checkSchemaDefinitions(ctx, tx, contract.definitions())
 }
 
 func (contract schemaContract) definitions() map[string]map[string]string {

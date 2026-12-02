@@ -4,12 +4,12 @@ defineProps<{ datetime?: string, name?: string, language: string, label: string 
 
 <template>
   <span v-if="datetime || name || $slots.default" class="publication-details">
-    <template v-if="datetime">{{ label }} · <ContentTime :datetime="datetime" :language="language" time-style="long" /></template>
-    <span v-if="name"> · <bdi>{{ name }}</bdi></span>
+    <ContentTime v-if="datetime" :datetime="datetime" :language="language" :label="label" with-time />
+    <bdi v-if="name">{{ name }}</bdi>
     <slot />
   </span>
 </template>
 
 <style scoped>
-.publication-details { display: block; font-size: .875em; overflow-wrap: anywhere; }
+.publication-details { display: flex; flex-wrap: wrap; column-gap: .6em; font-size: .875em; overflow-wrap: anywhere; }
 </style>

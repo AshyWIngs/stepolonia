@@ -1,4 +1,5 @@
 import type { components } from '@stepolonia/sdk'
+import { formattingLocale } from './formatting'
 import { isContentNamespace, publicError } from './public-content'
 
 export type PublicContent = components['schemas']['PublicItem']
@@ -23,11 +24,6 @@ export function contentFields(item: PublicContent) {
 
 export function readableContentKey(key: string): string {
   return key.replace(/[-_]+/gu, ' ').replace(/^\p{L}/u, letter => letter.toUpperCase())
-}
-
-function formattingLocale(language: string): string {
-  try { return Intl.getCanonicalLocales(language)[0] ?? 'en' }
-  catch { return 'en' }
 }
 
 export function formatContentValue(field: Exclude<PublicField, { kind: 'boolean' }>, language: string): string {

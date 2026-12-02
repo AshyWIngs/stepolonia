@@ -45,7 +45,7 @@ check-db: db-test
 lint-sql:
 	@test "$$(sqlfluff --version)" = "sqlfluff, version 4.5.0"
 	@test -n "$(wildcard $(SQL_MIGRATIONS)/*.sql)"
-	sqlfluff lint --config .sqlfluff --disregard-sqlfluffignores --disable-noqa $(wildcard $(SQL_MIGRATIONS)/*.sql $(SQL_MIGRATIONS)/ui_catalogs/updates/*.sql)
+	sqlfluff lint --config .sqlfluff --disregard-sqlfluffignores --disable-noqa $(wildcard $(SQL_MIGRATIONS)/*.sql)
 	bash -o pipefail -c 'sqlfluff parse --config .sqlfluff --format json --code-only "$(SQL_MIGRATIONS)" | python3 scripts/migration_layout.py'
 
 # The image audit exports these images from Docker, including with an isolated Buildx builder.

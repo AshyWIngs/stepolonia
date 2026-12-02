@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localDate } from '~/utils/formatting'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { accountPageLimit, changePassword, hasLaterAccountPage, listSessions, readProfile, revokeAllSessions, revokeSession } from '~/utils/admin-account'
 import type { AccountProfile, AccountSession } from '~/utils/admin-account'
@@ -95,7 +96,7 @@ function load() {
 }
 
 function date(value: string) {
-  return Intl.DateTimeFormat(props.uiLanguage, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return localDate(value, props.uiLanguage, 'short')
 }
 
 async function selectAction(action: NonNullable<typeof confirmation.value>, event: MouseEvent) {

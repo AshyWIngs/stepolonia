@@ -11,40 +11,21 @@ import (
 	"github.com/pressly/goose/v3"
 )
 
-//go:embed *.sql ui_catalogs/*.txt ui_catalogs/updates/*.txt ui_catalogs/updates/apply.sql
+//go:embed *.sql ui_catalogs/*.txt
 var sources embed.FS
 
 func Provider(db *sql.DB) (*goose.Provider, error) {
-	var files fs.FS = sources
-	for _, source := range []struct{ migration, catalogs string }{
-		{initialSettingsMigration, initialCatalogPattern},
-		{homePreviewMigration, homePreviewCatalog},
-		{homeCurationMigration, homeCurationCatalog},
-		{publicationMetadataMigration, publicationMetadataCatalog},
-		{"00015_author_profiles.sql", "ui_catalogs/updates/display_*.txt"},
-		{"00017_translation_anonymity.sql", "ui_catalogs/updates/translation_anonymity.txt"},
-	} {
-		assembled, err := withUICatalog(files, source.migration, source.catalogs)
-		if err != nil {
-			return nil, err
-		}
-		files = assembled
+	files, err := withUICatalog(sources, initialSettingsMigration, initialCatalogPattern)
+	if err != nil {
+		return nil, err
 	}
 	return goose.NewProvider(goose.DialectPostgres, db, files)
 }
 
 const (
-	initialSettingsMigration     = "00007_initial_site_settings.sql"
-	initialCatalogPattern        = "ui_catalogs/*.txt"
-	homePreviewMigration         = "00010_portal_home_preview_catalog.sql"
-	homePreviewCatalog           = "ui_catalogs/updates/portal_home_preview.txt"
-	homeCurationMigration        = "00013_portal_home_curation_catalog.sql"
-	homeCurationCatalog          = "ui_catalogs/updates/portal_home_curation.txt"
-	publicationMetadataMigration = "00014_content_publication_metadata.sql"
-	publicationMetadataCatalog   = "ui_catalogs/updates/content_publication_metadata.txt"
-	uiCatalogMarker              = "<embedded UI catalog>"
-	uiCatalogUpdateMarker        = "-- <embedded UI catalog update>"
-	uiCatalogUpdateSQL           = "ui_catalogs/updates/apply.sql"
+	initialSettingsMigration = "00007_initial_site_settings.sql"
+	initialCatalogPattern    = "ui_catalogs/*.txt"
+	uiCatalogMarker          = "<embedded UI catalog>"
 )
 
 func withUICatalog(files fs.FS, migration, pattern string) (fs.FS, error) {
@@ -52,10 +33,7 @@ func withUICatalog(files fs.FS, migration, pattern string) (fs.FS, error) {
 	if err != nil {
 		return nil, err
 	}
-	sql, err := expandCatalogUpdate(files, string(template))
-	if err != nil {
-		return nil, err
-	}
+	sql := string(template)
 	if strings.Count(sql, uiCatalogMarker) != 1 {
 		return nil, fmt.Errorf("%s requires one embedded UI catalog marker", migration)
 	}
@@ -75,21 +53,6 @@ func withUICatalog(files fs.FS, migration, pattern string) (fs.FS, error) {
 		sql:       sql,
 		info:      catalogMigrationInfo{FileInfo: info, size: int64(len(sql))},
 	}, nil
-}
-
-func expandCatalogUpdate(files fs.FS, sql string) (string, error) {
-	switch strings.Count(sql, uiCatalogUpdateMarker) {
-	case 0:
-		return sql, nil
-	case 1:
-		update, err := fs.ReadFile(files, uiCatalogUpdateSQL)
-		if err != nil {
-			return "", err
-		}
-		return strings.Replace(sql, uiCatalogUpdateMarker, strings.TrimSuffix(string(update), "\n"), 1), nil
-	default:
-		return "", fmt.Errorf("repeated UI catalog update marker")
-	}
 }
 
 func readUICatalog(files fs.FS, pattern string) (string, error) {

@@ -31,6 +31,6 @@ if (!data.value) throw publicError(503)
     />
     <p v-if="language === site.default_language && site.notice" class="note" :lang="site.default_language">{{ site.notice }}</p>
 
-    <PortalHomeSections :sections="data.sections" :order="data.sectionOrder" :language="language" :direction="data.language.direction" :translate="t" />
+    <PortalHomeSections :sections="data.sections" :order="data.sectionOrder" :language="language" :ui-language="publication?.language.code ?? language" :direction="data.language.direction" :translate="t" />
   </div>
 </template>

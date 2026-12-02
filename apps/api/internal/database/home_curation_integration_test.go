@@ -6,25 +6,13 @@ import (
 	"testing"
 )
 
-func TestDomainMigrationsHomeCurationUpgradeIntegration(t *testing.T) {
+func TestDomainMigrationsHomeCurationIntegration(t *testing.T) {
 	db, runtime := domainQAFixture(t)
 	ctx := context.Background()
-	provider, err := Provider(db)
-	requireNoError(t, err)
-	_, err = provider.UpTo(ctx, homeSectionOrderVersion)
-	requireNoError(t, err)
-	requireNoError(t, CheckSchema(ctx, db))
-
 	requireNoError(t, Up(ctx, db, runtime))
 	assertHomeCurationReadModel(t, ctx, db, runtime)
 	rejectSQL(t, ctx, db, publisherTestRole, `SELECT * FROM public.public_home_curation`, "42501")
 	rejectSQL(t, ctx, db, runtime, `SELECT * FROM public.content_publication_relations`, "42501")
-
-	_, err = provider.DownTo(ctx, homeSectionOrderVersion)
-	requireNoError(t, err)
-	requireNoError(t, CheckSchema(ctx, db))
-	requireNoError(t, Up(ctx, db, runtime))
-	assertHomeCurationReadModel(t, ctx, db, runtime)
 }
 
 func assertHomeCurationReadModel(t *testing.T, ctx context.Context, db *sql.DB, runtime string) {

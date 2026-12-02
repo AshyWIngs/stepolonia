@@ -117,14 +117,9 @@ func domainQARejectUnchanged(t *testing.T, db *sql.DB, role string) {
 	}
 }
 
-func TestDomainMigrationsImageUpgradeIntegration(t *testing.T) {
+func TestDomainMigrationsImageReaderIntegration(t *testing.T) {
 	db, role := domainQAFixture(t)
 	ctx := context.Background()
-	provider, err := Provider(db)
-	requireNoError(t, err)
-	_, err = provider.UpTo(ctx, initialSettingsVersion)
-	requireNoError(t, err)
-	requireNoError(t, CheckSchema(ctx, db))
 	requireNoError(t, Up(ctx, db, role))
 	requireNoError(t, CheckSchema(ctx, db))
 	var allowed, raw bool
@@ -137,7 +132,7 @@ func TestDomainMigrationsImageUpgradeIntegration(t *testing.T) {
 }
 
 func TestDomainMigrationsPartialPrefixesIntegration(t *testing.T) {
-	for version := int64(1); version < initialSettingsVersion; version++ {
+	for version := int64(1); version < finalDomainVersion; version++ {
 		t.Run(fmt.Sprintf("prefix%d", version), func(t *testing.T) {
 			db, role := domainQAFixture(t)
 			provider, err := Provider(db)

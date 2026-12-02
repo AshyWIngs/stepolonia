@@ -25,7 +25,7 @@ onMounted(() => dialog.value?.showModal())
     <div class="public-site home-draft-surface" :lang="catalog.language.code" :dir="catalog.language.direction" :style="{ '--site-accent': accent }">
       <PortalHomeIntro v-bind="intro" :language="language.code" :direction="language.direction" draft />
       <PortalHomeSections
-        v-if="layout" v-bind="layout" :language="language.code" :direction="language.direction"
+        v-if="layout" v-bind="layout" :language="language.code" :ui-language="catalog.language.code" :direction="language.direction"
         :translate="key => catalog.messages[key] ?? translate(key)" preview
       />
     </div>

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localDate } from '~/utils/formatting'
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { accountPageLimit, hasLaterAccountPage, listSessions, revokeSession } from '~/utils/admin-account'
 import type { AccountSession } from '~/utils/admin-account'
@@ -73,7 +74,7 @@ async function cancel() {
 }
 
 function date(value: string) {
-  return Intl.DateTimeFormat(props.uiLanguage, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return localDate(value, props.uiLanguage, 'short')
 }
 
 onMounted(() => { void run(() => load(0)) })

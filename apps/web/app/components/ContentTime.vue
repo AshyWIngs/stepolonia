@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { useState } from '#imports'
+import { localDate } from '~/utils/formatting'
 
-const props = defineProps<{ datetime: string, language: string, timeStyle?: 'long' }>()
-const zone = useState<string>('browser-time-zone')
-const label = computed(() => zone.value ? new Intl.DateTimeFormat(props.language, {
-  dateStyle: 'medium', timeStyle: props.timeStyle, timeZone: zone.value,
-}).format(new Date(props.datetime)) : '')
+const props = defineProps<{ datetime: string, language: string, label?: string, withTime?: boolean }>()
+const clockReady = useState<boolean>('browser-clock-ready')
+const formatted = computed(() => clockReady.value ? localDate(props.datetime, props.language, props.withTime ? 'medium' : undefined) : '')
 </script>
 
 <template>
-  <time :datetime="datetime">{{ label }}<noscript>{{ datetime }}</noscript></time>
+  <span :lang="language"><template v-if="label && formatted">{{ label }} · </template><time :datetime="datetime">{{ formatted }}</time></span>
 </template>

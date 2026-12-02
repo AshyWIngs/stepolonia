@@ -11,10 +11,10 @@ const order = ref<PublicationFilters['publication_order']>('newest')
 const errorKey = ref('')
 const orderID = useId()
 
-const zone = useState<string>('browser-time-zone')
+const clockReady = useState<boolean>('browser-clock-ready')
 
 function localMinute(value?: string) {
-  if (!value || !zone.value) return ''
+  if (!value || !clockReady.value) return ''
   const date = new Date(value)
   if (!Number.isFinite(date.getTime())) return ''
   const wallClock = new Date(date.getTime() - date.getTimezoneOffset() * 60000)
@@ -27,7 +27,7 @@ function restore() {
   order.value = props.value.publication_order ?? 'newest'
   errorKey.value = ''
 }
-watch([() => props.value, zone], restore, { immediate: true })
+watch([() => props.value, clockReady], restore, { immediate: true })
 
 function timestampForMinute(minute: string, previous?: string) {
   if (minute === localMinute(previous)) return previous
@@ -67,8 +67,7 @@ function reset() {
 
 <template>
   <form class="publication-filter" @submit.prevent="apply">
-    <fieldset :disabled="disabled || !zone">
-      <legend v-if="zone">{{ zone }}</legend>
+    <fieldset :disabled="disabled || !clockReady">
       <label>{{ translate('publication_local_from') }} <input v-model="from" type="datetime-local"></label>
       <label>{{ translate('publication_local_before') }} <input v-model="before" type="datetime-local"></label>
       <div class="publication-order-field">

@@ -1,4 +1,4 @@
-// Command dev-swagger bootstraps an owned disposable public API fixture.
+// Command dev-swagger serves the public API on an isolated local database.
 package main
 
 import (
@@ -48,7 +48,7 @@ func run() error {
 		return errors.New("expected launcher-owned loopback disposable PostgreSQL")
 	}
 	owner := stdlib.OpenDB(*cfg)
-	if err = bootstrap(ctx, owner, token); err != nil {
+	if err = bootstrap(ctx, owner); err != nil {
 		_ = owner.Close()
 		return fmt.Errorf("bootstrap: %w", err)
 	}
@@ -78,7 +78,7 @@ func run() error {
 	}
 	result := make(chan error, 1)
 	go func() { result <- server.Serve(listener) }()
-	fmt.Printf("Swagger UI http://127.0.0.1:%s/docs\nPublic fixture language pl, type article/event, slug welcome-to-stepolonia/community-meetup\nHistorical slug welcome-old returns 301. Published UI catalogs: en, kk, pl and ru.\nPrivate auth routes are disabled in this public fixture. Ctrl-C removes the owned database.\n", port)
+	fmt.Printf("Swagger UI http://127.0.0.1:%s/docs\nCtrl-C removes the disposable database.\n", port)
 	select {
 	case err = <-result:
 		if errors.Is(err, http.ErrServerClosed) {
@@ -92,7 +92,7 @@ func run() error {
 	}
 }
 
-func bootstrap(ctx context.Context, db *sql.DB, token string) error {
+func bootstrap(ctx context.Context, db *sql.DB) error {
 	var empty bool
 	if err := db.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class WHERE relnamespace='public'::regnamespace) AND COALESCE(pg_catalog.shobj_description(oid,'pg_database'),'')='' FROM pg_catalog.pg_database WHERE datname=current_database()`).Scan(&empty); err != nil {
 		return err
@@ -117,8 +117,31 @@ func bootstrap(ctx context.Context, db *sql.DB, token string) error {
 	if err := database.Up(ctx, db, runtimeRole); err != nil {
 		return err
 	}
-	if err := seedContent(ctx, db, token); err != nil {
+	return initializeSite(ctx, db)
+}
+
+func initializeSite(ctx context.Context, db *sql.DB) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
 		return err
 	}
-	return seedSite(ctx, db)
+	defer func() { _ = tx.Rollback() }()
+	draft, err := siteconfig.ReadInitialDraft(ctx, tx)
+	if err != nil {
+		return err
+	}
+	draft.Settings.Title = "Stepolonia"
+	draft.Settings.DefaultLanguage = "pl"
+	draft.Settings.FallbackLanguage = draft.Settings.DefaultLanguage
+	if _, err = tx.ExecContext(ctx, `UPDATE public.languages SET is_enabled=true WHERE code IN (SELECT language_code FROM public.initial_ui_messages)`); err != nil {
+		return err
+	}
+	version, err := siteconfig.SaveDraftTx(ctx, tx, 1, draft)
+	if err != nil {
+		return err
+	}
+	if _, _, err = siteconfig.PublishTx(ctx, tx, version); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
