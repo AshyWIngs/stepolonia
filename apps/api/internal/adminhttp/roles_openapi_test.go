@@ -53,7 +53,7 @@ func TestPrivateRolesContract(t *testing.T) {
 
 func assertCollectionRoleContract(t *testing.T, role *huma.Schema) {
 	t.Helper()
-	if role.Properties["collection_bound"].Type != huma.TypeBoolean || role.Properties["generated_collection_role"].Format != "uuid" ||
+	if role.Properties["collection_bound"].Type != huma.TypeBoolean || role.Properties["generated_collection_role"].Format != uuidSchema(exampleUUID).Format ||
 		slices.Contains(role.Required, "collection_bound") || slices.Contains(role.Required, "generated_collection_role") {
 		t.Fatal("collection role metadata must be optional and type-safe")
 	}

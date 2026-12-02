@@ -3,7 +3,6 @@ package adminintegration
 import (
 	"encoding/json"
 	"net/http"
-	"strings"
 	"testing"
 )
 
@@ -11,7 +10,7 @@ func TestAdminGeneratedCollectionRoleNamesHTTPSIntegration(t *testing.T) {
 	f := newCollectionRegistryFixture(t)
 	create := f.requests(t)
 	for _, body := range []string{
-		strings.Replace(eventCreateBody, `"route_namespace"`, `"display_names":{"pl":"Kronika"},"route_namespace"`, 1),
+		`{"route_namespace":"events","display_names":{"pl":"Kronika"},"initial_access":true,"fields":[` + eventBaseFields + ` ]}`,
 		`{"route_namespace":"collection-kroniki","type_key":"kroniki","display_name":"Kronika","display_names":{"pl":"Kronika"},"initial_access":true,"fields":[` + eventBaseFields + `]}`,
 	} {
 		create(http.MethodPost, managedCollectionsPath, body, http.StatusCreated)
@@ -23,17 +22,24 @@ func TestAdminGeneratedCollectionRoleNamesHTTPSIntegration(t *testing.T) {
 	read := func(path string) string {
 		return sendDraftRequest(t, f.server, http.MethodGet, reader.Token, draftHTTPRequest{path: path, status: http.StatusOK})
 	}
-	type directoryRole struct {
-		ID          string `json:"id"`
-		Bound       bool   `json:"collection_bound"`
-		Collection  string `json:"generated_collection_role"`
-		Collections map[string]struct {
-			Key   string            `json:"type_key"`
-			Names map[string]string `json:"display_names"`
-		} `json:"collections"`
-	}
+	seen := verifyGeneratedRoleNames(t, read)
+	verifyBoundRoleWithoutGrants(t, f, read, seen["event"])
+}
+
+type generatedDirectoryRole struct {
+	ID          string `json:"id"`
+	Bound       bool   `json:"collection_bound"`
+	Collection  string `json:"generated_collection_role"`
+	Collections map[string]struct {
+		Key   string            `json:"type_key"`
+		Names map[string]string `json:"display_names"`
+	} `json:"collections"`
+}
+
+func verifyGeneratedRoleNames(t *testing.T, read func(string) string) map[string]string {
+	t.Helper()
 	var directory struct {
-		Items []directoryRole `json:"items"`
+		Items []generatedDirectoryRole `json:"items"`
 	}
 	requireNoError(t, json.Unmarshal([]byte(read(rolesHTTPPath)), &directory))
 	seen := make(map[string]string)
@@ -46,7 +52,7 @@ func TestAdminGeneratedCollectionRoleNamesHTTPSIntegration(t *testing.T) {
 			t.Fatal("generated role label must use the collection already present in its grants")
 		}
 		seen[entry.Key] = item.ID
-		var detail directoryRole
+		var detail generatedDirectoryRole
 		requireNoError(t, json.Unmarshal([]byte(read(rolesHTTPPath+"/"+item.ID)), &detail))
 		if !detail.Bound || detail.Collection != item.Collection {
 			t.Fatal("role detail uses a different collection from the directory")
@@ -56,13 +62,24 @@ func TestAdminGeneratedCollectionRoleNamesHTTPSIntegration(t *testing.T) {
 		t.Fatalf("expected two distinct collection roles, got %v", seen)
 	}
 
-	_, err = f.state.db.Exec(`DELETE FROM public.grant_fields WHERE grant_id IN (
- SELECT id FROM public.role_grants WHERE role_id=$1)`, seen["event"])
+	return seen
+}
+
+func verifyBoundRoleWithoutGrants(t *testing.T, f collectionRegistryFixture, read func(string) string, roleID string) {
+	t.Helper()
+
+	_, err := f.state.db.Exec(`DELETE FROM public.grant_fields WHERE grant_id IN (
+ SELECT id FROM public.role_grants WHERE role_id=$1)`, roleID)
 	requireNoError(t, err)
-	_, err = f.state.db.Exec(`DELETE FROM public.role_grants WHERE role_id=$1`, seen["event"])
+	result, err := f.state.db.Exec(`DELETE FROM public.role_grants WHERE role_id=$1 AND type_id IS NOT NULL`, roleID)
 	requireNoError(t, err)
-	raw := read(rolesHTTPPath + "/" + seen["event"])
-	var boundWithoutGrants directoryRole
+	deleted, err := result.RowsAffected()
+	requireNoError(t, err)
+	if deleted == 0 {
+		t.Fatal("fixture had no collection grants to remove")
+	}
+	raw := read(rolesHTTPPath + "/" + roleID)
+	var boundWithoutGrants generatedDirectoryRole
 	requireNoError(t, json.Unmarshal([]byte(raw), &boundWithoutGrants))
 	if !boundWithoutGrants.Bound || boundWithoutGrants.Collection != "" || len(boundWithoutGrants.Collections) != 0 {
 		t.Fatal("role detail revealed a collection absent from the role's policy")
