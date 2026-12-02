@@ -19,6 +19,8 @@ export interface AccessRole {
   version: number
   grants: RoleGrant[]
   collections?: Record<string, CollectionIdentity>
+  collection_bound?: boolean
+  generated_collection_role?: string
   collection_keys?: Record<string, string>
   field_keys?: Record<string, Record<string, string>>
   display_names?: Record<string, string>

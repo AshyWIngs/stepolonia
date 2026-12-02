@@ -3,6 +3,7 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { accessRoleChanges, applyRoleChanges, changeAccessRole, copyAccessRole, createAccessRole, listAccessRoles, readAccessRole, roleDisplayName, roleGrantOptions, rolePolicyGrantKey, updateRoleState } from '~/utils/admin-access'
 import type { AccessRole, RoleAction, RoleGrant, RoleGrantOption } from '~/utils/admin-access'
 import { useAccessActions } from '~/utils/admin-access-feedback'
+import { ownValue } from '~/utils/draft-edit-buffer'
 import { AdminContentError } from '~/utils/admin-request'
 import { collectionChoiceNames, collectionDisplayName, type CollectionIdentity } from '~/utils/collection-label'
 import { fieldName, grantDetails, groupRules, operationName, ruleDomain, ruleKey, ruleScope } from '~/utils/admin-role-rules'
@@ -23,7 +24,22 @@ function nameForCollection(key: string) {
 }
 
 const roles = ref<AccessRole[]>([])
+const listedCollectionNames = computed(() => collectionChoiceNames(
+  roles.value.flatMap(role => Object.values(role.collections ?? {})),
+  entry => collectionDisplayName(entry, props.uiLanguage, props.translate),
+))
 const selected = ref<AccessRole>()
+
+function displayRole(role: AccessRole) {
+  const collection = role.generated_collection_role && ownValue(role.collections, role.generated_collection_role)
+  if (!collection || ownValue(role.display_names, props.uiLanguage)) {
+    return roleDisplayName(role, props.uiLanguage, roles.value)
+  }
+  const fragment = role.id.slice(0, 8)
+  const duplicate = roles.value.some(peer => peer.id !== role.id && peer.id.startsWith(fragment))
+  return `${listedCollectionNames.value.get(collection.type_key) ?? collectionDisplayName(collection, props.uiLanguage, props.translate)} · ${duplicate ? role.id : fragment}`
+}
+
 const next = ref<number | null>(null)
 const offset = ref(0)
 const { active, busy, error, feedback, run } = useAccessActions(() => { emit('step-up') }, () => { emit('session-changed') })
@@ -327,7 +343,7 @@ onMounted(() => { void run(() => load()) })
               :id="`access-role-${role.id}`" type="button" class="admin-record" :aria-labelledby="`role-name-${role.id}`"
               :aria-describedby="`role-state-${role.id}`" :disabled="controlsLocked" @click="select(role)"
             >
-              <bdi :id="`role-name-${role.id}`" class="admin-record-name">{{ roleDisplayName(role, uiLanguage, roles) }}</bdi>
+              <bdi :id="`role-name-${role.id}`" class="admin-record-name">{{ displayRole(role) }}</bdi>
               <span :id="`role-state-${role.id}`" class="admin-state">{{ translate(`admin.access_state_${role.state}`) }}</span>
             </button>
           </li>
@@ -343,12 +359,12 @@ onMounted(() => { void run(() => load()) })
         <button type="button" class="admin-back" :disabled="controlsLocked || Boolean(confirmCommand)" @click="backToDirectory">{{ translate('admin.roles_back') }}</button>
       </div>
       <header class="access-detail-header">
-        <h2 id="access-role-title" ref="heading" tabindex="-1"><bdi>{{ roleDisplayName(selected, uiLanguage, roles) }}</bdi></h2>
+        <h2 id="access-role-title" ref="heading" tabindex="-1"><bdi>{{ displayRole(selected) }}</bdi></h2>
         <span class="admin-state">{{ translate(`admin.access_state_${selected.state}`) }}</span>
       </header>
       <div v-show="!namesOpen" class="role-commands">
         <div class="admin-actions">
-          <button type="button" class="access-primary" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('edit')">{{ translate('admin.roles_edit') }}</button>
+          <button v-if="!selected.collection_bound" type="button" class="access-primary" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('edit')">{{ translate('admin.roles_edit') }}</button>
           <button v-if="actions.includes('enable')" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition('enable', $event)">{{ translate('admin.access_enable') }}</button>
           <button
             type="button" class="admin-disclosure-trigger" :aria-expanded="commandsOpen" aria-controls="role-other-commands"
@@ -356,8 +372,8 @@ onMounted(() => { void run(() => load()) })
           >{{ translate('admin.roles_actions') }}</button>
         </div>
         <div v-show="commandsOpen" id="role-other-commands" class="admin-actions role-other-commands">
-          <button ref="namesButton" type="button" :disabled="busy || Boolean(confirmCommand)" @click="namesOpen = true">{{ translate('admin.role_names_title') }}</button>
-          <button type="button" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('copy')">{{ translate('admin.roles_copy') }}</button>
+          <button v-if="!selected.collection_bound" ref="namesButton" type="button" :disabled="busy || Boolean(confirmCommand)" @click="namesOpen = true">{{ translate('admin.role_names_title') }}</button>
+          <button v-if="!selected.collection_bound" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('copy')">{{ translate('admin.roles_copy') }}</button>
           <template v-for="action in actions" :key="action">
             <button v-if="action !== 'enable'" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition(action, $event)">{{ translate(`admin.access_${action}`) }}</button>
           </template>
@@ -367,7 +383,7 @@ onMounted(() => { void run(() => load()) })
         v-if="confirmCommand" :title="translate(`admin.access_${confirmCommand}`)" :cancel-label="translate('admin.cancel')"
         :busy="busy" :error="error && translate(error)" @confirm="transition" @cancel="cancelTransition"
       >
-        <bdi>{{ roleDisplayName(selected, uiLanguage, roles) }}</bdi> · {{ translate(`admin.roles_confirm_${confirmCommand}`) }}
+        <bdi>{{ displayRole(selected) }}</bdi> · {{ translate(`admin.roles_confirm_${confirmCommand}`) }}
       </AdminConfirmationDialog>
       <div v-if="!namesOpen" class="role-summary">
         <section v-for="[domain, grants] in groupedGrants" :key="domain">

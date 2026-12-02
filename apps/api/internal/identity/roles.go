@@ -33,7 +33,7 @@ type Role struct {
 	Version         int64
 	Grants          []RoleGrant
 	DisplayNames    map[string]string
-	bound           bool
+	boundTypeID     string
 }
 
 // RoleGrant is one explicit grant; no field or type wildcard is supported.
@@ -62,6 +62,24 @@ func (r Role) CollectionNames() map[string]GrantCollectionName {
 		}
 	}
 	return names
+}
+
+// IsCollectionBound reports whether this policy is restricted to one collection.
+func (r Role) IsCollectionBound() bool {
+	return r.boundTypeID != ""
+}
+
+// GeneratedCollectionRole identifies the collection through an already visible grant.
+func (r Role) GeneratedCollectionRole() string {
+	if !r.IsCollectionBound() || r.Name != generatedCollectionRoleName(r.ID) {
+		return ""
+	}
+	for _, grant := range r.Grants {
+		if grant.TypeID == r.boundTypeID && grant.collectionName.Key != "" {
+			return r.boundTypeID
+		}
+	}
+	return ""
 }
 
 // CollectionKeys identifies only the collections referenced by the role's grants.
@@ -148,13 +166,13 @@ func (s *AuthService) ListRoles(ctx context.Context, req AuthRequest, page RoleP
 
 func queryRolePage(ctx context.Context, tx *sql.Tx, page RolePage) (RoleList, error) {
 	out := RoleList{Items: []Role{}}
-	rows, err := tx.QueryContext(ctx, `SELECT id::text,name,state,version FROM public.roles ORDER BY name,id LIMIT $1 OFFSET $2`, page.Limit+1, page.Offset)
+	rows, err := tx.QueryContext(ctx, `SELECT id::text,name,state,version,COALESCE(self_access_type_id::text,'') FROM public.roles ORDER BY name,id LIMIT $1 OFFSET $2`, page.Limit+1, page.Offset)
 	if err != nil {
 		return out, err
 	}
 	for rows.Next() {
 		var role Role
-		if err = rows.Scan(&role.ID, &role.Name, &role.State, &role.Version); err != nil {
+		if err = rows.Scan(&role.ID, &role.Name, &role.State, &role.Version, &role.boundTypeID); err != nil {
 			_ = rows.Close()
 			return out, err
 		}
@@ -215,7 +233,7 @@ func findRole(ctx context.Context, tx *sql.Tx, id string) (Role, error) {
 	if !validGrantID(id) {
 		return out, ErrValidation
 	}
-	err := tx.QueryRowContext(ctx, `SELECT id::text,name,state,version,self_access_user_id IS NOT NULL FROM public.roles WHERE id=$1`, id).Scan(&out.ID, &out.Name, &out.State, &out.Version, &out.bound)
+	err := tx.QueryRowContext(ctx, `SELECT id::text,name,state,version,COALESCE(self_access_type_id::text,'') FROM public.roles WHERE id=$1`, id).Scan(&out.ID, &out.Name, &out.State, &out.Version, &out.boundTypeID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, ErrNotFound
 	}
@@ -365,7 +383,7 @@ func prepareRoleMutation(ctx context.Context, tx *sql.Tx, x Session, id string, 
 type roleGrantWriter func(context.Context, *sql.Tx, string, []RoleGrant) error
 
 func (s *AuthService) applyRoleEdit(ctx context.Context, tx *sql.Tx, x Session, plan roleMutation, input RoleInput, writeGrants roleGrantWriter) (Role, error) {
-	if plan.role.bound {
+	if plan.role.IsCollectionBound() {
 		return Role{}, ErrPermissionDenied
 	}
 	grants, err := validateRoleInput(ctx, tx, input)

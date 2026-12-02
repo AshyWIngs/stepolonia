@@ -96,7 +96,7 @@ func (s *AuthService) CopyRole(ctx context.Context, req AuthRequest, id string, 
 		if err != nil {
 			return err
 		}
-		if plan.role.bound {
+		if plan.role.IsCollectionBound() {
 			return ErrPermissionDenied
 		}
 		out, err = s.createRole(ctx, tx, x, RoleInput{Name: name, Grants: plan.role.Grants}, plan.before, auditEvent)
