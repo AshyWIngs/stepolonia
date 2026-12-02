@@ -61,8 +61,8 @@ export function enumInputError(input: string) {
 export function fieldTranslationError(labels: RegistryField['display_labels']) {
   if (!labels) return
   for (const [locale, values] of Object.entries(labels)) {
-    for (const part of ['label', 'help'] as const) {
-      const value = values[part] ?? ''
+    const inputs = [['label', values.label ?? ''], ['help', values.help ?? '']] as const
+    for (const [part, value] of inputs) {
       if (/[<>]/u.test(value) || value.includes('\0')) return { key: 'admin.registry_plain_text', part, locale }
       if (utf8.encode(value).length > maxLabelValueBytes) return { key: 'admin.registry_translation_bytes', part, locale }
     }
