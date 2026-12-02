@@ -132,9 +132,6 @@ const publicItemColumns = `i.item_id,i.type_key,i.route_namespace,i.schema_no,i.
  i.language_code,i.slug,i.shared_values,i.localized_values,i.field_metadata,m.published_at,m.public_author_enabled,
  coalesce(m.author_login,''),coalesce(m.profile_id::text,''),coalesce(m.public_publisher_name,''),coalesce(m.author_label,''),coalesce(m.date_label,'')`
 
-const publicItemMetadataJoin = ` JOIN public.public_content_publication_metadata m
- ON m.publication_id=i.publication_id AND m.language_code=i.language_code`
-
 func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language string, limit, offset int, window publication.Window) ([]PublicItem, error) {
 	from, before := window.SQLBounds()
 	order := "m.published_at DESC, m.item_id DESC"
@@ -269,10 +266,15 @@ func (r *PublicReader) Resolve(ctx context.Context, typeKey, language, slug stri
 		return Resolution{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	row := tx.QueryRowContext(ctx, `SELECT `+publicItemColumns+`,i.display_metadata
- FROM public.public_content_routes r
- JOIN public.public_content_items i ON i.item_id=r.item_id AND i.publication_id=r.publication_id AND i.language_code=r.language_code`+
-		publicItemMetadataJoin+` WHERE r.type_key=$1 AND r.language_code=$2 AND r.requested_slug=$3`, typeKey, code, slug)
+	// Resolve the canonical route or alias before loading this translation's fields.
+	row := tx.QueryRowContext(ctx, `WITH route AS MATERIALIZED (
+ SELECT item_id,publication_id FROM public.public_content_routes
+ WHERE namespace=(SELECT route_namespace FROM public.public_content_types WHERE key=$1)
+ AND type_key=$1 AND language_code=$2 AND requested_slug=$3)
+ SELECT `+publicItemColumns+`,i.display_metadata FROM public.public_content_items i
+ JOIN public.public_content_publication_metadata m USING(publication_id,language_code)
+ WHERE i.item_id=(SELECT item_id FROM route) AND m.publication_id=(SELECT publication_id FROM route)
+ AND i.language_code=$2`, typeKey, code, slug)
 	var displayMetadata []byte
 	item, err := scanPublicItem(row, &displayMetadata)
 	if err != nil {
