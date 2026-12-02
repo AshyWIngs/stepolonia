@@ -10,12 +10,13 @@ import (
 
 // Registry conflicts and publication-state failures.
 const (
-	contentNotFoundCode    = "content_not_found"
-	schemaConflictCode     = "schema_conflict"
-	versionConflictCode    = "version_conflict"
-	notReadyCode           = "not_ready"
-	routeConflictCode      = "route_conflict"
-	incompatibleSchemaCode = "incompatible_schema"
+	contentNotFoundCode              = "content_not_found"
+	schemaConflictCode               = "schema_conflict"
+	versionConflictCode              = "version_conflict"
+	notReadyCode                     = "not_ready"
+	translationAnonymityConflictCode = "translation_anonymity_conflict"
+	routeConflictCode                = "route_conflict"
+	incompatibleSchemaCode           = "incompatible_schema"
 )
 
 // Field, schema and public-projection validation failures.
@@ -26,6 +27,7 @@ const (
 	invalidRelationCode         = "invalid_relation"
 	relationEditDeniedCode      = "relation_edit_denied"
 	invalidLanguageCode         = "invalid_language"
+	invalidLocalesCode          = "invalid_locales"
 	invalidValueCode            = "invalid_value"
 	invalidOptionsCode          = "invalid_options"
 	invalidEnumCode             = "invalid_enum"

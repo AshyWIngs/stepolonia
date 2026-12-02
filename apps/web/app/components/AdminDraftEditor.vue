@@ -48,7 +48,7 @@ const unpublishButton = ref<HTMLButtonElement>()
 const fields = new DraftFields(draft, metadata, props)
 const { edits, invalid, selectedLanguage, sharedFields, localeFields, addressField, visibleLocaleFields, hiddenLanguages, missingAddress } = fields
 const selectedPublications = ref<string[]>([])
-const { editing: draftAnonymity, publishing: anonymousLocales, changed: bylineChanged, withAnonymity, saved: bylineSaved, cannotReveal, preservePublicationChoices } = useDraftAnonymity(metadata)
+const { editing: draftAnonymity, publishing: anonymousLocales, changed: bylineChanged, withAnonymity, saved: bylineSaved, cannotReveal, preservePublicationChoices, resetPublicationChoices, publicationChoices } = useDraftAnonymity(metadata)
 const confirmation = ref<'publish' | 'unpublish' | 'reload' | 'close' | 'close_assignments' | null>(null)
 const reviewPublishedTranslations = ref(false)
 const busy = ref(false)
@@ -392,7 +392,7 @@ async function publishCandidate(source: DraftSummary, locales: string[]) {
   publicationPending.value = true
   try {
     await sendCandidateCommand(source, 'publish', {
-      intended_locales: locales, allocate_slug: true, anonymous_by_locale: Object.fromEntries(locales.map(code => [code, anonymousLocales.value.includes(code)])),
+      intended_locales: locales, allocate_slug: true, anonymous_by_locale: publicationChoices(locales),
     })
   }
   catch (error: unknown) {
@@ -474,6 +474,7 @@ function ask(question: NonNullable<typeof confirmation.value>) {
   const opener = document.activeElement
   confirmationOpener = opener instanceof HTMLElement ? opener : undefined
   if (question === 'publish') {
+    resetPublicationChoices()
     selectedPublications.value = publishLanguages.value.filter(({ code }) => code === selectedLanguage.value).map(({ code }) => code)
   }
   confirmation.value = question
@@ -481,6 +482,7 @@ function ask(question: NonNullable<typeof confirmation.value>) {
 
 async function cancelConfirmation() {
   const previous = confirmation.value
+  if (previous === 'publish') resetPublicationChoices()
   confirmation.value = null
   await nextTick()
   let opener = confirmationOpener

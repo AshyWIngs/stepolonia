@@ -3,10 +3,30 @@ import type { EditorMetadata, ContentPatch } from '~/utils/admin-content'
 
 export function useDraftAnonymity(metadata: Ref<EditorMetadata | undefined>) {
   const editing = ref<string[]>([])
-  const publishing = ref<string[]>([])
+  const overrides = ref<Record<string, boolean>>({})
+  const publishing = computed({
+    get() {
+      const hidden = new Set(metadata.value?.anonymous_locales ?? [])
+      for (const [code, anonymous] of Object.entries(overrides.value)) {
+        if (anonymous || cannotReveal(code)) hidden.add(code)
+        else hidden.delete(code)
+      }
+      return [...hidden]
+    },
+    set(selected: string[]) {
+      const previous = publishing.value
+      for (const code of new Set([...previous, ...selected])) {
+        if (selected.includes(code) !== previous.includes(code)) overrides.value[code] = selected.includes(code)
+      }
+    },
+  })
+  function resetPublicationChoices() { overrides.value = {} }
+  function publicationChoices(locales: string[]) {
+    return Object.fromEntries(Object.entries(overrides.value).filter(([code]) => locales.includes(code)))
+  }
   watch(metadata, (value) => {
     editing.value = [...(value?.anonymous_locales ?? [])]
-    publishing.value = [...editing.value]
+    resetPublicationChoices()
   }, { flush: 'sync' })
 
   const changes = computed(() => {
@@ -29,12 +49,12 @@ export function useDraftAnonymity(metadata: Ref<EditorMetadata | undefined>) {
     }
   }
   async function preservePublicationChoices(refresh: () => Promise<void>) {
-    const hidden = publishing.value
+    const staged = { ...overrides.value }
     await refresh()
-    publishing.value = [...new Set([...hidden, ...publishing.value])]
+    overrides.value = staged
   }
   function cannotReveal(code: string) {
     return !metadata.value?.is_author && metadata.value?.anonymous_locales.includes(code) === true
   }
-  return { editing, publishing, changed: computed(() => changes.value.length > 0), withAnonymity, saved, cannotReveal, preservePublicationChoices }
+  return { editing, publishing, changed: computed(() => changes.value.length > 0), withAnonymity, saved, cannotReveal, preservePublicationChoices, resetPublicationChoices, publicationChoices }
 }

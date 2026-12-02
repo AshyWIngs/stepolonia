@@ -26,9 +26,12 @@ export function usePublicContent() {
 
   async function list(namespace: ContentNamespace, code: string, offset: number, filters: PublicationFilters) {
     const { selected, languages } = await language(code)
-    const { data, response } = await request(() => client.listContent({ path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: contentPageSize, offset, ...filters } }))
+    const { data, error, response } = await request(() => client.listContent({ path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: contentPageSize, offset, ...filters } }))
+    if (response.status === 400 && error?.code === 'publication_date_unavailable') {
+      return { staleDateFilters: true, items: [], publicationDateEnabled: false, nextOffset: null, language: selected, languages }
+    }
     if (!data) throw publicError(response.status)
-    return { items: data.items, publicationDateEnabled: data.publication_date_enabled, nextOffset: data.next_offset, language: selected, languages }
+    return { staleDateFilters: false, items: data.items, publicationDateEnabled: data.publication_date_enabled, nextOffset: data.next_offset, language: selected, languages }
   }
 
   async function authorProfile(profileID: string, code: string, offset: number) {

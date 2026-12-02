@@ -27,7 +27,7 @@ func TestAdminPublicationMetadataHTTPSIntegration(t *testing.T) {
 	f.command(t, f.author, first, localeReadyCommand, localeReadyBody, http.StatusOK)
 	f.command(t, f.publisher, first, publishCommand, publishBody, http.StatusOK)
 	polish := readPolishPublicationMetadata(t, f)
-	if polish.Author == nil || polish.Author.Login != "writer@example.test" || polish.Author.ProfileID == "" || polish.PublishedAt.IsZero() {
+	if polish.Author == nil || polish.Author.Login != fixtureDraftCreatorLogin || polish.Author.ProfileID == "" || polish.PublishedAt.IsZero() {
 		t.Fatalf("incorrect public credit: %#v", polish)
 	}
 
@@ -36,7 +36,7 @@ func TestAdminPublicationMetadataHTTPSIntegration(t *testing.T) {
 	f.command(t, f.publisher, first, publishCommand, `{"expected_version":"7","schema_no":"1","intended_locales":["en"],"anonymous_by_locale":{"en":false}}`, http.StatusForbidden)
 	var roleID string
 	requireNoError(t, f.owner.QueryRow(`SELECT m.role_id::text FROM public.user_roles m JOIN public.users u ON u.id=m.user_id
-WHERE u.login_key='writer@example.test'`).Scan(&roleID))
+WHERE u.login_key=$1`, fixtureDraftCreatorLogin).Scan(&roleID))
 	grantPublicationFields(t, f.owner, roleID, f.typeID, "content.items.publish", bootstrapAssigned)
 	mixed := f.command(t, f.author, first, publishCommand, `{"expected_version":"7","schema_no":"1","intended_locales":["en"]}`, http.StatusConflict)
 	if !strings.Contains(mixed, "translation_anonymity_conflict") {
@@ -47,33 +47,77 @@ WHERE u.login_key='writer@example.test'`).Scan(&roleID))
 	if current.PublicationID == polish.PublicationID || !current.PublishedAt.Equal(polish.PublishedAt) || current.Author == nil || *current.Author != *polish.Author {
 		t.Fatal("publishing the English translation changed the attribution of its retained Polish counterpart")
 	}
+	verifyDraftPublicationDates(t, f, first, polish.PublishedAt)
+	verifyPublicPublicationOrder(t, f, first, polish.PublishedAt)
+	verifyProfileVisibility(t, f, polish)
+}
+
+func TestAdminUnpublishedTranslationAnonymityHTTPSIntegration(t *testing.T) {
+	f := newPublicationFixture(t, publicationArticleType, publicationArticlesNamespace)
+	_, err := f.owner.Exec("UPDATE public.languages SET is_enabled=true WHERE code=$1", "en")
+	requireNoError(t, err)
+	item := f.prepareDraft(t)
+	path := draftHTTPPrefix + f.typeKey + "/" + item
+	// The creator withholds their identity on Polish before either translation has been published.
+	sendDraftPatch(t, f.server, f.author.Token, draftHTTPRequest{path, `{"expected_version":"2","schema_no":"1","anonymous_by_locale":{"pl":true},"locales":{"en":{"values":{
+    "title":{"kind":"string","value":"Private workshop"},"slug":{"kind":"string","value":"private-workshop"},"body":{"kind":"markdown","value":"Workshop notes."}}}}}`, f.author.CSRF, http.StatusOK})
+	f.command(t, f.author, item, sharedReadyCommand, `{"expected_version":"3","schema_no":"1"}`, http.StatusOK)
+	f.command(t, f.author, item, localeReadyCommand, `{"expected_version":"4","schema_no":"1","locale":"en"}`, http.StatusOK)
+	named := `{"expected_version":"5","schema_no":"1","intended_locales":["en"]}`
+	denied := f.command(t, f.publisher, item, publishCommand, named, http.StatusConflict)
+	if !strings.Contains(denied, "translation_anonymity_conflict") {
+		t.Fatal("unpublished sibling anonymity could be bypassed")
+	}
+	readPublicEndpoint(t, f, "/api/v1/content/article/private-workshop?language=en", http.StatusNotFound)
+	f.command(t, f.publisher, item, publishCommand, `{"expected_version":"5","schema_no":"1","intended_locales":["en"],"anonymous_by_locale":{"en":true}}`, http.StatusOK)
+	body := readPublicEndpoint(t, f, "/api/v1/content/article/private-workshop?language=en", http.StatusOK)
+	if strings.Contains(body, fixtureDraftCreatorLogin) || strings.Contains(body, "profile_id") {
+		t.Fatal("private creator or profile exposed")
+	}
+	// After removal, publishing starts from an empty candidate. The Polish draft still protects the material.
+	var moderatorRole string
+	requireNoError(t, f.owner.QueryRow("SELECT role_id::text FROM public.role_grants WHERE id=$1", f.publisherGrant).Scan(&moderatorRole))
+	grantPublicationFields(t, f.owner, moderatorRole, f.typeID, "content.items.unpublish", bootstrapAny)
+	f.command(t, f.publisher, item, "unpublish", `{"expected_version":"6","schema_no":"1"}`, http.StatusOK)
+	sendDraftPatch(t, f.server, f.author.Token, draftHTTPRequest{path, `{"expected_version":"7","schema_no":"1","anonymous_by_locale":{"en":false}}`, f.author.CSRF, http.StatusOK})
+	f.command(t, f.author, item, sharedReadyCommand, `{"expected_version":"8","schema_no":"1"}`, http.StatusOK)
+	f.command(t, f.author, item, localeReadyCommand, `{"expected_version":"9","schema_no":"1","locale":"en"}`, http.StatusOK)
+	f.command(t, f.publisher, item, publishCommand, `{"expected_version":"10","schema_no":"1","intended_locales":["en"]}`, http.StatusConflict)
+	sendDraftPatch(t, f.server, f.author.Token, draftHTTPRequest{path, `{"expected_version":"10","schema_no":"1","anonymous_by_locale":{"pl":false}}`, f.author.CSRF, http.StatusOK})
+	f.command(t, f.publisher, item, publishCommand, `{"expected_version":"11","schema_no":"1","intended_locales":["en"]}`, http.StatusOK)
+	body = readPublicEndpoint(t, f, "/api/v1/content/article/private-workshop?language=en", http.StatusOK)
+	if !strings.Contains(body, fixtureDraftCreatorLogin) {
+		t.Fatal("explicit creator consent did not enable attribution")
+	}
+}
+
+func verifyDraftPublicationDates(t *testing.T, f publicationFixture, first string, publishedAt time.Time) {
+	t.Helper()
 	read := func(query string, status int) string {
 		t.Helper()
 		return sendDraftRequest(t, f.server, http.MethodGet, f.author.Token, draftHTTPRequest{
 			path: draftHTTPPrefix + f.typeKey + query, status: status,
 		})
 	}
-	body := read("?publication_order=newest&published_from="+url.QueryEscape(polish.PublishedAt.Format(time.RFC3339Nano)), http.StatusOK)
+	body := read("?publication_order=newest&published_from="+url.QueryEscape(publishedAt.Format(time.RFC3339Nano)), http.StatusOK)
 	var drafts identity.DraftPage
 	requireNoError(t, json.Unmarshal([]byte(body), &drafts))
 	if len(drafts.Items) != 1 || drafts.Items[0].ItemID != first {
 		t.Fatalf("inclusive publication filter excluded the matching draft: %s", body)
 	}
 	history := drafts.Items[0].PublishedTranslations
-	if drafts.Items[0].AuthorLogin != "writer@example.test" || len(history) != 2 || history["pl"].PublisherLogin != "publisher@example.test" || history["en"].PublisherLogin != "writer@example.test" ||
-		!history["pl"].PublishedAt.Equal(polish.PublishedAt) || !history["en"].PublishedAt.After(polish.PublishedAt) {
+	if drafts.Items[0].AuthorLogin != fixtureDraftCreatorLogin || len(history) != 2 || history["pl"].PublisherLogin != fixtureModeratorLogin || history["en"].PublisherLogin != fixtureDraftCreatorLogin ||
+		!history["pl"].PublishedAt.Equal(publishedAt) || !history["en"].PublishedAt.After(publishedAt) {
 		t.Fatalf("incorrect private publication metadata: %s", body)
 	}
-	assertDraftListPage(t, read("?published_before="+url.QueryEscape(polish.PublishedAt.Format(time.RFC3339Nano)), http.StatusOK), nil)
-	body = read("?"+publicationWindowQuery(polish.PublishedAt, polish.PublishedAt.Add(time.Nanosecond)), http.StatusOK)
+	assertDraftListPage(t, read("?published_before="+url.QueryEscape(publishedAt.Format(time.RFC3339Nano)), http.StatusOK), nil)
+	body = read("?"+publicationWindowQuery(publishedAt, publishedAt.Add(time.Nanosecond)), http.StatusOK)
 	requireNoError(t, json.Unmarshal([]byte(body), &drafts))
 	if len(drafts.Items) != 1 || drafts.Items[0].ItemID != first {
 		t.Fatalf("fractional upper bound excluded the matching draft: %s", body)
 	}
-	assertDraftListPage(t, read("?"+publicationWindowQuery(polish.PublishedAt.Add(time.Nanosecond), polish.PublishedAt.Add(time.Microsecond)), http.StatusOK), nil)
+	assertDraftListPage(t, read("?"+publicationWindowQuery(publishedAt.Add(time.Nanosecond), publishedAt.Add(time.Microsecond)), http.StatusOK), nil)
 	read("?published_from=invalid", http.StatusBadRequest)
-	verifyPublicPublicationOrder(t, f, first, polish.PublishedAt)
-	verifyProfileVisibility(t, f, polish)
 }
 
 func verifyProfileVisibility(t *testing.T, f publicationFixture, item content.PublicItem) {
@@ -82,7 +126,7 @@ func verifyProfileVisibility(t *testing.T, f publicationFixture, item content.Pu
 	body := readPublicEndpoint(t, f, profilePath+"?language=pl&limit=1", http.StatusOK)
 	var profile content.AuthorProfile
 	requireNoError(t, json.Unmarshal([]byte(body), &profile))
-	if profile.Login != "writer@example.test" || len(profile.Items) != 1 || profile.NextOffset != nil || profile.Items[0].ItemID != item.ItemID {
+	if profile.Login != fixtureDraftCreatorLogin || len(profile.Items) != 1 || profile.NextOffset != nil || profile.Items[0].ItemID != item.ItemID {
 		t.Fatal("profile included an anonymous item or paginated it before visibility checks")
 	}
 	readPublicEndpoint(t, f, profilePath+"?language=en", http.StatusOK)
@@ -107,7 +151,7 @@ func verifyProfileVisibility(t *testing.T, f publicationFixture, item content.Pu
 	readPublicEndpoint(t, f, profilePath+"?language=pl", http.StatusNotFound)
 	readPublicEndpoint(t, f, profilePath+"?language=en", http.StatusNotFound)
 	anonymous := readPublicEndpoint(t, f, "/api/v1/content/"+f.typeKey+"/community-workshop?language=en", http.StatusOK)
-	for _, private := range []string{privateID, item.Author.ProfileID, profile.Login, "publisher@example.test"} {
+	for _, private := range []string{privateID, item.Author.ProfileID, profile.Login, fixtureModeratorLogin} {
 		if strings.Contains(anonymous, private) {
 			t.Fatal("anonymous translation exposed an account")
 		}
@@ -210,7 +254,7 @@ func publicationWindowQuery(from, before time.Time) string {
 func readPolishPublicationMetadata(t *testing.T, f publicationFixture) content.PublicItem {
 	t.Helper()
 	body := f.public(t, http.StatusOK)
-	for _, private := range []string{"publisher_login", "publisher_id", "publisher@example.test"} {
+	for _, private := range []string{"publisher_login", "publisher_id", fixtureModeratorLogin} {
 		if strings.Contains(body, private) {
 			t.Fatalf("private publisher data leaked in public content: %s", body)
 		}

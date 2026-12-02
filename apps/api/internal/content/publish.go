@@ -65,7 +65,7 @@ func publicationPlan(ctx context.Context, tx *sql.Tx, state DraftState, schema T
 		return candidate, err
 	}
 	if len(options.Locales) == 0 || len(options.Locales) > MaxDraftLocales {
-		return candidate, problem(Validation, "invalid_locales")
+		return candidate, problem(Validation, invalidLocalesCode)
 	}
 	if !state.SharedReadySeq.Valid || state.SharedReadySeq.Int64 != state.SharedSeq {
 		return candidate, problem(Conflict, notReadyCode)
@@ -75,18 +75,14 @@ func publicationPlan(ctx context.Context, tx *sql.Tx, state DraftState, schema T
 	}
 	for locale := range options.AnonymousByLocale {
 		if !slices.Contains(options.Locales, locale) {
-			return candidate, problem(Validation, "invalid_locales")
+			return candidate, problem(Validation, invalidLocalesCode)
 		}
 	}
 	if err := mergeIntendedLocales(ctx, tx, state, schema, options, &candidate); err != nil {
 		return candidate, err
 	}
-	// Translations link to the same item. A named sibling would identify the author of an anonymous one.
-	shown := candidate.Locales[options.Locales[0]].ShowAuthor
-	for _, translation := range candidate.Locales {
-		if translation.ShowAuthor != shown {
-			return candidate, problem(Conflict, "translation_anonymity_conflict")
-		}
+	if err := requirePublicationAnonymity(ctx, tx, state.ItemID, candidate.Locales); err != nil {
+		return candidate, err
 	}
 	candidate.Shared = state.Shared
 	candidate.Relations = scopeRelations(state.Relations, "")
@@ -231,7 +227,7 @@ func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, sch
 	seen := map[string]bool{}
 	for _, locale := range options.Locales {
 		if seen[locale] {
-			return problem(Validation, "invalid_locales")
+			return problem(Validation, invalidLocalesCode)
 		}
 		seen[locale] = true
 		local, err := readyLocale(ctx, tx, state, schema, locale)
@@ -243,15 +239,7 @@ func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, sch
 				return err
 			}
 		}
-		local.PublisherID = sql.NullString{String: options.publisherID, Valid: options.publisherID != ""}
-		if anonymous, specified := options.AnonymousByLocale[locale]; specified {
-			if _, err := setTranslationAnonymity(ctx, tx, state.ItemID, locale, options.publisherID, anonymous, true); err != nil {
-				return err
-			}
-		}
-		if err := tx.QueryRowContext(ctx, `SELECT NOT l.publish_anonymously AND i.author_id IS NOT NULL
- FROM public.content_draft_locales l JOIN public.content_items i ON i.id=l.item_id
- WHERE l.item_id=$1 AND l.locale_code=$2`, state.ItemID, locale).Scan(&local.ShowAuthor); err != nil {
+		if err := assignPublicationAttribution(ctx, tx, state.ItemID, &local, options); err != nil {
 			return err
 		}
 		candidate.Locales[locale] = local

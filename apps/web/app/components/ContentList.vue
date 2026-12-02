@@ -82,14 +82,15 @@ useHead(() => ({
     <ContentCollectionNav :namespace="namespace" :language="data.language.code" />
     <h1 ref="heading" tabindex="-1">{{ t(contentCollectionTitle(namespace)) }}</h1>
     <PublicationFilterForm v-if="data.publicationDateEnabled" :value="filters" :translate="t" @apply="applyFilters" />
-    <ul v-if="data.items.length" class="article-list" :lang="data.language.code" :dir="data.language.direction">
+    <p v-if="data.staleDateFilters"><NuxtLink :to="collectionPath">{{ t('publication_reset') }}</NuxtLink></p>
+    <ul v-else-if="data.items.length" class="article-list" :lang="data.language.code" :dir="data.language.direction">
       <li v-for="article in data.items" :key="article.item_id">
         <h2><NuxtLink :to="contentPath(namespace, article.language, article.slug)">{{ contentTitle(article) }}</NuxtLink></h2>
         <PublicPublicationDetails :item="article" :language="publication?.language.code ?? language" :translate="t" />
       </li>
     </ul>
     <p v-else>{{ t(filters.published_from || filters.published_before ? 'publication_empty' : 'empty') }}</p>
-    <nav v-if="page > 1 || data.nextOffset !== null" :aria-label="t('pagination')" class="pagination">
+    <nav v-if="!data.staleDateFilters && (page > 1 || data.nextOffset !== null)" :aria-label="t('pagination')" class="pagination">
       <NuxtLink v-if="page > 1" :to="pageLink(page - 1)">{{ t('previous') }}</NuxtLink>
       <NuxtLink v-if="data.nextOffset !== null" :to="pageLink(page + 1)">{{ t('next') }}</NuxtLink>
     </nav>
