@@ -148,7 +148,8 @@ const roleGrantProjection = `SELECT g.operation,g.scope,COALESCE(g.type_id::text
 `
 
 func queryRoleGrants(ctx context.Context, tx *sql.Tx, role string) ([]RoleGrant, error) {
-	return readRoleGrants(tx.QueryContext(ctx, roleGrantProjection+` WHERE g.role_id=$1 ORDER BY g.operation,g.type_id,g.object_scope,g.id`, role))
+	const grantsByRole = roleGrantProjection + ` WHERE g.role_id=$1 ORDER BY g.operation,g.type_id,g.object_scope,g.id`
+	return readRoleGrants(tx.QueryContext(ctx, grantsByRole, role))
 }
 
 func readRoleGrants(rows *sql.Rows, err error) ([]RoleGrant, error) {

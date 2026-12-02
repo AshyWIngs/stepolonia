@@ -48,6 +48,6 @@ const visibleOptions = computed(() => {
       <option disabled value="">{{ translate('admin.registry_choose_target') }}</option>
       <option v-for="choice in visibleOptions" :key="choice.id" :value="choice.id">{{ choice.name }}</option>
     </select>
-    <p v-if="!matches.length" role="status">{{ translate('admin.registry_no_targets') }}</p>
+    <output v-if="!matches.length">{{ translate('admin.registry_no_targets') }}</output>
   </div>
 </template>

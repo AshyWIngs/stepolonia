@@ -157,21 +157,15 @@ function showError(error: unknown, domain: Domain) {
     emit('session-changed')
   }
   else if (error.status === 403) message.value = 'admin.access_denied'
-  else if (error.status === 409) {
-    const state = { icon: iconConflict, names: namesConflict, fields: conflict }[domain]
-    state.value = isRegistryConflict(error.code)
-    message.value = registryConflictMessage(state.value, domain)
-  }
+  else if (error.status === 409) message.value = updateRegistryConflict(domain, error.code)
   else if (error.status === 400) message.value = invalidRequestMessage(domain)
   else message.value = unavailable
 }
 
-function isRegistryConflict(code?: string) {
-  return code === 'version_conflict' || code === 'collection_exists'
-}
-
-function registryConflictMessage(conflicted: boolean, domain: Domain) {
-  return conflicted ? 'admin.registry_conflict' : invalidRequestMessage(domain)
+function updateRegistryConflict(domain: Domain, code?: string) {
+  const state = { icon: iconConflict, names: namesConflict, fields: conflict }[domain]
+  state.value = code === 'version_conflict' || code === 'collection_exists'
+  return state.value ? 'admin.registry_conflict' : invalidRequestMessage(domain)
 }
 
 function invalidRequestMessage(domain: Domain) {
@@ -279,7 +273,7 @@ function systemRowLabel(key: keyof PublicationFieldSettings) {
   return publicationFields.value?.[key].labels[props.uiLanguage] || props.translate(systemLabels[key])
 }
 
-async function goScreen(value: Screen, focusID = 'registry-panel-heading') {
+async function goScreen(value: Screen, focusID = `registry-${value}-heading`) {
   if (screen.value === 'appearance') showSVG.value = false
   screen.value = value
   feedback.value = ''
@@ -500,7 +494,7 @@ onBeforeUnmount(() => {
 
     <template v-if="screen === 'fields' && (canEdit || collection)">
       <div v-if="!selectedField && !systemField" class="registry-fields-heading">
-        <h2 id="registry-panel-heading" tabindex="-1">{{ translate('admin.registry_fields') }}</h2>
+        <h2 id="registry-fields-heading" tabindex="-1">{{ translate('admin.registry_fields') }}</h2>
         <div class="admin-actions">
           <button v-if="canEdit" ref="addButton" type="button" :disabled="busy || rows.length >= 64" @click="addField">
             <AdminIcon name="add" /> {{ translate('admin.registry_add_field') }}
@@ -640,7 +634,7 @@ onBeforeUnmount(() => {
 
     <template v-if="screen === 'settings'">
       <button type="button" class="admin-back" @click="goScreen('fields', 'registry-settings-link')">{{ translate('admin.registry_back_to_fields') }}</button>
-      <h2 id="registry-panel-heading" tabindex="-1">{{ translate('admin.registry_collection_settings') }}</h2>
+      <h2 id="registry-settings-heading" tabindex="-1">{{ translate('admin.registry_collection_settings') }}</h2>
       <ul class="registry-field-list">
         <li v-if="collection"><button id="registry-names-link" type="button" class="admin-record" @click="goScreen('names', 'registry-name-heading')">{{ translate('admin.registry_names') }}</button></li>
         <li v-if="canEdit"><button id="registry-appearance-link" type="button" class="admin-record" @click="goScreen('appearance')">{{ translate('admin.registry_appearance') }}</button></li>
@@ -667,7 +661,7 @@ onBeforeUnmount(() => {
       </div>
     </form>
     <template v-if="screen === 'appearance' && canEdit">
-      <h2 id="registry-panel-heading" tabindex="-1">{{ translate('admin.registry_appearance') }}</h2>
+      <h2 id="registry-appearance-heading" tabindex="-1">{{ translate('admin.registry_appearance') }}</h2>
       <div class="registry-appearance-menu">
         <AdminIcon name="collection" :icon-svg="previewIcon" />
         <button type="button" class="admin-secondary" :aria-expanded="showSVG" aria-controls="registry-svg-editor" @click="showSVG = !showSVG">

@@ -26,9 +26,11 @@ export function suggestFieldKey(label: string, locale: string, rules: SlugRule[]
   if (!slug) return ''
   const base = (/^[a-z]/u.test(slug) ? slug : `field-${slug}`).replaceAll('-', '_').slice(0, maxIdentifierLength)
   let candidate = base
-  for (let suffix = 2; used.includes(candidate); suffix++) {
+  let suffix = 2
+  while (used.includes(candidate)) {
     const ordinal = `_${suffix}`
     candidate = base.slice(0, maxIdentifierLength - ordinal.length) + ordinal
+    suffix++
   }
   return candidate
 }
