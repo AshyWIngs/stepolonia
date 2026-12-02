@@ -2,6 +2,7 @@ package adminhttp
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"stepolonia/apps/api/internal/content"
@@ -40,8 +41,9 @@ func addContentMetadataSchemas(schemas map[string]*huma.Schema) {
 			currentSchemaField:    contentVersionSchema("Latest sealed schema for the collection.", "2"),
 			contentFieldsProperty: {Type: huma.TypeArray, Items: schemaRef(fieldSchema)},
 			"actions":             responseDTOSchema("Permissions for the draft controls. Write commands always recheck authorization.", content.DraftActions{Ready: true}),
-			"published": {Type: huma.TypeArray, Items: responseDTOSchema("A language and link in the current public snapshot.", content.PublicTranslation{
-				Language: "pl", Slug: "warsztaty", CanonicalURL: "/pl/articles/warsztaty",
+			"published": {Type: huma.TypeArray, Items: responseDTOSchema("A language, link, timestamp and optional private account for a current publication.", content.DraftPublishedTranslation{
+				PublicTranslation: content.PublicTranslation{Language: "pl", Slug: "warsztaty", CanonicalURL: "/pl/articles/warsztaty"},
+				DraftPublication:  identity.DraftPublication{PublishedAt: time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC), PublisherLogin: "editor"},
 			})},
 			"ready_locales": {Type: huma.TypeArray, Items: stringSchema("Language code with current readiness."), Description: "Enabled locales approved for the draft's current sequences, schema and language generation."},
 			"home_curation_locks": {
@@ -51,6 +53,6 @@ func addContentMetadataSchemas(schemas map[string]*huma.Schema) {
 			},
 		}, []string{itemIDField, schemaNoField, draftVersionField, currentSchemaField, contentFieldsProperty, "actions", "published", "ready_locales"},
 		content.DraftMetadata{ItemID: exampleUUID, SchemaNo: 1, Version: 2, CurrentSchemaNo: 2, Fields: []content.DraftFieldMetadata{field},
-			Actions: content.DraftActions{Ready: true}, Published: []content.PublicTranslation{}, ReadyLocales: []string{}},
+			Actions: content.DraftActions{Ready: true}, Published: []content.DraftPublishedTranslation{}, ReadyLocales: []string{}},
 	)
 }

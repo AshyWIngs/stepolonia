@@ -527,7 +527,7 @@ func allowsEmptySVG(operation, field string) bool {
 func optionalRequestField(operation, field string) bool {
 	switch operation {
 	case publishOperation:
-		return field == allocateSlugField
+		return field == allocateSlugField || field == publicPublisherNameField
 	case registryCreateOperation:
 		return field == "initial_access" || field == typeKeyField || field == registryDisplayNameField || field == collectionIconField
 	case registryReviseOperation:

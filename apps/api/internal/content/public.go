@@ -9,6 +9,8 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+
+	"stepolonia/apps/api/internal/publication"
 )
 
 // PublicReader reads only security-barrier views through a dedicated runtime pool.
@@ -82,7 +84,7 @@ func (r *PublicReader) List(ctx context.Context, typeKey, language string, page 
 	if err != nil {
 		return PublicPage{}, err
 	}
-	if page.Limit < 1 || page.Limit > 100 || page.Offset < 0 || page.Offset > 10000 {
+	if page.Limit < 1 || page.Limit > 100 || page.Offset < 0 || page.Offset > 10000 || !page.Publication.Valid() {
 		return PublicPage{}, problem(Validation, "invalid_page")
 	}
 	tx, err := r.begin(ctx)
@@ -93,7 +95,7 @@ func (r *PublicReader) List(ctx context.Context, typeKey, language string, page 
 	if err = requirePublicCollection(ctx, tx, code, typeKey); err != nil {
 		return PublicPage{}, err
 	}
-	items, err := listPublishedItems(ctx, tx, typeKey, code, page.Limit+1, page.Offset)
+	items, err := listPublishedItems(ctx, tx, typeKey, code, page.Limit+1, page.Offset, page.Publication)
 	if err != nil {
 		return PublicPage{}, err
 	}
@@ -115,12 +117,18 @@ func (r *PublicReader) List(ctx context.Context, typeKey, language string, page 
 
 // Keep the column order in sync with scanPublicItem.
 const publicItemColumns = `i.item_id,i.type_key,i.route_namespace,i.schema_no,i.publication_id,
- i.language_code,i.slug,i.shared_values,i.localized_values,i.field_metadata`
+ i.language_code,i.slug,i.shared_values,i.localized_values,i.field_metadata,m.published_at,m.public_publisher_name`
 
-func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language string, limit, offset int) ([]PublicItem, error) {
+const publicItemMetadataJoin = ` JOIN public.public_content_publication_metadata m
+ ON m.publication_id=i.publication_id AND m.language_code=i.language_code`
+
+func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language string, limit, offset int, window publication.Window) ([]PublicItem, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT `+publicItemColumns+`
- FROM public.public_content_items i WHERE i.type_key=$1 AND i.language_code=$2
- ORDER BY i.published_at DESC,i.item_id DESC LIMIT $3 OFFSET $4`, typeKey, language, limit, offset)
+ FROM public.public_content_items i`+publicItemMetadataJoin+` WHERE i.type_key=$1 AND i.language_code=$2
+ AND ($5::timestamptz IS NULL OR m.published_at >= $5)
+ AND ($6::timestamptz IS NULL OR m.published_at < $6)
+ ORDER BY CASE WHEN $7 THEN m.published_at END ASC, m.published_at DESC, i.item_id DESC LIMIT $3 OFFSET $4`,
+		typeKey, language, limit, offset, window.From, window.Before, window.Sort == publication.Oldest)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -157,8 +165,9 @@ func scanPublicItem(row publicScanner, displayMetadata *[]byte) (PublicItem, err
 	var item PublicItem
 	var namespace string
 	var schema int64
+	var name sql.NullString
 	var shared, localized, metadata []byte
-	destinations := []any{&item.ItemID, &item.TypeKey, &namespace, &schema, &item.PublicationID, &item.Language, &item.Slug, &shared, &localized, &metadata}
+	destinations := []any{&item.ItemID, &item.TypeKey, &namespace, &schema, &item.PublicationID, &item.Language, &item.Slug, &shared, &localized, &metadata, &item.PublishedAt, &name}
 	if displayMetadata != nil {
 		destinations = append(destinations, displayMetadata)
 	}
@@ -170,6 +179,8 @@ func scanPublicItem(row publicScanner, displayMetadata *[]byte) (PublicItem, err
 		return item, problem(Unavailable, invalidPublicProjectionCode)
 	}
 	item.SchemaNo = strconv.FormatInt(schema, 10)
+	item.PublishedAt = item.PublishedAt.UTC()
+	item.PublicPublisherName = name.String
 	item.CanonicalURL = publicPath(item.Language, namespace, item.Slug)
 	item.Shared, err = tagPublicValues(shared, metadata, scopeShared, item.TypeKey)
 	if err != nil {
@@ -229,7 +240,10 @@ func (r *PublicReader) Resolve(ctx context.Context, typeKey, language, slug stri
 		return Resolution{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
-	row := tx.QueryRowContext(ctx, `SELECT i.item_id,i.type_key,i.route_namespace,i.schema_no,i.publication_id,i.language_code,i.slug,i.shared_values,i.localized_values,i.field_metadata,i.display_metadata FROM public.public_content_routes r JOIN public.public_content_items i ON i.item_id=r.item_id AND i.publication_id=r.publication_id AND i.language_code=r.language_code WHERE r.type_key=$1 AND r.language_code=$2 AND r.requested_slug=$3`, typeKey, code, slug)
+	row := tx.QueryRowContext(ctx, `SELECT `+publicItemColumns+`,i.display_metadata
+ FROM public.public_content_routes r
+ JOIN public.public_content_items i ON i.item_id=r.item_id AND i.publication_id=r.publication_id AND i.language_code=r.language_code`+
+		publicItemMetadataJoin+` WHERE r.type_key=$1 AND r.language_code=$2 AND r.requested_slug=$3`, typeKey, code, slug)
 	var displayMetadata []byte
 	item, err := scanPublicItem(row, &displayMetadata)
 	if err != nil {

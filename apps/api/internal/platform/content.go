@@ -14,6 +14,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"stepolonia/apps/api/internal/apiexamples"
 	"stepolonia/apps/api/internal/content"
+	"stepolonia/apps/api/internal/publication"
 )
 
 const leftToRightDirection = "ltr"
@@ -32,10 +33,13 @@ const (
 )
 
 type contentListInput struct {
-	TypeKey  string `path:"type_key" doc:"Public Registry collection key. Unknown or non-public collections return 404." example:"article"`
-	Language string `query:"language" required:"true" doc:"Required BCP 47 content language, normalized by the server. No content fallback is performed." example:"pl"`
-	Limit    int    `query:"limit" default:"20" minimum:"1" maximum:"100" doc:"Maximum number of items returned. Defaults to 20." example:"20"`
-	Offset   int    `query:"offset" default:"0" minimum:"0" maximum:"10000" doc:"Number of ordered items to skip. Follow next_offset for subsequent pages. Defaults to zero." example:"0"`
+	TypeKey          string `path:"type_key" doc:"Public Registry collection key. Unknown or non-public collections return 404." example:"article"`
+	Language         string `query:"language" required:"true" doc:"Required BCP 47 content language, normalized by the server. No content fallback is performed." example:"pl"`
+	Limit            int    `query:"limit" default:"20" minimum:"1" maximum:"100" doc:"Maximum number of items returned. Defaults to 20." example:"20"`
+	Offset           int    `query:"offset" default:"0" minimum:"0" maximum:"10000" doc:"Number of ordered items to skip. Follow next_offset for subsequent pages. Defaults to zero." example:"0"`
+	PublishedFrom    string `query:"published_from" doc:"Inclusive publication timestamp in RFC 3339 with a UTC offset." example:"2026-12-01T00:00:00Z"`
+	PublishedBefore  string `query:"published_before" doc:"Exclusive publication timestamp in RFC 3339 with a UTC offset." example:"2026-12-03T00:00:00Z"`
+	PublicationOrder string `query:"publication_order" doc:"newest (the default) or oldest." example:"newest"`
 }
 type contentInput struct {
 	TypeKey  string `path:"type_key" doc:"Public Registry collection key. Unknown or non-public collections return 404." example:"article"`
@@ -76,12 +80,16 @@ func registerContent(api huma.API, reader *content.PublicReader, logger *slog.Lo
 	})
 	huma.Register(api, huma.Operation{
 		Tags: []string{publishedContentTag}, OperationID: "listContent", Method: http.MethodGet, Path: "/api/v1/content/{type_key}",
-		Summary: "List published collection content", Description: "Lists public published items in an active content language, ordered by publication time descending and then item UUID descending. language is required. limit defaults to 20 and offset to zero. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Private fields are excluded before pagination. Unknown, repeated and empty query parameters return 400. No session is required.",
-		Responses: contentResponses(api, true), Middlewares: huma.Middlewares{publicQuery(api, languageQueryKey, limitQueryKey, offsetQueryKey)},
+		Summary: "List published collection content", Description: "Lists public published items in an active content language. The optional publication time window and order apply before pagination. The default order is newest first. Equal timestamps are ordered by item UUID descending. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Unknown, repeated and empty query parameters return 400. No session is required.",
+		Responses: contentResponses(api, true), Middlewares: huma.Middlewares{publicQuery(api, languageQueryKey, limitQueryKey, offsetQueryKey, publication.FromQuery, publication.BeforeQuery, publication.SortQuery)},
 	}, func(ctx context.Context, input *contentListInput) (*contentListOutput, error) {
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		page, err := reader.List(ctx, input.TypeKey, input.Language, content.Page{Limit: input.Limit, Offset: input.Offset})
+		window, err := publication.ParseWindow(input.PublishedFrom, input.PublishedBefore, input.PublicationOrder)
+		if err != nil {
+			return nil, contentProblem(ctx, logger, &content.Error{Kind: content.Validation, Code: invalidParametersCode})
+		}
+		page, err := reader.List(ctx, input.TypeKey, input.Language, content.Page{Limit: input.Limit, Offset: input.Offset, Publication: window})
 		if err != nil {
 			return nil, contentProblem(ctx, logger, err)
 		}

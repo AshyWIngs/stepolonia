@@ -7,6 +7,7 @@ import { createDraft, listDrafts, portalHomeTypeKey, readPortalHomeItem } from '
 import type { CollectionChoice, DraftDisplayTitle, DraftSummary } from '~/utils/admin-content'
 import { ownValue } from '~/utils/draft-edit-buffer'
 import type { SlugRule } from '~/utils/slug-suggestion'
+import type { PublicationFilters } from '~/utils/publication-filters'
 
 const props = defineProps<{
   csrf: string
@@ -28,13 +29,13 @@ const emit = defineEmits<{
 const { client, request } = usePublicApi()
 const languages = ref<components['schemas']['Language'][]>([])
 const drafts = ref<DraftSummary[]>([])
+const filters = ref<PublicationFilters>({})
 const selectedType = computed(() => props.collection.type_key)
 const selectedItem = ref('')
 const portalHomeItem = ref<string>()
 const editorTitle = ref<DraftDisplayTitle | null>()
 const initialLanguage = ref('')
 const lastLanguages = reactive(new Map<string, string>())
-const pageOffsets = new Map<string, number>()
 let draftChanged = false
 const unknownPublications = ref(new Set<string>())
 const openedType = ref('')
@@ -113,18 +114,24 @@ async function loadWorkspace() {
   })
 }
 
-async function loadDraftPage(offset = 0) {
+async function loadDraftPage(offset = 0, selection = filters.value, minimumItems = 0) {
   const type = selectedType.value
-  const page = await listDrafts(type, offset)
+  const page = await listDrafts(type, offset, { ...selection, publication_order: selection.publication_order ?? 'newest' })
   if (!active.value || selectedType.value !== type) return
-  if (offset === 0) pageOffsets.clear()
   for (const item of page.items) {
-    pageOffsets.set(item.item_id, offset)
     unknownPublications.value.delete(item.item_id)
   }
   drafts.value = offset === 0 ? page.items : [...drafts.value, ...page.items]
   draftOffset.value = page.next_offset
+  filters.value = selection
   loaded.value = true
+  if (drafts.value.length < minimumItems && page.next_offset !== null) {
+    await loadDraftPage(page.next_offset, selection, minimumItems)
+  }
+}
+
+function filterDrafts(selection: PublicationFilters) {
+  return run(() => loadDraftPage(0, selection))
 }
 
 function showDraft(itemID: string, target: EventTarget | null, language: string) {
@@ -165,27 +172,16 @@ function rememberDraftLanguage(language: string) {
 function updateDraftPublication(locales: string[] | null) {
   const itemID = selectedItem.value
   if (!itemID) return
-  if (locales === null) {
-    unknownPublications.value.add(itemID)
-    draftChanged = true
-    return
-  }
-  unknownPublications.value.delete(itemID)
-  drafts.value = drafts.value.map(item => item.item_id === itemID ? { ...item, published_locales: locales } : item)
+  const previous = drafts.value.find(item => item.item_id === itemID)?.published_locales ?? []
+  if (locales !== null && !draftChanged && previous.join() === locales.join()) return
+  unknownPublications.value.add(itemID)
+  draftChanged = true
 }
 
 async function refreshDraftRow(itemID: string) {
-  const offset = pageOffsets.get(itemID) ?? 0
-  const page = await listDrafts(selectedType.value, offset)
-  if (!active.value) return
+  // Publication can move a row to another page or out of the active date range.
+  await loadDraftPage(0, filters.value, drafts.value.length)
   unknownPublications.value.delete(itemID)
-  const fresh = page.items.find(item => item.item_id === itemID)
-  if (fresh) drafts.value = drafts.value.map(item => item.item_id === itemID ? fresh : item)
-  else {
-    // A concurrent list change can move or hide the row. Keep the other loaded pages.
-    drafts.value = drafts.value.filter(item => item.item_id !== itemID)
-    pageOffsets.delete(itemID)
-  }
 }
 
 async function returnToList() {
@@ -246,11 +242,17 @@ onBeforeUnmount(() => {
           :disabled="busy" @click="create"
         >{{ translate('admin.content_create') }}</button>
       </div>
+      <PublicationFilterForm
+        v-if="loaded && !selectedItem && selectedType !== portalHomeTypeKey" :value="filters"
+        :translate="translate" :disabled="busy" @apply="filterDrafts"
+      />
       <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
       <p v-if="failure" role="alert">{{ translate(failure) }}</p>
       <button v-if="failure && !selectedItem" type="button" :disabled="busy" @click="loadWorkspace">{{ translate('admin.retry') }}</button>
       <template v-if="loaded">
-        <p v-if="!busy && !failure && !drafts.length">{{ translate('admin.content_no_drafts') }}</p>
+        <p v-if="!busy && !failure && !drafts.length">
+          {{ translate(filters.published_from || filters.published_before ? 'publication_empty' : 'admin.content_no_drafts') }}
+        </p>
         <ul v-if="drafts.length" ref="draftList" class="draft-list" :aria-label="collectionLabel">
           <li v-for="{ item, language, title } in draftRows" :key="item.item_id" :data-item-id="item.item_id">
             <button
@@ -272,6 +274,15 @@ onBeforeUnmount(() => {
                     <span v-else>{{ translate('admin.draft_status_unpublished') }}</span>
                   </template>
                 </span>
+                <template v-if="!unknownPublications.has(item.item_id)">
+                  <span v-for="(record, code) in item.published_translations" :key="code" class="draft-publication">
+                    <bdi :lang="code">{{ nativeName(code) }}</bdi>
+                    <PublicationDetails
+                      :datetime="record.published_at" :name="record.publisher_login ?? translate('admin.publisher_unknown')"
+                      :language="uiLanguage" :label="translate('published_label')"
+                    />
+                  </span>
+                </template>
               </span>
             </button>
           </li>

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 
 	"github.com/danielgtaylor/huma/v2"
+	"stepolonia/apps/api/internal/publication"
 )
 
 type PublicHomepage struct {
@@ -102,12 +103,12 @@ func readPublicHomeSections(ctx context.Context, tx *sql.Tx, language string, or
 
 func readHomeSectionItems(ctx context.Context, tx *sql.Tx, language string, option homeSectionOption) ([]PublicItem, error) {
 	if !option.manual {
-		return listPublishedItems(ctx, tx, option.typeKey, language, homeCurationLimit, 0)
+		return listPublishedItems(ctx, tx, option.typeKey, language, homeCurationLimit, 0, publication.Window{})
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT `+publicItemColumns+`
  FROM public.public_home_curation c JOIN public.public_content_items i
  ON i.item_id=c.target_item_id AND i.language_code=c.language_code AND i.type_key=c.target_type_key
- WHERE c.language_code=$1 AND c.target_type_key=$2
+`+publicItemMetadataJoin+` WHERE c.language_code=$1 AND c.target_type_key=$2
  ORDER BY c.card_position`, language, option.typeKey)
 	if err != nil {
 		return nil, databaseError(err)

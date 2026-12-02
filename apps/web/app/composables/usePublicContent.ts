@@ -2,6 +2,7 @@ import { usePublicApi } from './usePublicApi'
 import { usePublicSite } from './usePublicSite'
 import { contentRedirect, contentPath, contentType, contentPageSize, publicError, type ContentNamespace } from '~/utils/public-content'
 import type { HomeSection } from '~/utils/portal-home'
+import type { PublicationFilters } from '~/utils/publication-filters'
 
 export function usePublicContent() {
   const { client, request } = usePublicApi()
@@ -23,9 +24,9 @@ export function usePublicContent() {
     return { selected, languages }
   }
 
-  async function list(namespace: ContentNamespace, code: string, offset: number) {
+  async function list(namespace: ContentNamespace, code: string, offset: number, filters: PublicationFilters) {
     const { selected, languages } = await language(code)
-    const { data, response } = await request(() => client.listContent({ path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: contentPageSize, offset } }))
+    const { data, response } = await request(() => client.listContent({ path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: contentPageSize, offset, ...filters } }))
     if (!data) throw publicError(response.status)
     return { items: data.items, nextOffset: data.next_offset, language: selected, languages }
   }

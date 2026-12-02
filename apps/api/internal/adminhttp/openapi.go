@@ -10,6 +10,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"stepolonia/apps/api/internal/identity"
+	"stepolonia/apps/api/internal/publication"
 )
 
 // OpenAPIJSON exports the private administration contract.
@@ -97,7 +98,13 @@ func privateOperationSchema(registry huma.Registry, path string, rt route) *huma
 			&huma.Param{Name: draftTitleQuery, In: openAPIQueryParameter, Schema: &huma.Schema{Type: huma.TypeString, MinLength: intPointer(1), MaxLength: intPointer(identity.MaxDraftTitleQueryChars)},
 				Description: "Case-insensitive literal substring of an authorized draft title. Cannot be combined with item_id."},
 			&huma.Param{Name: itemIDField, In: openAPIQueryParameter, Schema: uuidSchema(exampleUUID),
-				Description: "Find an authorized draft with a readable title by UUID. Cannot be combined with q."},
+				Description: "Find an authorized draft with a readable title by UUID. Cannot be combined with filters."},
+			&huma.Param{Name: publication.FromQuery, In: openAPIQueryParameter, Schema: &huma.Schema{Type: huma.TypeString, Format: "date-time"},
+				Description: "Inclusive publication timestamp. Matches a current translation with a timestamp at or after this value."},
+			&huma.Param{Name: publication.BeforeQuery, In: openAPIQueryParameter, Schema: &huma.Schema{Type: huma.TypeString, Format: "date-time"},
+				Description: "Exclusive publication timestamp. Matches a current translation with a timestamp before this value."},
+			&huma.Param{Name: publication.SortQuery, In: openAPIQueryParameter, Schema: &huma.Schema{Type: huma.TypeString, Enum: []any{publication.Newest, publication.Oldest}},
+				Description: "Sort by the most recent matching translation. Unpublished drafts come last."},
 		)
 	case listSessionsOperation, listTargetSessionsOperation, listAuditOperation:
 		op.Parameters = append(op.Parameters, privatePageParameters(identity.DefaultAccountPageLimit, identity.MaxAccountPageLimit, identity.MaxAccountPageOffset)...)

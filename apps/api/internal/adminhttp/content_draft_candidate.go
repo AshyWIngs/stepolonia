@@ -30,6 +30,7 @@ const (
 	invalidImageReferenceCode = "invalid_image_reference"
 	intendedLocalesField      = "intended_locales"
 	allocateSlugField         = "allocate_slug"
+	publicPublisherNameField  = "public_publisher_name"
 )
 
 var draftCandidateRoutes = map[string]route{
@@ -66,11 +67,12 @@ func draftCandidateTarget(path string) (routeTarget, route, bool) {
 }
 
 type draftCandidateInput struct {
-	ExpectedVersion int64    `json:"expected_version,string"`
-	SchemaNo        int64    `json:"schema_no,string"`
-	Locale          string   `json:"locale,omitempty"`
-	IntendedLocales []string `json:"intended_locales,omitempty"`
-	AllocateSlug    bool     `json:"allocate_slug,omitempty"`
+	ExpectedVersion     int64    `json:"expected_version,string"`
+	SchemaNo            int64    `json:"schema_no,string"`
+	Locale              string   `json:"locale,omitempty"`
+	IntendedLocales     []string `json:"intended_locales,omitempty"`
+	AllocateSlug        bool     `json:"allocate_slug,omitempty"`
+	PublicPublisherName string   `json:"public_publisher_name,omitempty"`
 }
 
 func (h *handler) serveDraftCandidate(w http.ResponseWriter, r *http.Request, rt route, target routeTarget, ip string) {
@@ -103,7 +105,7 @@ func (h *handler) runDraftCandidate(ctx context.Context, req identity.AuthReques
 	case readyLocaleOperation:
 		return h.draftEditor.MarkReadyForType(ctx, req, target.typeKey, target.id, input.Locale, input.ExpectedVersion, input.SchemaNo)
 	case publishOperation:
-		options := content.PublicationOptions{Locales: input.IntendedLocales, AllocateSlug: input.AllocateSlug}
+		options := content.PublicationOptions{Locales: input.IntendedLocales, AllocateSlug: input.AllocateSlug, PublicPublisherName: input.PublicPublisherName}
 		return h.draftEditor.PublishForType(ctx, req, target.typeKey, target.id, input.ExpectedVersion, input.SchemaNo, options)
 	case adoptSchemaOperation:
 		return h.draftEditor.AdoptSchemaForType(ctx, req, target.typeKey, target.id, input.ExpectedVersion, input.SchemaNo)

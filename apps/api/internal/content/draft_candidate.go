@@ -17,23 +17,27 @@ type draftCandidateTarget struct {
 	version, schema int64
 }
 
-type draftCandidateCommand func(context.Context, *sql.Tx, *DraftState, TypeSchema, relationAccess) error
+type draftCandidateCommand func(context.Context, *sql.Tx, *DraftState, TypeSchema, relationAccess, identity.Session) error
 
 // MarkSharedReadyForType records readiness for the draft's shared fields.
 func (e *DraftEditor) MarkSharedReadyForType(ctx context.Context, req identity.AuthRequest, typeKey, itemID string, expected, schemaNo int64) (DraftState, error) {
-	return e.runCandidate(ctx, req, draftCandidateTarget{typeKey, itemID, expected, schemaNo}, identity.OpContentReady, scopeShared, markSharedReady)
+	return e.runCandidate(ctx, req, draftCandidateTarget{typeKey, itemID, expected, schemaNo}, identity.OpContentReady, scopeShared,
+		func(ctx context.Context, tx *sql.Tx, state *DraftState, schema TypeSchema, readable relationAccess, _ identity.Session) error {
+			return markSharedReady(ctx, tx, state, schema, readable)
+		})
 }
 
 // MarkReadyForType records readiness for one locale and its shared dependencies.
 func (e *DraftEditor) MarkReadyForType(ctx context.Context, req identity.AuthRequest, typeKey, itemID, locale string, expected, schemaNo int64) (DraftState, error) {
-	return e.runCandidate(ctx, req, draftCandidateTarget{typeKey, itemID, expected, schemaNo}, identity.OpContentReady, "", func(ctx context.Context, tx *sql.Tx, state *DraftState, schema TypeSchema, readable relationAccess) error {
+	return e.runCandidate(ctx, req, draftCandidateTarget{typeKey, itemID, expected, schemaNo}, identity.OpContentReady, "", func(ctx context.Context, tx *sql.Tx, state *DraftState, schema TypeSchema, readable relationAccess, _ identity.Session) error {
 		return markLocaleReady(ctx, tx, state, schema, locale, readable)
 	})
 }
 
 // PublishForType publishes a snapshot of the authorized draft.
 func (e *DraftEditor) PublishForType(ctx context.Context, req identity.AuthRequest, typeKey, itemID string, expected, schemaNo int64, options PublicationOptions) (DraftState, error) {
-	return e.runCandidate(ctx, req, draftCandidateTarget{typeKey, itemID, expected, schemaNo}, identity.OpContentPublish, "", func(ctx context.Context, tx *sql.Tx, state *DraftState, schema TypeSchema, readable relationAccess) error {
+	return e.runCandidate(ctx, req, draftCandidateTarget{typeKey, itemID, expected, schemaNo}, identity.OpContentPublish, "", func(ctx context.Context, tx *sql.Tx, state *DraftState, schema TypeSchema, readable relationAccess, session identity.Session) error {
+		options.publisherID = session.UserID()
 		return publishCandidate(ctx, tx, state, schema, options, readable)
 	})
 }
@@ -66,7 +70,7 @@ func (e *DraftEditor) runCandidate(ctx context.Context, req identity.AuthRequest
 				return auditedCandidateError(databaseError(err))
 			}
 		}
-		if err := command(ctx, tx, &state, schema, readable); err != nil {
+		if err := command(ctx, tx, &state, schema, readable, session); err != nil {
 			return auditedCandidateError(databaseError(err))
 		}
 		out, err = candidateResponse(ctx, tx, session, state, schema, operation)

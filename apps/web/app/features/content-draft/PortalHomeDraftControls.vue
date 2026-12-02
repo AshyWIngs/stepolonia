@@ -27,7 +27,7 @@ function changeOrder(order: HomeSectionOrder) {
 
 <template>
   <PortalHomeSectionOrder
-    v-if="orderField" :label="fields.description(orderField).label"
+    v-if="orderField" :label="fields.description(orderField).label" :language="language"
     :value="homeSectionOrder(fields.valueFor(orderField, language))" :translate="translate"
     :disabled="!orderField.editable || !languageActive" @change="changeOrder"
   />

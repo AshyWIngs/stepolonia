@@ -42,7 +42,7 @@ func qaRuntime(t *testing.T, owner *sql.DB) *sql.DB {
 	for _, q := range []string{
 		"REVOKE CREATE,TEMP ON DATABASE " + pgx.Identifier{name}.Sanitize() + " FROM PUBLIC",
 		"GRANT USAGE ON SCHEMA public TO " + pgx.Identifier{role}.Sanitize(),
-		"GRANT SELECT ON public.public_languages,public.public_content_types,public.public_content_items,public.public_content_routes,public.public_content_relations,public.public_home_intro,public.public_home_section_order,public.public_home_curation TO " + pgx.Identifier{role}.Sanitize(),
+		"GRANT SELECT ON public.public_languages,public.public_content_types,public.public_content_items,public.public_content_routes,public.public_content_relations,public.public_home_intro,public.public_home_section_order,public.public_home_curation,public.public_content_publication_metadata TO " + pgx.Identifier{role}.Sanitize(),
 	} {
 		_, err = owner.Exec(q)
 		must(t, err)

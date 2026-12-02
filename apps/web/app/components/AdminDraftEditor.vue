@@ -47,6 +47,7 @@ const unpublishButton = ref<HTMLButtonElement>()
 const fields = new DraftFields(draft, metadata, props)
 const { edits, invalid, selectedLanguage, sharedFields, localeFields, addressField, visibleLocaleFields, hiddenLanguages, missingAddress } = fields
 const selectedPublications = ref<string[]>([])
+const publicPublisherName = ref('')
 const confirmation = ref<'publish' | 'unpublish' | 'reload' | 'close' | 'close_assignments' | null>(null)
 const reviewPublishedTranslations = ref(false)
 const busy = ref(false)
@@ -386,7 +387,9 @@ async function applyCandidate(locales: string[], publish: boolean) {
 async function publishCandidate(source: DraftSummary, locales: string[]) {
   publicationPending.value = true
   try {
-    await sendCandidateCommand(source, 'publish', { intended_locales: locales, allocate_slug: true })
+    await sendCandidateCommand(source, 'publish', {
+      intended_locales: locales, allocate_slug: true, public_publisher_name: publicPublisherName.value.trim() || undefined,
+    })
   }
   catch (error: unknown) {
     await reconcileCandidate()
@@ -403,6 +406,7 @@ async function publishCandidate(source: DraftSummary, locales: string[]) {
   }
   if (!active) return
   confirmation.value = null
+  publicPublisherName.value = ''
   reviewPublishedTranslations.value = false
   feedback.value = 'admin.content_published'
   try { await refresh() }
@@ -548,6 +552,13 @@ onBeforeUnmount(() => { active = false })
         </span>
         <span v-else>{{ translate('admin.content_not_published') }}</span>
         <span v-if="publicLinks.length">{{ translate('admin.content_reader_draft') }}</span>
+        <span v-for="item in publicLinks" :key="item.language" class="draft-publication">
+          <bdi :lang="item.language">{{ fields.languageName(item.language) }}</bdi>
+          <PublicationDetails
+            :datetime="item.published_at" :name="item.publisher_login ?? translate('admin.publisher_unknown')"
+            :language="uiLanguage" :label="translate('published_label')"
+          />
+        </span>
       </div>
       <span v-if="metadata && !canEditDraft && !assignmentsOpen" class="draft-readonly">{{ translate('admin.content_read_only') }}</span>
       <output v-if="busy">{{ translate('admin.working') }}</output>
@@ -634,6 +645,10 @@ onBeforeUnmount(() => { active = false })
         <span v-if="primaryAction === 'publish' && directPublishLanguage" id="draft-publish-language" :lang="directPublishLanguage.code" :dir="directPublishLanguage.direction">
           {{ directPublishLanguage.native_name }}
         </span>
+        <label v-if="primaryAction === 'publish' && !portalHome" class="publication-credit">
+          {{ translate('admin.public_publisher_name') }}
+          <input v-model="publicPublisherName" type="text" maxlength="120" :disabled="locked">
+        </label>
         <div class="admin-actions">
           <button
             v-if="primaryAction === 'publish'" ref="publishButton" type="button" class="admin-primary" :disabled="locked"

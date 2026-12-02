@@ -10,7 +10,7 @@ const props = defineProps<{
   order: HomeSectionOrder
   language: string
   direction: 'ltr' | 'rtl'
-  translate: (key: HomeSectionName | 'empty') => string
+  translate: (key: HomeSectionName | 'empty' | 'published_label' | 'event_date') => string
   preview?: boolean
 }>()
 
@@ -31,6 +31,8 @@ const sectionCards = computed(() => sectionsInOrder.value.map(section => ({
     href: contentPath(section.namespace, item.language, item.slug),
     excerpt: markdownDescription(contentBody(item)),
     date: section.namespace === 'events' ? eventDate(item) : null,
+    publishedAt: item.published_at,
+    publisher: item.public_publisher_name,
   })),
 })))
 </script>
@@ -44,8 +46,11 @@ const sectionCards = computed(() => sectionsInOrder.value.map(section => ({
     </h2>
     <ul v-if="section.cards.length" class="home-cards" :lang="language" :dir="direction">
       <li v-for="card in section.cards" :key="card.id" class="home-card">
-        <time v-if="card.date" :datetime="card.date.value">{{ card.date.label }}</time>
+        <span v-if="card.date" class="event-date">{{ translate('event_date') }} · <time :datetime="card.date.value">{{ card.date.label }}</time></span>
         <h3><NuxtLink :to="card.href" :target="preview ? '_blank' : undefined">{{ card.title }}</NuxtLink></h3>
+        <PublicationDetails
+          :datetime="card.publishedAt" :name="card.publisher" :language="language" :label="translate('published_label')"
+        />
         <p v-if="card.excerpt">{{ card.excerpt }}</p>
       </li>
     </ul>
@@ -73,7 +78,7 @@ const sectionCards = computed(() => sectionsInOrder.value.map(section => ({
   overflow-wrap: anywhere;
 }
 .home-card h3 { margin: 0; line-height: 1.3; font-size: 1.35rem; }
-.home-card time { display: block; margin-block-end: .35rem; color: var(--public-muted); }
+.event-date { display: block; margin-block-end: .35rem; color: var(--public-muted); }
 .home-card p {
   display: -webkit-box;
   -webkit-box-orient: vertical;

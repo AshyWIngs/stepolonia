@@ -9,6 +9,7 @@ import (
 	"github.com/danielgtaylor/huma/v2"
 	"stepolonia/apps/api/internal/content"
 	"stepolonia/apps/api/internal/identity"
+	"stepolonia/apps/api/internal/publication"
 )
 
 const (
@@ -21,7 +22,7 @@ const (
 var listDraftsRoute = route{
 	kind: fullKind, method: http.MethodGet, operationID: listDraftsOperation,
 	summary: "List accessible content drafts", response: draftPageSchemaName,
-	description: "Requires a full session, current content.items.read permission and a verified draft database login. Item and title filters apply before pagination in ascending item UUID order. Search matches only projected titles. Lookup by item_id resolves an authorized summary with a readable title. The q and item_id filters are mutually exclusive.",
+	description: "Requires a full session, current content.items.read permission and a verified draft database login. Item, authorized title and publication time filters apply before pagination. Date filters match any current translation; sorting uses the latest matching translation. Without an explicit order drafts are sorted by item UUID. Lookup by item_id resolves an authorized summary with a readable title and cannot be combined with filters.",
 }
 
 func (h *handler) serveDraftList(w http.ResponseWriter, r *http.Request, target routeTarget, ip string) {
@@ -72,8 +73,20 @@ func parseDraftListQuery(raw string) (identity.DraftListQuery, error) {
 		}
 		query.ItemID = ids[0]
 	}
+	for _, key := range []string{publication.FromQuery, publication.BeforeQuery, publication.SortQuery} {
+		if entries, ok := values[key]; ok && (query.ItemID != "" || len(entries) != 1 || entries[0] == "") {
+			return query, identity.ErrValidation
+		}
+	}
+	query.Publication, err = publication.ParseWindow(values.Get(publication.FromQuery), values.Get(publication.BeforeQuery), values.Get(publication.SortQuery))
+	if err != nil {
+		return query, identity.ErrValidation
+	}
 	values.Del(draftTitleQuery)
 	values.Del(itemIDField)
+	values.Del(publication.FromQuery)
+	values.Del(publication.BeforeQuery)
+	values.Del(publication.SortQuery)
 	query.Limit, query.Offset, err = boundedPage(values.Encode(), identity.DefaultDraftPageLimit, identity.MaxDraftPageLimit, identity.MaxDraftPageOffset)
 	return query, err
 }
@@ -94,6 +107,14 @@ func draftListSchemas() map[string]*huma.Schema {
 			Type: huma.TypeArray, MaxItems: intPointer(content.MaxDraftLocales), UniqueItems: true,
 			Description: "Locales with a currently visible public translation, in locale-code order. Omitted when there is no public translation.",
 			Items:       &huma.Schema{Type: huma.TypeString},
+		},
+		"published_translations": {
+			Type: huma.TypeObject, MaxProperties: intPointer(content.MaxDraftLocales),
+			Description: "Current published translations keyed by language. Only the private drafting API includes the publisher account.",
+			AdditionalProperties: closedObjectSchema("Publication time and known publisher account of one visible translation.", map[string]*huma.Schema{
+				"published_at":    {Type: huma.TypeString, Format: "date-time", Description: "Timestamp of the translation or its legacy snapshot."},
+				"publisher_login": {Type: huma.TypeString, Description: "Installation account that published this translation. Omitted for older releases without publisher metadata."},
+			}, []string{"published_at"}, nil),
 		},
 	}, []string{itemIDField, typeIDField, schemaNoField, draftVersionField}, example)
 	page := privatePageSchema("Page of authorized draft summaries. next_offset is null when there is no following page within the supported range.",

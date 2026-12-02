@@ -1,6 +1,7 @@
 import { isManagedImage } from './markdown-urls'
 import { AdminContentError, administrationRequest, checkedAdministrationResponse } from './admin-request'
 import type { HomeSectionName } from './portal-home'
+import type { PublicationFilters } from './publication-filters'
 
 export interface CollectionChoice {
   type_id: string
@@ -23,6 +24,7 @@ export interface DraftSummary {
   version: string
   titles?: Record<string, string>
   published_locales?: string[]
+  published_translations?: Record<string, { published_at: string, publisher_login?: string }>
   publication_id?: string
 }
 
@@ -68,7 +70,7 @@ export interface EditorMetadata {
   version: string
   fields: EditorField[]
   actions: { shared_ready: boolean, ready: boolean, publish: boolean, unpublish: boolean, adopt: boolean }
-  published: { language: string, canonical_url: string }[]
+  published: { language: string, canonical_url: string, published_at: string, publisher_login?: string }[]
   ready_locales: string[]
   home_curation_locks?: Record<string, HomeSectionName[]>
 }
@@ -132,8 +134,12 @@ export function listCollections(offset = 0) {
   return administrationRequest<ContentPage<CollectionChoice>>(`${collectionsPath}?offset=${offset}`)
 }
 
-export function listDrafts(type: string, offset = 0) {
-  return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?offset=${offset}`)
+export function listDrafts(type: string, offset = 0, filters: PublicationFilters = {}) {
+  const params = new URLSearchParams({ offset: String(offset) })
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value)
+  }
+  return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?${params}`)
 }
 
 export async function readPortalHomeItem(): Promise<string | undefined> {
@@ -181,7 +187,7 @@ export function commandDraft(
   draft: DraftSummary,
   action: DraftCommand,
   csrf: string,
-  input: { locale?: string, intended_locales?: string[], schema_no?: string, allocate_slug?: boolean } = {},
+  input: { locale?: string, intended_locales?: string[], schema_no?: string, allocate_slug?: boolean, public_publisher_name?: string } = {},
 ) {
   return administrationRequest<DraftSummary>(`${draftPath(type, draft.item_id)}/${action}`, csrf, 'POST', {
     expected_version: draft.version,

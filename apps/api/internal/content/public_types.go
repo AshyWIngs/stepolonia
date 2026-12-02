@@ -2,11 +2,16 @@ package content
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
+	"stepolonia/apps/api/internal/publication"
 )
 
-type Page struct{ Limit, Offset int }
+type Page struct {
+	Limit, Offset int
+	Publication   publication.Window
+}
 type Language struct{ Code, Name, NativeName, Direction string }
 
 // PublicFieldValue preserves exact integer and decimal codecs and boolean JSON types.
@@ -45,21 +50,23 @@ type PublicRelation struct {
 	Targets  []PublicTarget `json:"targets" minItems:"1" maxItems:"1" nullable:"false" doc:"Published target in the source language. Exactly one target is exposed for each returned relation."`
 }
 type PublicItem struct {
-	ItemID        string                      `json:"item_id" format:"uuid" doc:"Stable item UUID shared by all translations."`
-	TypeKey       string                      `json:"type_key" doc:"Public collection key from the Registry." example:"article"`
-	SchemaNo      string                      `json:"schema_no" pattern:"^[1-9][0-9]*$" doc:"Pinned Registry schema version as a positive base-10 string, preserving int64 precision." example:"1"`
-	PublicationID string                      `json:"publication_id" format:"uuid" doc:"UUID of the immutable publication supplying this response."`
-	Language      string                      `json:"language" doc:"Normalized BCP 47 content language. Only published translations in active languages are exposed." example:"pl"`
-	Slug          string                      `json:"slug" doc:"Current canonical slug in this language."`
-	CanonicalURL  string                      `json:"canonical_url" doc:"Relative public website path, including language and route namespace."`
-	Translations  []PublicTranslation         `json:"translations" nullable:"false" doc:"Available published translations, including the current language, ordered by language code. Empty arrays are serialized as []."`
-	Shared        map[string]PublicFieldValue `json:"shared" doc:"Public scalar values shared across languages, keyed by pinned Registry field key. Absent optional values have no entry. An empty map is {}."`
-	Localized     map[string]PublicFieldValue `json:"localized" doc:"Public scalar values for this exact language, keyed by pinned Registry field key. No language fallback. Absent optional values have no entry."`
-	Relations     []PublicRelation            `json:"relations" nullable:"false" doc:"Public relations with a published target in this language, ordered by field key. Unavailable targets are omitted. Empty arrays are serialized as []."`
-	FieldLabels   map[string]string           `json:"field_labels,omitempty" doc:"Detail only. Nonblank labels copied from the sealed publication for returned public values and relations in this exact language."`
+	ItemID              string                      `json:"item_id" format:"uuid" doc:"Stable item UUID shared by all translations."`
+	TypeKey             string                      `json:"type_key" doc:"Public collection key from the Registry." example:"article"`
+	SchemaNo            string                      `json:"schema_no" pattern:"^[1-9][0-9]*$" doc:"Pinned Registry schema version as a positive base-10 string, preserving int64 precision." example:"1"`
+	PublicationID       string                      `json:"publication_id" format:"uuid" doc:"UUID of the immutable publication supplying this response."`
+	PublishedAt         time.Time                   `json:"published_at" doc:"Publication timestamp of this translation. For older snapshots the snapshot timestamp is used."`
+	PublicPublisherName string                      `json:"public_publisher_name,omitempty" maxLength:"120" doc:"Optional public credit explicitly entered for this translation. Private account data is excluded."`
+	Language            string                      `json:"language" doc:"Normalized BCP 47 content language. Only published translations in active languages are exposed." example:"pl"`
+	Slug                string                      `json:"slug" doc:"Current canonical slug in this language."`
+	CanonicalURL        string                      `json:"canonical_url" doc:"Relative public website path, including language and route namespace."`
+	Translations        []PublicTranslation         `json:"translations" nullable:"false" doc:"Available published translations, including the current language, ordered by language code. Empty arrays are serialized as []."`
+	Shared              map[string]PublicFieldValue `json:"shared" doc:"Public scalar values shared across languages, keyed by pinned Registry field key. Absent optional values have no entry. An empty map is {}."`
+	Localized           map[string]PublicFieldValue `json:"localized" doc:"Public scalar values for this exact language, keyed by pinned Registry field key. No language fallback. Absent optional values have no entry."`
+	Relations           []PublicRelation            `json:"relations" nullable:"false" doc:"Public relations with a published target in this language, ordered by field key. Unavailable targets are omitted. Empty arrays are serialized as []."`
+	FieldLabels         map[string]string           `json:"field_labels,omitempty" doc:"Detail only. Nonblank labels copied from the sealed publication for returned public values and relations in this exact language."`
 }
 type PublicPage struct {
-	Items      []PublicItem `json:"items" nullable:"false" doc:"Published items ordered by publication time descending, then item UUID descending. An empty collection is []."`
+	Items      []PublicItem `json:"items" nullable:"false" doc:"Published items ordered by the requested publication timestamp direction, then item UUID. An empty collection is []."`
 	NextOffset *int         `json:"next_offset" doc:"Offset for the next page, or null when no further page is available within the maximum offset of 10000."`
 }
 type Resolution struct {

@@ -33,7 +33,7 @@ export interface paths {
         };
         /**
          * List published collection content
-         * @description Lists public published items in an active content language, ordered by publication time descending and then item UUID descending. language is required. limit defaults to 20 and offset to zero. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Private fields are excluded before pagination. Unknown, repeated and empty query parameters return 400. No session is required.
+         * @description Lists public published items in an active content language. The optional publication time window and order apply before pagination. The default order is newest first. Equal timestamps are ordered by item UUID descending. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Unknown, repeated and empty query parameters return 400. No session is required.
          */
         get: operations["listContent"];
         put?: never;
@@ -338,6 +338,8 @@ export interface components {
          *       "type_key": "article",
          *       "schema_no": "1",
          *       "publication_id": "22222222-2222-4222-8222-222222222222",
+         *       "published_at": "2026-12-01T10:30:00Z",
+         *       "public_publisher_name": "Redakcja Stepolonii",
          *       "language": "pl",
          *       "slug": "welcome-to-stepolonia",
          *       "canonical_url": "/pl/articles/welcome-to-stepolonia",
@@ -459,11 +461,18 @@ export interface components {
                     value: boolean;
                 };
             };
+            /** @description Optional public credit explicitly entered for this translation. Private account data is excluded. */
+            public_publisher_name?: string;
             /**
              * Format: uuid
              * @description UUID of the immutable publication supplying this response.
              */
             publication_id: string;
+            /**
+             * Format: date-time
+             * @description Publication timestamp of this translation. For older snapshots the snapshot timestamp is used.
+             */
+            published_at: string;
             /** @description Public relations with a published target in this language, ordered by field key. Unavailable targets are omitted. Empty arrays are serialized as []. */
             relations: components["schemas"]["PublicRelation"][];
             /**
@@ -566,6 +575,8 @@ export interface components {
          *           "type_key": "article",
          *           "schema_no": "1",
          *           "publication_id": "22222222-2222-4222-8222-222222222222",
+         *           "published_at": "2026-12-01T10:30:00Z",
+         *           "public_publisher_name": "Redakcja Stepolonii",
          *           "language": "pl",
          *           "slug": "welcome-to-stepolonia",
          *           "canonical_url": "/pl/articles/welcome-to-stepolonia",
@@ -598,7 +609,7 @@ export interface components {
          *     }
          */
         PublicPage: {
-            /** @description Published items ordered by publication time descending, then item UUID descending. An empty collection is []. */
+            /** @description Published items ordered by the requested publication timestamp direction, then item UUID. An empty collection is []. */
             items: components["schemas"]["PublicItem"][];
             /**
              * Format: int64
@@ -850,6 +861,12 @@ export interface operations {
                 limit?: number;
                 /** @description Number of ordered items to skip. Follow next_offset for subsequent pages. Defaults to zero. */
                 offset?: number;
+                /** @description Inclusive publication timestamp in RFC 3339 with a UTC offset. */
+                published_from?: string;
+                /** @description Exclusive publication timestamp in RFC 3339 with a UTC offset. */
+                published_before?: string;
+                /** @description newest (the default) or oldest. */
+                publication_order?: string;
             };
             header?: never;
             path: {

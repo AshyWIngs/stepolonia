@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"stepolonia/apps/api/internal/identity"
 )
 
 const lastListedDraft = "b1000000-0000-4000-8000-000000000006"
@@ -139,12 +141,13 @@ func assertDraftTitleLookup(t *testing.T, read func(string) []draftPresentationR
 }
 
 type draftPresentationResponse struct {
-	ItemID           string            `json:"item_id"`
-	TypeID           string            `json:"type_id"`
-	Schema           string            `json:"schema_no"`
-	Version          string            `json:"version"`
-	Titles           map[string]string `json:"titles"`
-	PublishedLocales []string          `json:"published_locales"`
+	ItemID                string                               `json:"item_id"`
+	TypeID                string                               `json:"type_id"`
+	Schema                string                               `json:"schema_no"`
+	Version               string                               `json:"version"`
+	Titles                map[string]string                    `json:"titles"`
+	PublishedLocales      []string                             `json:"published_locales"`
+	PublishedTranslations map[string]identity.DraftPublication `json:"published_translations"`
 }
 
 func assertDraftPresentation(t *testing.T, items map[string]draftPresentationResponse, assigned, unassigned string, published []string) {
@@ -153,7 +156,8 @@ func assertDraftPresentation(t *testing.T, items map[string]draftPresentationRes
 	hidden, hasUnassigned := items[unassigned]
 	wantTitles := map[string]string{"pl": editorialTitle, "en": strings.Repeat("ą", 256)}
 	if !hasAssigned || !hasUnassigned || !reflect.DeepEqual(shown.Titles, wantTitles) ||
-		!reflect.DeepEqual(shown.PublishedLocales, published) || hidden.Titles != nil || hidden.PublishedLocales != nil {
+		!reflect.DeepEqual(shown.PublishedLocales, published) || hidden.Titles != nil || hidden.PublishedLocales != nil ||
+		len(shown.PublishedTranslations) != len(published) || len(hidden.PublishedTranslations) != 0 {
 		t.Fatal("draft presentation did not preserve field scope and active publication visibility")
 	}
 }

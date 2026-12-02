@@ -20,6 +20,7 @@ func Provider(db *sql.DB) (*goose.Provider, error) {
 		{initialSettingsMigration, initialCatalogPattern},
 		{homePreviewMigration, homePreviewCatalog},
 		{homeCurationMigration, homeCurationCatalog},
+		{publicationMetadataMigration, publicationMetadataCatalog},
 	} {
 		assembled, err := withUICatalog(files, source.migration, source.catalogs)
 		if err != nil {
@@ -31,15 +32,17 @@ func Provider(db *sql.DB) (*goose.Provider, error) {
 }
 
 const (
-	initialSettingsMigration = "00007_initial_site_settings.sql"
-	initialCatalogPattern    = "ui_catalogs/*.txt"
-	homePreviewMigration     = "00010_portal_home_preview_catalog.sql"
-	homePreviewCatalog       = "ui_catalogs/updates/portal_home_preview.txt"
-	homeCurationMigration    = "00013_portal_home_curation_catalog.sql"
-	homeCurationCatalog      = "ui_catalogs/updates/portal_home_curation.txt"
-	uiCatalogMarker          = "<embedded UI catalog>"
-	uiCatalogUpdateMarker    = "-- <embedded UI catalog update>"
-	uiCatalogUpdateSQL       = "ui_catalogs/updates/apply.sql"
+	initialSettingsMigration     = "00007_initial_site_settings.sql"
+	initialCatalogPattern        = "ui_catalogs/*.txt"
+	homePreviewMigration         = "00010_portal_home_preview_catalog.sql"
+	homePreviewCatalog           = "ui_catalogs/updates/portal_home_preview.txt"
+	homeCurationMigration        = "00013_portal_home_curation_catalog.sql"
+	homeCurationCatalog          = "ui_catalogs/updates/portal_home_curation.txt"
+	publicationMetadataMigration = "00014_content_publication_metadata.sql"
+	publicationMetadataCatalog   = "ui_catalogs/updates/content_publication_metadata.txt"
+	uiCatalogMarker              = "<embedded UI catalog>"
+	uiCatalogUpdateMarker        = "-- <embedded UI catalog update>"
+	uiCatalogUpdateSQL           = "ui_catalogs/updates/apply.sql"
 )
 
 func withUICatalog(files fs.FS, migration, pattern string) (fs.FS, error) {

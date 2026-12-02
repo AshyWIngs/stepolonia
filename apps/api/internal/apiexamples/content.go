@@ -4,6 +4,7 @@ package apiexamples
 import (
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"stepolonia/apps/api/internal/content"
 )
@@ -21,8 +22,10 @@ func Article() content.PublicItem {
 	return localizedItem(content.PublicItem{
 		ItemID:  "11111111-1111-4111-8111-111111111111",
 		TypeKey: "article", SchemaNo: "1",
-		PublicationID: "22222222-2222-4222-8222-222222222222",
-		Language:      "pl", Slug: "welcome-to-stepolonia",
+		PublicationID:       "22222222-2222-4222-8222-222222222222",
+		PublishedAt:         time.Date(2026, 12, 1, 10, 30, 0, 0, time.UTC),
+		PublicPublisherName: "Redakcja Stepolonii",
+		Language:            "pl", Slug: "welcome-to-stepolonia",
 		Shared: map[string]content.PublicFieldValue{}, Relations: []content.PublicRelation{},
 	}, articleRouteNamespace, "Polska społeczność w Kazachstanie", "Historie polskiej społeczności i zapowiedzi **wydarzeń**.")
 }
@@ -34,6 +37,7 @@ func SecondArticle() content.PublicItem {
 		ItemID:  "88888888-8888-4888-8888-888888888888",
 		TypeKey: article.TypeKey, SchemaNo: article.SchemaNo,
 		PublicationID: "99999999-9999-4999-8999-999999999999",
+		PublishedAt:   time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC),
 		Language:      article.Language, Slug: "community-news",
 		Shared: map[string]content.PublicFieldValue{}, Relations: []content.PublicRelation{},
 	}, articleRouteNamespace, "Aktualności społeczności", "Przeczytaj najnowsze wiadomości z naszej społeczności.")
@@ -46,6 +50,7 @@ func Event() content.PublicItem {
 		ItemID:  "44444444-4444-4444-8444-444444444444",
 		TypeKey: "event", SchemaNo: article.SchemaNo,
 		PublicationID: "55555555-5555-4555-8555-555555555555",
+		PublishedAt:   time.Date(2026, 12, 1, 13, 0, 0, 0, time.UTC),
 		Language:      article.Language, Slug: "community-meetup",
 		Shared: map[string]content.PublicFieldValue{
 			eventFeaturedField: {Kind: "boolean", Value: json.RawMessage(`true`)},

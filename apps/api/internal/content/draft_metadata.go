@@ -42,15 +42,20 @@ func (DraftFieldMetadata) TransformSchema(_ huma.Registry, schema *huma.Schema) 
 }
 
 type DraftMetadata struct {
-	ItemID            string               `json:"item_id"`
-	SchemaNo          int64                `json:"schema_no,string"`
-	Version           int64                `json:"version,string"`
-	CurrentSchemaNo   int64                `json:"current_schema_no,string"`
-	Fields            []DraftFieldMetadata `json:"fields"`
-	Actions           DraftActions         `json:"actions"`
-	Published         []PublicTranslation  `json:"published"`
-	ReadyLocales      []string             `json:"ready_locales"`
-	HomeCurationLocks map[string][]string  `json:"home_curation_locks,omitempty" doc:"Homepage sections that cannot be edited in a content language. Values use the articles or events namespace."`
+	ItemID            string                      `json:"item_id"`
+	SchemaNo          int64                       `json:"schema_no,string"`
+	Version           int64                       `json:"version,string"`
+	CurrentSchemaNo   int64                       `json:"current_schema_no,string"`
+	Fields            []DraftFieldMetadata        `json:"fields"`
+	Actions           DraftActions                `json:"actions"`
+	Published         []DraftPublishedTranslation `json:"published"`
+	ReadyLocales      []string                    `json:"ready_locales"`
+	HomeCurationLocks map[string][]string         `json:"home_curation_locks,omitempty" doc:"Homepage sections that cannot be edited in a content language. Values use the articles or events namespace."`
+}
+
+type DraftPublishedTranslation struct {
+	PublicTranslation
+	identity.DraftPublication
 }
 
 type DraftActions struct {
@@ -210,24 +215,27 @@ func optionalItemAccess(ctx context.Context, tx *sql.Tx, session identity.Sessio
 	return access, err
 }
 
-func readDraftPublicationLinks(ctx context.Context, tx *sql.Tx, itemID string) ([]PublicTranslation, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT l.locale_code,l.slug,t.route_namespace
+func readDraftPublicationLinks(ctx context.Context, tx *sql.Tx, itemID string) ([]DraftPublishedTranslation, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT l.locale_code,l.slug,t.route_namespace,
+ coalesce(l.published_at,p.published_at),coalesce(u.login_key,'')
  FROM public.content_items i JOIN public.content_types t ON t.id=i.type_id
  JOIN public.content_publications p ON p.id=i.published_id AND p.item_id=i.id AND p.sealed
  JOIN public.content_publication_locales l ON l.publication_id=p.id
  JOIN public.languages lang ON lang.code=l.locale_code AND lang.is_enabled AND lang.generation=l.locale_generation
+ LEFT JOIN public.users u ON u.id=l.publisher_id
  WHERE i.id=$1 ORDER BY l.locale_code`, itemID)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	out := []PublicTranslation{}
+	out := []DraftPublishedTranslation{}
 	for rows.Next() {
-		var translation PublicTranslation
+		var translation DraftPublishedTranslation
 		var namespace string
-		if err := rows.Scan(&translation.Language, &translation.Slug, &namespace); err != nil {
+		if err := rows.Scan(&translation.Language, &translation.Slug, &namespace, &translation.PublishedAt, &translation.PublisherLogin); err != nil {
 			return nil, err
 		}
+		translation.PublishedAt = translation.PublishedAt.UTC()
 		translation.CanonicalURL = publicPath(translation.Language, namespace, translation.Slug)
 		out = append(out, translation)
 	}

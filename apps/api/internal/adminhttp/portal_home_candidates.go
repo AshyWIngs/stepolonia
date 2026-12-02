@@ -6,6 +6,7 @@ import (
 
 	"github.com/danielgtaylor/huma/v2"
 	"stepolonia/apps/api/internal/identity"
+	"stepolonia/apps/api/internal/publication"
 )
 
 const (
@@ -59,6 +60,9 @@ func parsePortalHomeCandidatesQuery(raw string) (section, locale string, query i
 	values.Del(portalHomeSectionQuery)
 	values.Del(portalHomeLanguageQuery)
 	query, err = parseDraftListQuery(values.Encode())
+	if err == nil && query.Publication != (publication.Window{}) {
+		err = identity.ErrValidation
+	}
 	return section, locale, query, err
 }
 
