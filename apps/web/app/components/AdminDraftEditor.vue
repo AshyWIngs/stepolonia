@@ -2,7 +2,7 @@
 import { AdminContentError } from '~/utils/admin-request'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { components } from '@stepolonia/sdk'
-import { commandDraft, readDraft, saveDraft, uploadContentImage } from '~/utils/admin-content'
+import { commandDraft, publicationOutcomeUnknown, readDraft, saveDraft, uploadContentImage } from '~/utils/admin-content'
 import type { DraftCommand, DraftDisplayTitle, DraftSummary, EditableDraft, EditorMetadata } from '~/utils/admin-content'
 import { draftPatch, ownValue } from '~/utils/draft-edit-buffer'
 import { homePath } from '~/utils/public-content'
@@ -353,10 +353,6 @@ async function reconcileCandidate() {
   if (active) await preservePublicationChoices(refresh).catch(() => { markPublicationStale() })
 }
 
-function publicationOutcomeUnknown(error: unknown) {
-  return !(error instanceof AdminContentError) || error.status >= 500 || error.status === 408
-}
-
 function requirePublicationReload(message: 'admin.content_publication_unknown' | 'admin.content_publication_reload_links', languages: string[] | null = null) {
   confirmation.value = null
   failure.value = message
@@ -573,8 +569,10 @@ onBeforeUnmount(() => { active = false })
     </header>
     <PortalHomeDraftPreview v-if="homePreview" v-bind="homePreview" :translate="translate" @close="closeHomePreview" />
     <p v-if="failure && !confirmation" ref="errorNotice" tabindex="-1" role="alert" class="draft-error">{{ translate(failure) }}</p>
-    <button v-if="conflict || publishedChecksMissing || (!draft && failure)" type="button" class="admin-secondary draft-reload" :disabled="busy || confirmation !== null"
-      @click="draftDirty ? ask('reload') : run(publishedChecksMissing ? () => preservePublicationChoices(refresh) : refresh)">
+    <button
+      v-if="conflict || publishedChecksMissing || (!draft && failure)" type="button" class="admin-secondary draft-reload" :disabled="busy || confirmation !== null"
+      @click="draftDirty ? ask('reload') : run(publishedChecksMissing ? () => preservePublicationChoices(refresh) : refresh)"
+    >
       {{ translate('admin.content_reload') }}
     </button>
     <AdminConfirmationDialog

@@ -3,6 +3,10 @@ import { AdminContentError, administrationRequest, checkedAdministrationResponse
 import type { HomeSectionName } from './portal-home'
 import type { PublicationFilters } from './publication-filters'
 
+export function publicationOutcomeUnknown(error: unknown) {
+  return !(error instanceof AdminContentError) || error.status >= 500 || error.status === 408
+}
+
 export interface CollectionChoice {
   type_id: string
   type_key: string
