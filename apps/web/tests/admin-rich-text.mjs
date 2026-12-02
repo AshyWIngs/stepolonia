@@ -19,8 +19,9 @@ function serveWorkshopImage(context) {
   }))
 }
 
-async function selectTypedText(field, text) {
-  for (let index = 0; index < text.length; index++) await field.press('Shift+ArrowLeft')
+async function selectTypedLine(field) {
+  const mac = await field.evaluate(element => element.ownerDocument.defaultView.navigator.platform.startsWith('Mac'))
+  await field.press(mac ? 'Meta+Shift+ArrowLeft' : 'Shift+Home')
 }
 
 async function workshopPhoto(page) {
@@ -109,7 +110,7 @@ export async function formatArticle(page, field) {
   await field.press('ArrowRight')
   await field.press('Enter')
   await page.keyboard.insertText(linkText)
-  await selectTypedText(field, linkText)
+  await selectTypedLine(field)
   await toolbar.getByRole('button', { name: 'Link', exact: true }).click()
   const link = page.getByRole('dialog', { name: 'Link', exact: true })
   assert.equal(await link.getByLabel('Link text', { exact: true }).inputValue(), linkText)
