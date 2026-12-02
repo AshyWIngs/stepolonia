@@ -229,6 +229,7 @@ const (
 	sharedReadyCommand = "ready-shared"
 	localeReadyCommand = "ready"
 	publishCommand     = "publish"
+	unpublishCommand   = "unpublish"
 	sharedReadyBody    = `{"expected_version":"2","schema_no":"1"}`
 	localeReadyBody    = `{"expected_version":"3","schema_no":"1","locale":"pl"}`
 	publishBody        = `{"expected_version":"4","schema_no":"1","intended_locales":["pl"]}`

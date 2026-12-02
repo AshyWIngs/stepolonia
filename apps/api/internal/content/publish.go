@@ -244,10 +244,9 @@ func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, sch
 		}
 		candidate.Locales[locale] = local
 	}
-	for locale := range candidate.Locales {
-		if !seen[locale] && (candidate.PreviousSharedSeq != state.SharedSeq || candidate.PreviousSchema != state.SchemaNo) {
-			return problem(Conflict, notReadyCode)
-		}
+	retained := len(candidate.Locales) > len(seen)
+	if retained && (candidate.PreviousSharedSeq != state.SharedSeq || candidate.PreviousSchema != state.SchemaNo) {
+		return problem(Conflict, notReadyCode)
 	}
 	return nil
 }

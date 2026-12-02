@@ -2,6 +2,7 @@ package adminintegration
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/url"
@@ -15,8 +16,7 @@ import (
 
 func TestAdminPublicationMetadataHTTPSIntegration(t *testing.T) {
 	f := newPublicationFixture(t, publicationArticleType, publicationArticlesNamespace)
-	_, err := f.owner.Exec("UPDATE public.languages SET is_enabled=true WHERE code=$1", "en")
-	requireNoError(t, err)
+	enableEnglishPublication(t, f)
 	first := f.prepareDraft(t)
 	path := draftHTTPPrefix + f.typeKey + "/" + first
 	const englishPatch = `{"expected_version":"5","schema_no":"1","anonymous_by_locale":{"en":true},"locales":{"en":{"values":{
@@ -54,41 +54,49 @@ WHERE u.login_key=$1`, fixtureDraftCreatorLogin).Scan(&roleID))
 
 func TestAdminUnpublishedTranslationAnonymityHTTPSIntegration(t *testing.T) {
 	f := newPublicationFixture(t, publicationArticleType, publicationArticlesNamespace)
-	_, err := f.owner.Exec("UPDATE public.languages SET is_enabled=true WHERE code=$1", "en")
-	requireNoError(t, err)
+	enableEnglishPublication(t, f)
 	item := f.prepareDraft(t)
 	path := draftHTTPPrefix + f.typeKey + "/" + item
 	// The creator withholds their identity on Polish before either translation has been published.
 	sendDraftPatch(t, f.server, f.author.Token, draftHTTPRequest{path, `{"expected_version":"2","schema_no":"1","anonymous_by_locale":{"pl":true},"locales":{"en":{"values":{
     "title":{"kind":"string","value":"Private workshop"},"slug":{"kind":"string","value":"private-workshop"},"body":{"kind":"markdown","value":"Workshop notes."}}}}}`, f.author.CSRF, http.StatusOK})
-	f.command(t, f.author, item, sharedReadyCommand, `{"expected_version":"3","schema_no":"1"}`, http.StatusOK)
+	f.command(t, f.author, item, sharedReadyCommand, translationCommandVersion(3), http.StatusOK)
 	f.command(t, f.author, item, localeReadyCommand, `{"expected_version":"4","schema_no":"1","locale":"en"}`, http.StatusOK)
 	named := `{"expected_version":"5","schema_no":"1","intended_locales":["en"]}`
 	denied := f.command(t, f.publisher, item, publishCommand, named, http.StatusConflict)
 	if !strings.Contains(denied, "translation_anonymity_conflict") {
 		t.Fatal("unpublished sibling anonymity could be bypassed")
 	}
-	readPublicEndpoint(t, f, "/api/v1/content/article/private-workshop?language=en", http.StatusNotFound)
+	const englishPath = "/api/v1/content/article/private-workshop?language=en"
+	readPublicEndpoint(t, f, englishPath, http.StatusNotFound)
 	f.command(t, f.publisher, item, publishCommand, `{"expected_version":"5","schema_no":"1","intended_locales":["en"],"anonymous_by_locale":{"en":true}}`, http.StatusOK)
-	body := readPublicEndpoint(t, f, "/api/v1/content/article/private-workshop?language=en", http.StatusOK)
+	body := readPublicEndpoint(t, f, englishPath, http.StatusOK)
 	if strings.Contains(body, fixtureDraftCreatorLogin) || strings.Contains(body, "profile_id") {
 		t.Fatal("private creator or profile exposed")
 	}
 	// After removal, publishing starts from an empty candidate. The Polish draft still protects the material.
-	var moderatorRole string
-	requireNoError(t, f.owner.QueryRow("SELECT role_id::text FROM public.role_grants WHERE id=$1", f.publisherGrant).Scan(&moderatorRole))
-	grantPublicationFields(t, f.owner, moderatorRole, f.typeID, "content.items.unpublish", bootstrapAny)
-	f.command(t, f.publisher, item, "unpublish", `{"expected_version":"6","schema_no":"1"}`, http.StatusOK)
+	grantFixtureUnpublish(t, f)
+	f.command(t, f.publisher, item, unpublishCommand, translationCommandVersion(6), http.StatusOK)
 	sendDraftPatch(t, f.server, f.author.Token, draftHTTPRequest{path, `{"expected_version":"7","schema_no":"1","anonymous_by_locale":{"en":false}}`, f.author.CSRF, http.StatusOK})
-	f.command(t, f.author, item, sharedReadyCommand, `{"expected_version":"8","schema_no":"1"}`, http.StatusOK)
+	f.command(t, f.author, item, sharedReadyCommand, translationCommandVersion(8), http.StatusOK)
 	f.command(t, f.author, item, localeReadyCommand, `{"expected_version":"9","schema_no":"1","locale":"en"}`, http.StatusOK)
 	f.command(t, f.publisher, item, publishCommand, `{"expected_version":"10","schema_no":"1","intended_locales":["en"]}`, http.StatusConflict)
 	sendDraftPatch(t, f.server, f.author.Token, draftHTTPRequest{path, `{"expected_version":"10","schema_no":"1","anonymous_by_locale":{"pl":false}}`, f.author.CSRF, http.StatusOK})
 	f.command(t, f.publisher, item, publishCommand, `{"expected_version":"11","schema_no":"1","intended_locales":["en"]}`, http.StatusOK)
-	body = readPublicEndpoint(t, f, "/api/v1/content/article/private-workshop?language=en", http.StatusOK)
+	body = readPublicEndpoint(t, f, englishPath, http.StatusOK)
 	if !strings.Contains(body, fixtureDraftCreatorLogin) {
 		t.Fatal("explicit creator consent did not enable attribution")
 	}
+}
+
+func enableEnglishPublication(t *testing.T, f publicationFixture) {
+	t.Helper()
+	_, err := f.owner.Exec("UPDATE public.languages SET is_enabled=true WHERE code=$1", "en")
+	requireNoError(t, err)
+}
+
+func translationCommandVersion(expected int) string {
+	return fmt.Sprintf(`{"expected_version":"%d","schema_no":"1"}`, expected)
 }
 
 func verifyDraftPublicationDates(t *testing.T, f publicationFixture, first string, publishedAt time.Time) {
