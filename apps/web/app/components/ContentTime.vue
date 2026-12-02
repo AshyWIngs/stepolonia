@@ -9,5 +9,8 @@ const formatted = computed(() => clockReady.value ? localDate(props.datetime, pr
 </script>
 
 <template>
-  <span :lang="language"><template v-if="label && formatted">{{ label }} · </template><time :datetime="datetime">{{ formatted }}</time></span>
+  <span :lang="language">
+    <template v-if="label && formatted">{{ label }} · </template><time :datetime="datetime">{{ formatted }}</time>
+    <noscript>{{ label ? label + ' · ' : '' }}{{ datetime }}</noscript>
+  </span>
 </template>
