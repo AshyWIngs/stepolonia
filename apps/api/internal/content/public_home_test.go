@@ -26,6 +26,7 @@ func TestContentPublicHomeCurationIntegration(t *testing.T) {
 	events, err := s.CreateType(ctx, Actor{}, eventInput)
 	must(t, err)
 
+	earlier := publishHomeTestCard(t, s, articleType, "pl", "earlier-article")
 	oldest := publishHomeTestCard(t, s, articleType, "pl", "oldest-article")
 	second := publishHomeTestCard(t, s, articleType, "pl", "second-article")
 	latest := publishHomeTestCard(t, s, articleType, "pl", "latest-article")
@@ -39,14 +40,25 @@ func TestContentPublicHomeCurationIntegration(t *testing.T) {
 
 	checkPublicHomeCards(t, reader, "pl", eventsNamespace, articlesNamespace, latest.ItemID, second.ItemID, oldest.ItemID)
 	selected := []string{oldest.ItemID, otherLanguage.ItemID, second.ItemID}
-	storeHomeTestPublication(t, owner, item, schema, articleType, selected)
-	checkPublicHomeCards(t, reader, "pl", articlesNamespace, eventsNamespace, oldest.ItemID, second.ItemID)
+	storeHomeTestPublication(t, owner, item, schema, articleType, selected, "1")
+	checkPublicHomeCards(t, reader, "pl", articlesNamespace, eventsNamespace, oldest.ItemID)
+	storeHomeTestPublication(t, owner, item, schema, articleType, selected, "4")
+	checkPublicHomeCards(t, reader, "pl", articlesNamespace, eventsNamespace, oldest.ItemID, second.ItemID, latest.ItemID, earlier.ItemID)
 	checkPublicHomeCards(t, reader, "en", eventsNamespace, articlesNamespace, otherLanguage.ItemID)
 	assertPublicHomeHelpersHidden(t, reader)
 
 	_, err = s.Unpublish(ctx, Actor{}, oldest.ItemID, oldest.Version, oldest.SchemaNo)
 	must(t, err)
-	checkPublicHomeCards(t, reader, "pl", articlesNamespace, eventsNamespace, second.ItemID)
+	checkPublicHomeCards(t, reader, "pl", articlesNamespace, eventsNamespace, second.ItemID, latest.ItemID, earlier.ItemID)
+	newest := publishHomeTestCard(t, s, articleType, "pl", "new-article")
+	checkPublicHomeCards(t, reader, "pl", articlesNamespace, eventsNamespace, second.ItemID, newest.ItemID, latest.ItemID, earlier.ItemID)
+
+	_, err = owner.Exec(`UPDATE public.content_types SET public_date_enabled=false, public_author_enabled=false WHERE id=$1`, articleType)
+	must(t, err)
+	unpinned := []string{newest.ItemID, latest.ItemID, earlier.ItemID}
+	slices.Sort(unpinned)
+	slices.Reverse(unpinned)
+	checkPublicHomeCards(t, reader, "pl", articlesNamespace, eventsNamespace, append([]string{second.ItemID}, unpinned...)...)
 }
 
 func publishHomeTestCard(t *testing.T, s *Service, typeID, locale, slug string) DraftState {
@@ -59,6 +71,8 @@ func createHomeTestSchema(t *testing.T, s *Service, articleType, eventType strin
 	input := initialType()
 	input.Key, input.RouteNamespace = "portal_home", fixtureHomeNamespace
 	input.Fields = append(input.Fields,
+		Definition{Key: "home_articles_count", Kind: kindInteger, Scope: scopeLocalized, Visibility: visibilityPublic,
+			Config: json.RawMessage(`{"min":"1","max":"12"}`)},
 		Definition{Key: "home_sections_order", Kind: kindEnum, Scope: scopeLocalized, Visibility: visibilityPublic,
 			Config: json.RawMessage(`{"codes":["events_first","articles_first"]}`)},
 		Definition{Key: "home_articles_mode", Kind: kindEnum, Scope: scopeLocalized, Visibility: visibilityPublic,
@@ -79,7 +93,7 @@ func createHomeTestSchema(t *testing.T, s *Service, articleType, eventType strin
 
 // Seed the read boundary directly so a historically unavailable foreign-language
 // target can exercise projection without depending on the editor's validation.
-func storeHomeTestPublication(t *testing.T, db *sql.DB, item DraftState, schema TypeSchema, articleType string, selected []string) {
+func storeHomeTestPublication(t *testing.T, db *sql.DB, item DraftState, schema TypeSchema, articleType string, selected []string, count string) {
 	t.Helper()
 	ctx := context.Background()
 	tx, err := db.BeginTx(ctx, nil)
@@ -102,6 +116,8 @@ func storeHomeTestPublication(t *testing.T, db *sql.DB, item DraftState, schema 
 		"title": json.RawMessage(`"Polskie historie"`), "slug": json.RawMessage(`"public-home"`), "body": json.RawMessage(`"Witamy w portalu."`),
 		"home_sections_order": json.RawMessage(`"articles_first"`), "home_articles_mode": manual, "home_events_mode": manual,
 	}
+	values["home_articles_count"], err = json.Marshal(count)
+	must(t, err)
 	id, err := storePublication(ctx, tx, item, schema, publicationCandidate{
 		Shared: map[string]json.RawMessage{},
 		Locales: map[string]publicationLocale{"pl": {
@@ -131,8 +147,8 @@ func checkPublicHomeCards(t *testing.T, reader *PublicReader, locale, first, sec
 				returned = append(returned, item.ItemID)
 			}
 		}
-		if home.Intro != nil && section.Namespace == eventsNamespace && len(section.Items) != 0 {
-			t.Fatal("manual empty section fell back to the automatic list")
+		if home.Intro != nil && section.Namespace == eventsNamespace && (len(section.Items) != 1 || section.Items[0].Slug != "available-event") {
+			t.Fatal("expected the latest event when the saved section has no pins")
 		}
 	}
 	if !slices.Equal(returned, articles) {

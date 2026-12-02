@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, useId, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, useId, watch } from 'vue'
 import type { HomeSectionName } from '~/utils/portal-home'
 import { readHomeCandidates, type HomeCandidate } from './home-candidates'
 
@@ -14,6 +14,9 @@ const searchID = useId()
 const searchInput = ref<HTMLInputElement>()
 const query = ref('')
 const results = ref<HomeCandidate[]>()
+const pageStart = ref(0)
+const pageSize = ref(0)
+const resultList = ref<HTMLUListElement>()
 const nextOffset = ref<number | null>(null)
 const failedOffset = ref<number>()
 const pending = ref(false)
@@ -23,6 +26,8 @@ let requestNumber = 0
 function reset() {
   requestNumber++
   results.value = undefined
+  pageStart.value = 0
+  pageSize.value = 0
   nextOffset.value = null
   failedOffset.value = undefined
   pending.value = false
@@ -37,9 +42,15 @@ async function search(offset = 0) {
   try {
     const page = await readHomeCandidates(props.section, props.language, { q, offset })
     if (current !== requestNumber) return
-    const prev = offset ? results.value ?? [] : []
-    results.value = [...prev, ...page.items.filter(item => !prev.some(previous => previous.item_id === item.item_id))]
+    const changedPage = pageStart.value !== offset
+    pageStart.value = offset
+    results.value = page.items
     nextOffset.value = page.next_offset
+    if (page.next_offset !== null) pageSize.value = page.next_offset - offset
+    if (changedPage) {
+      await nextTick()
+      if (current === requestNumber) (resultList.value?.querySelector('button') ?? searchInput.value)?.focus()
+    }
   } catch {
     if (current === requestNumber) failedOffset.value = offset
   } finally {
@@ -74,15 +85,22 @@ onMounted(() => {
     <output v-if="results && !available.length && !pending && failedOffset === undefined && nextOffset === null">
       {{ translate('admin.home_curation_no_matches') }}
     </output>
-    <ul v-if="available.length" class="home-candidate-results">
+    <ul v-if="available.length" ref="resultList" class="home-candidate-results">
       <li v-for="item in available" :key="item.item_id">
-        <button type="button" class="admin-secondary" :lang="language" dir="auto" @click="emit('choose', item)">{{ item.title }}</button>
+        <button type="button" class="admin-secondary" :lang="language" dir="auto" @click="emit('choose', item)">
+          <bdi>{{ item.title }}</bdi>
+          <small>{{ item.slug }}</small>
+        </button>
       </li>
     </ul>
-    <button
-      v-if="nextOffset !== null" type="button" class="admin-secondary" :disabled="pending"
-      @click="search(nextOffset)"
-    >{{ translate('admin.home_curation_more') }}</button>
+    <nav v-if="pageStart || nextOffset !== null" class="home-candidate-actions" :aria-label="translate('pagination')">
+      <button type="button" class="admin-secondary" :disabled="pending || !pageStart" @click="search(Math.max(0, pageStart - pageSize))">
+        {{ translate('previous') }}
+      </button>
+      <button type="button" class="admin-secondary" :disabled="pending || nextOffset === null" @click="search(nextOffset ?? 0)">
+        {{ translate('next') }}
+      </button>
+    </nav>
   </div>
 </template>
 
@@ -97,5 +115,5 @@ onMounted(() => {
 .home-candidate-actions { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; inline-size: 100%; }
 .home-candidate-actions input { flex: 1 1 12rem; min-inline-size: 0; }
 .home-candidate-results { display: grid; gap: .35rem; inline-size: 100%; list-style: none; padding: 0; margin: 0; }
-.home-candidate-results button { text-align: start; max-inline-size: 100%; overflow-wrap: anywhere; }
+.home-candidate-results button { display: grid; gap: .2rem; text-align: start; max-inline-size: 100%; overflow-wrap: anywhere; }
 </style>

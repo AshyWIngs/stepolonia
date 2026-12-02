@@ -60,6 +60,7 @@ type contentOutput struct {
 }
 
 func registerContent(api huma.API, reader *content.PublicReader, logger *slog.Logger) {
+	registerAuthorProfile(api, reader, logger)
 	huma.Register(api, huma.Operation{
 		Tags: []string{contentLanguagesTag}, OperationID: "listLanguages", Method: http.MethodGet, Path: "/api/v1/languages",
 		Summary:     "List active content languages",
@@ -80,7 +81,7 @@ func registerContent(api huma.API, reader *content.PublicReader, logger *slog.Lo
 	})
 	huma.Register(api, huma.Operation{
 		Tags: []string{publishedContentTag}, OperationID: "listContent", Method: http.MethodGet, Path: "/api/v1/content/{type_key}",
-		Summary: "List published collection content", Description: "Lists public published items in an active content language. The optional publication time window and order apply before pagination. The default order is newest first. Equal timestamps are ordered by item UUID descending. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Unknown, repeated and empty query parameters return 400. No session is required.",
+		Summary: "List published collection content", Description: "Lists public published items in an active content language. The optional publication time window and order apply before pagination. The default order is newest first when dates are visible. Collections with hidden dates reject date filters and explicit date sorting and use item UUID order. Equal timestamps are ordered by item UUID descending. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Unknown, repeated and empty query parameters return 400. No session is required.",
 		Responses: contentResponses(api, true), Middlewares: huma.Middlewares{publicQuery(api, languageQueryKey, limitQueryKey, offsetQueryKey, publication.FromQuery, publication.BeforeQuery, publication.SortQuery)},
 	}, func(ctx context.Context, input *contentListInput) (*contentListOutput, error) {
 		ctx, cancel := context.WithTimeout(ctx, 3*time.Second)
@@ -227,10 +228,10 @@ func contentResponses(api huma.API, list bool) map[string]*huma.Response {
 		event.FieldLabels = nil
 		next := 1
 		examples = map[string]*huma.Example{
-			"page":           {Summary: "First page with limit=1 and another item available", Value: content.PublicPage{Items: []content.PublicItem{apiexamples.SecondArticle()}, NextOffset: &next}},
-			"last":           {Summary: "Final page with next_offset null", Value: content.PublicPage{Items: []content.PublicItem{article}}},
-			emptyExampleName: {Summary: "Empty published collection", Value: content.PublicPage{Items: []content.PublicItem{}}},
-			"events":         {Summary: "Event collection with a public relation to an Article", Value: content.PublicPage{Items: []content.PublicItem{event}}},
+			"page":           {Summary: "First page with limit=1 and another item available", Value: content.PublicPage{PublicationDateEnabled: true, Items: []content.PublicItem{apiexamples.SecondArticle()}, NextOffset: &next}},
+			"last":           {Summary: "Final page with next_offset null", Value: content.PublicPage{PublicationDateEnabled: true, Items: []content.PublicItem{article}}},
+			emptyExampleName: {Summary: "Empty published collection", Value: content.PublicPage{PublicationDateEnabled: true, Items: []content.PublicItem{}}},
+			"events":         {Summary: "Event collection with a public relation to an Article", Value: content.PublicPage{PublicationDateEnabled: true, Items: []content.PublicItem{event}}},
 		}
 	}
 	responses["200"] = &huma.Response{

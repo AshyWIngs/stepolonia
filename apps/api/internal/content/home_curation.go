@@ -31,6 +31,10 @@ func homeCurationKeys(namespace string) (string, [homeCurationLimit]string, stri
 	}
 }
 
+func isHomePresentationField(key string) bool {
+	return key == "home_articles_count" || key == "home_events_count" || isHomeCurationKey(key)
+}
+
 func isHomeCurationKey(key string) bool {
 	for _, namespace := range []string{articlesNamespace, eventsNamespace} {
 		mode, slots, _ := homeCurationKeys(namespace)

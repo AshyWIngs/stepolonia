@@ -149,6 +149,9 @@ func (e *DraftEditor) CreateCollection(ctx context.Context, req identity.AuthReq
 		if err != nil {
 			return identity.CollectionMutation{}, auditedCandidateError(registryWriteError(err))
 		}
+		if err := out.loadPublicationFields(ctx, tx); err != nil {
+			return identity.CollectionMutation{}, err
+		}
 		return collectionChange(out, TypeSchema{}), nil
 	})
 	schema, err := registryCommandResult(out, err)
@@ -208,7 +211,7 @@ type CollectionRevision struct {
 }
 
 func (e *DraftEditor) ReviseCollection(ctx context.Context, req identity.AuthRequest, input CollectionRevision) (RegistryWriteResult, error) {
-	return e.reviseManagedCollection(ctx, req, input.TypeKey, input.Initialize, func(current *TypeSchema) ([]Definition, error) {
+	return e.reviseManagedCollection(ctx, req, input.TypeKey, input.Initialize, func(_ context.Context, _ *sql.Tx, current *TypeSchema) ([]Definition, error) {
 		if current.Version != input.ExpectedVersion {
 			return nil, problem(Conflict, versionConflictCode)
 		}
@@ -226,7 +229,7 @@ func (e *DraftEditor) ReviseCollection(ctx context.Context, req identity.AuthReq
 	})
 }
 
-func (e *DraftEditor) reviseManagedCollection(ctx context.Context, req identity.AuthRequest, key string, initialize bool, amend func(*TypeSchema) ([]Definition, error)) (RegistryWriteResult, error) {
+func (e *DraftEditor) reviseManagedCollection(ctx context.Context, req identity.AuthRequest, key string, initialize bool, amend func(context.Context, *sql.Tx, *TypeSchema) ([]Definition, error)) (RegistryWriteResult, error) {
 	if e == nil || e.auth == nil {
 		return RegistryWriteResult{}, identity.ErrSecurityUnavailable
 	}
@@ -238,7 +241,7 @@ func (e *DraftEditor) reviseManagedCollection(ctx context.Context, req identity.
 		if err != nil {
 			return identity.CollectionMutation{}, auditedCandidateError(err)
 		}
-		fields, err := amend(&current)
+		fields, err := amend(ctx, tx, &current)
 		if err != nil {
 			return identity.CollectionMutation{}, auditedCandidateError(err)
 		}
@@ -246,6 +249,7 @@ func (e *DraftEditor) reviseManagedCollection(ctx context.Context, req identity.
 		if err != nil {
 			return identity.CollectionMutation{}, auditedCandidateError(registryWriteError(err))
 		}
+		out.PublicationFields = current.PublicationFields
 		return collectionChange(out, current), nil
 	})
 	schema, err := registryCommandResult(out, err)
@@ -258,6 +262,9 @@ func loadManagedCollection(ctx context.Context, tx *sql.Tx, typeKey string) (Typ
 		return TypeSchema{}, databaseError(err)
 	}
 	schema, err := loadSchema(ctx, tx, id, 0)
+	if err == nil {
+		err = schema.loadPublicationFields(ctx, tx)
+	}
 	return schema, databaseError(err)
 }
 

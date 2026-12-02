@@ -38,6 +38,10 @@ export function contentCollectionTitle(namespace: ContentNamespace) {
 export function homePath(language: string): string {
   return `/${encodeURIComponent(language)}`
 }
+export function authorPath(language: string, profileID: string) {
+  return `${homePath(language)}/authors/${encodeURIComponent(profileID)}`
+}
+
 export function contentPath(namespace: ContentNamespace, language: string, slug?: string): string {
   const path = `${homePath(language)}/${namespace}`
   return slug === undefined ? path : `${path}/${encodeURIComponent(slug)}`

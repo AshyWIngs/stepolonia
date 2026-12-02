@@ -100,7 +100,7 @@ async function checkSSR() {
 async function checkBrowser() {
   const browser = await chromium.launch({ headless: true })
   try {
-    const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1280, height: 900 } })
+    const context = await browser.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Warsaw', viewport: { width: 1280, height: 900 } })
     await context.addCookies([{ name: 'stage21_private', value: 'browser-private', url: base }])
     const page = await context.newPage()
     const errors = []

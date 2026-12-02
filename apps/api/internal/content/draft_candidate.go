@@ -120,6 +120,8 @@ func auditedCandidateError(err error) error {
 	var domain *Error
 	if errors.As(err, &domain) {
 		switch domain.Kind {
+		case Forbidden:
+			return errors.Join(identity.ErrPermissionDenied, err)
 		case Validation:
 			return errors.Join(identity.ErrValidation, err)
 		case Conflict:

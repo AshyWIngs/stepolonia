@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { useHeadSafe, useNuxtApp, useResponseHeader, useRoute, useRouter } from '#imports'
-import { computed, shallowRef, watchEffect } from 'vue'
+import { useState, useHeadSafe, useNuxtApp, useResponseHeader, useRoute, useRouter } from '#imports'
+import { computed, onMounted, shallowRef, watchEffect } from 'vue'
 import { usePortalAcceptLanguage } from '~/composables/usePortalLanguagePreference'
 import { usePublicSite } from '~/composables/usePublicSite'
 import { usePublicTheme } from '~/composables/usePublicTheme'
 import { isAdminPath } from '~/utils/admin-path'
 
+const browserZone = useState('browser-time-zone', () => '')
+onMounted(() => { browserZone.value = Intl.DateTimeFormat().resolvedOptions().timeZone })
 const route = useRoute()
 const admin = computed(() => isAdminPath(route.path))
 const router = useRouter()

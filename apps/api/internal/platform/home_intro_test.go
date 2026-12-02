@@ -76,8 +76,8 @@ func TestHomeSectionsOpenAPI(t *testing.T) {
 	if !slices.Equal(section.Properties["namespace"].Enum, []any{"events", "articles"}) {
 		t.Fatal("a homepage section must have a supported route namespace")
 	}
-	if cards := section.Properties["items"]; cards.Type != huma.TypeArray || cards.MaxItems == nil || *cards.MaxItems != 3 {
-		t.Fatal("a homepage section must expose an array bounded to three cards")
+	if cards := section.Properties["items"]; cards.Type != huma.TypeArray || cards.MaxItems == nil || *cards.MaxItems != 12 {
+		t.Fatal("a homepage section must expose an array bounded to twelve cards")
 	}
 }
 

@@ -1,14 +1,13 @@
 import type { EditableDraft, EditorField, EditorMetadata, Scalar } from '~/utils/admin-content'
 import { ownValue, savedFieldValue } from '~/utils/draft-edit-buffer'
-import type { HomeSectionName } from '~/utils/portal-home'
+import { defaultHomeCardCount, maxHomeCardCount, type HomeSectionName } from '~/utils/portal-home'
 
-export const homeCurationLimit = 3
+export const homePinLimit = 3
 export const homeCurationSections = ['events', 'articles'] as const
-type Mode = 'latest' | 'manual'
 
 const fieldsBySection = {
-  articles: { type: 'article', mode: 'home_articles_mode', slots: ['home_article_1', 'home_article_2', 'home_article_3'] },
-  events: { type: 'event', mode: 'home_events_mode', slots: ['home_event_1', 'home_event_2', 'home_event_3'] },
+  articles: { type: 'article', count: 'home_articles_count', mode: 'home_articles_mode', slots: ['home_article_1', 'home_article_2', 'home_article_3'] },
+  events: { type: 'event', count: 'home_events_count', mode: 'home_events_mode', slots: ['home_event_1', 'home_event_2', 'home_event_3'] },
 } as const
 
 export interface HomeCurationGroup {
@@ -17,20 +16,33 @@ export interface HomeCurationGroup {
   slots: EditorField[]
 }
 
-export interface HomeCurationSelection {
-  mode: Mode
-  items: string[]
-}
-
 export function isHomeCurationField(key: string) {
   return homeCurationSections.some(section => {
-    const { mode, slots } = fieldsBySection[section]
-    return key === mode || slots.some(slot => slot === key)
+    const { mode, slots, count } = fieldsBySection[section]
+    return key === count || key === mode || slots.some(slot => slot === key)
   })
 }
 
 function isPublicLocalizedOptional(field: EditorField) {
   return field.scope === 'localized' && field.visibility === 'public' && !field.required
+}
+
+export function homeCardCountField(fields: EditorField[], section: HomeSectionName) {
+  return fields.find(field => field.key === fieldsBySection[section].count && isPublicLocalizedOptional(field) &&
+    field.kind === 'integer' && field.config.min === '1' && field.config.max === String(maxHomeCardCount))
+}
+
+export function homeCardCount(value: Scalar | undefined) {
+  const count = typeof value === 'string' ? Number(value) : NaN
+  return Number.isInteger(count) && count >= 1 && count <= maxHomeCardCount ? count : defaultHomeCardCount
+}
+
+export function savedCardCounts(draft: EditableDraft, metadata: EditorMetadata, language: string) {
+  const count = (section: HomeSectionName) => {
+    const field = homeCardCountField(metadata.fields, section)
+    return homeCardCount(field && savedFieldValue(draft, field, language))
+  }
+  return { events: count('events'), articles: count('articles') }
 }
 
 export function readHomeCurationGroup(fields: EditorField[], section: HomeSectionName): HomeCurationGroup | undefined {
@@ -51,9 +63,9 @@ export function isHomeCurationLocked(metadata: EditorMetadata | undefined, langu
   return ownValue(metadata?.home_curation_locks, language)?.includes(section) ?? false
 }
 
-export function readHomeCurationSelection(group: HomeCurationGroup, value: (field: EditorField) => Scalar | undefined): HomeCurationSelection {
-  if (value(group.mode) !== 'manual') return { mode: 'latest', items: [] }
-  return { mode: 'manual', items: group.slots.map(value).filter((id): id is string => typeof id === 'string' && !!id) }
+export function readHomeCurationSelection(group: HomeCurationGroup, value: (field: EditorField) => Scalar | undefined): string[] {
+  if (value(group.mode) !== 'manual') return []
+  return group.slots.map(value).filter((id): id is string => typeof id === 'string' && !!id)
 }
 
 export function savedHomeCurationSelection(draft: EditableDraft, group: HomeCurationGroup, language: string) {

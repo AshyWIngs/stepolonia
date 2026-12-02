@@ -4,22 +4,21 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"strings"
-	"unicode"
-	"unicode/utf8"
+	"slices"
 
 	"stepolonia/apps/api/internal/identity"
 )
 
 type publicationLocale struct {
-	Locale              string
-	Values              ScalarValues
-	Generation          int64
-	Slug                string
-	Relations           []Relation
-	PublishedAt         sql.NullTime
-	PublisherID         sql.NullString
-	PublicPublisherName sql.NullString
+	Locale       string
+	Values       ScalarValues
+	Generation   int64
+	Slug         string
+	Relations    []Relation
+	PublishedAt  sql.NullTime
+	PublisherID  sql.NullString
+	ShowAuthor   bool
+	LegacyCredit sql.NullString
 }
 type publicationCandidate struct {
 	Shared            ScalarValues
@@ -30,10 +29,10 @@ type publicationCandidate struct {
 }
 
 type PublicationOptions struct {
-	Locales             []string
-	AllocateSlug        bool
-	PublicPublisherName string
-	publisherID         string
+	Locales           []string
+	AllocateSlug      bool
+	AnonymousByLocale map[string]bool
+	publisherID       string
 }
 
 func (s *Service) Publish(ctx context.Context, actor Actor, item string, expected, schemaNo int64, intended []string) (DraftState, error) {
@@ -74,12 +73,20 @@ func publicationPlan(ctx context.Context, tx *sql.Tx, state DraftState, schema T
 	if err := validateValues(schema, scopeShared, state.Shared, true); err != nil {
 		return candidate, err
 	}
-	options.PublicPublisherName, err = validatePublicPublisherName(options.PublicPublisherName, options.publisherID)
-	if err != nil {
-		return candidate, err
+	for locale := range options.AnonymousByLocale {
+		if !slices.Contains(options.Locales, locale) {
+			return candidate, problem(Validation, "invalid_locales")
+		}
 	}
 	if err := mergeIntendedLocales(ctx, tx, state, schema, options, &candidate); err != nil {
 		return candidate, err
+	}
+	// Translations link to the same item. A named sibling would identify the author of an anonymous one.
+	shown := candidate.Locales[options.Locales[0]].ShowAuthor
+	for _, translation := range candidate.Locales {
+		if translation.ShowAuthor != shown {
+			return candidate, problem(Conflict, "translation_anonymity_conflict")
+		}
 	}
 	candidate.Shared = state.Shared
 	candidate.Relations = scopeRelations(state.Relations, "")
@@ -116,7 +123,7 @@ func previousPublication(ctx context.Context, tx *sql.Tx, state DraftState) (pub
 		return candidate, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT l.locale_code,l.scalar_values,l.locale_generation,l.slug,
- coalesce(l.published_at,p.published_at),l.publisher_id::text,l.public_publisher_name
+ coalesce(l.published_at,p.published_at),l.publisher_id::text,l.show_author,l.public_publisher_name
  FROM public.content_publication_locales l JOIN public.content_publications p ON p.id=l.publication_id
  JOIN public.languages g ON g.code=l.locale_code WHERE l.publication_id=$1 AND g.is_enabled AND g.generation=l.locale_generation`, state.PublicationID)
 	if err != nil {
@@ -125,7 +132,7 @@ func previousPublication(ctx context.Context, tx *sql.Tx, state DraftState) (pub
 	for rows.Next() {
 		var local publicationLocale
 		var raw []byte
-		if err := rows.Scan(&local.Locale, &raw, &local.Generation, &local.Slug, &local.PublishedAt, &local.PublisherID, &local.PublicPublisherName); err != nil {
+		if err := rows.Scan(&local.Locale, &raw, &local.Generation, &local.Slug, &local.PublishedAt, &local.PublisherID, &local.ShowAuthor, &local.LegacyCredit); err != nil {
 			_ = rows.Close()
 			return candidate, err
 		}
@@ -204,9 +211,9 @@ func storePublicationLocale(ctx context.Context, tx *sql.Tx, state DraftState, s
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publication_locales(
- publication_id,item_id,locale_code,scalar_values,locale_generation,slug,published_at,publisher_id,public_publisher_name)
- SELECT $1,$2,$3,$4,$5,$6,coalesce($7,p.published_at),$8,$9 FROM public.content_publications p WHERE p.id=$1`,
-		id, state.ItemID, local.Locale, values, local.Generation, local.Slug, local.PublishedAt, local.PublisherID, local.PublicPublisherName); err != nil {
+ publication_id,item_id,locale_code,scalar_values,locale_generation,slug,published_at,publisher_id,show_author,public_publisher_name)
+ SELECT $1,$2,$3,$4,$5,$6,coalesce($7,p.published_at),$8,$9,$10 FROM public.content_publications p WHERE p.id=$1`,
+		id, state.ItemID, local.Locale, values, local.Generation, local.Slug, local.PublishedAt, local.PublisherID, local.ShowAuthor, local.LegacyCredit); err != nil {
 		return err
 	}
 	return storePublicationRelations(ctx, tx, state, id, local.Relations)
@@ -218,15 +225,6 @@ func storePublicationRelations(ctx context.Context, tx *sql.Tx, state DraftState
 		}
 	}
 	return nil
-}
-
-func validatePublicPublisherName(value, publisherID string) (string, error) {
-	name := strings.TrimSpace(value)
-	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > MaxPublicPublisherName || strings.ContainsFunc(name, unicode.IsControl) ||
-		(name != "" && publisherID == "") {
-		return "", problem(Validation, "invalid_public_publisher_name")
-	}
-	return name, nil
 }
 
 func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, schema TypeSchema, options PublicationOptions, candidate *publicationCandidate) error {
@@ -246,7 +244,16 @@ func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, sch
 			}
 		}
 		local.PublisherID = sql.NullString{String: options.publisherID, Valid: options.publisherID != ""}
-		local.PublicPublisherName = sql.NullString{String: options.PublicPublisherName, Valid: options.PublicPublisherName != ""}
+		if anonymous, specified := options.AnonymousByLocale[locale]; specified {
+			if _, err := setTranslationAnonymity(ctx, tx, state.ItemID, locale, options.publisherID, anonymous, true); err != nil {
+				return err
+			}
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT NOT l.publish_anonymously AND i.author_id IS NOT NULL
+ FROM public.content_draft_locales l JOIN public.content_items i ON i.id=l.item_id
+ WHERE l.item_id=$1 AND l.locale_code=$2`, state.ItemID, locale).Scan(&local.ShowAuthor); err != nil {
+			return err
+		}
 		candidate.Locales[locale] = local
 	}
 	for locale := range candidate.Locales {
@@ -256,5 +263,3 @@ func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, sch
 	}
 	return nil
 }
-
-const MaxPublicPublisherName = 120

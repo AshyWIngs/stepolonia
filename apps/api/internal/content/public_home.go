@@ -5,7 +5,6 @@ import (
 	"database/sql"
 
 	"github.com/danielgtaylor/huma/v2"
-	"stepolonia/apps/api/internal/publication"
 )
 
 type PublicHomepage struct {
@@ -15,7 +14,7 @@ type PublicHomepage struct {
 
 type PublicHomeSection struct {
 	Namespace string       `json:"namespace" enum:"events,articles" doc:"Public route namespace for the section."`
-	Items     []PublicItem `json:"items" nullable:"false" maxItems:"3" doc:"Up to three published cards, ordered for the selected section and language."`
+	Items     []PublicItem `json:"items" nullable:"false" maxItems:"12" doc:"Published cards up to the section limit. Pinned materials appear first in editorial order, followed by the section feed."`
 }
 
 func (PublicHomeSection) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
@@ -49,9 +48,11 @@ func (r *PublicReader) GetHome(ctx context.Context, language string) (PublicHome
 	return PublicHomepage{PublicHome: home, Sections: sections}, nil
 }
 
+const defaultHomeCardCount = 3
+
 type homeSectionOption struct {
 	typeKey, namespace string
-	manual             bool
+	cardLimit          int
 }
 
 func homeSectionOptions(ctx context.Context, tx *sql.Tx, language string, order HomeSectionOrder) ([]homeSectionOption, error) {
@@ -60,11 +61,11 @@ func homeSectionOptions(ctx context.Context, tx *sql.Tx, language string, order 
 		first = articlesNamespace
 	}
 	rows, err := tx.QueryContext(ctx, `
- SELECT t.key,t.route_namespace,EXISTS(SELECT 1 FROM public.public_home_curation c
- WHERE c.language_code=$1 AND c.target_type_key=t.key)
+ SELECT t.key,t.route_namespace,coalesce(l.card_limit,$7)
  FROM public.public_content_types t
- WHERE (t.key,t.route_namespace) IN (($2,$3),($4,$5))
- ORDER BY (t.route_namespace=$6) DESC`, language, articleTypeKey, articlesNamespace, eventTypeKey, eventsNamespace, first)
+ LEFT JOIN public.public_home_section_limits l ON l.route_namespace=t.route_namespace AND l.language_code=$6
+ WHERE (t.key,t.route_namespace) IN (($1,$2),($3,$4))
+ ORDER BY (t.route_namespace=$5) DESC`, articleTypeKey, articlesNamespace, eventTypeKey, eventsNamespace, first, language, defaultHomeCardCount)
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -72,7 +73,7 @@ func homeSectionOptions(ctx context.Context, tx *sql.Tx, language string, order 
 	options := make([]homeSectionOption, 0, 2)
 	for rows.Next() {
 		var option homeSectionOption
-		if err = rows.Scan(&option.typeKey, &option.namespace, &option.manual); err != nil {
+		if err = rows.Scan(&option.typeKey, &option.namespace, &option.cardLimit); err != nil {
 			return nil, databaseError(err)
 		}
 		options = append(options, option)
@@ -102,14 +103,13 @@ func readPublicHomeSections(ctx context.Context, tx *sql.Tx, language string, or
 }
 
 func readHomeSectionItems(ctx context.Context, tx *sql.Tx, language string, option homeSectionOption) ([]PublicItem, error) {
-	if !option.manual {
-		return listPublishedItems(ctx, tx, option.typeKey, language, homeCurationLimit, 0, publication.Window{})
-	}
 	rows, err := tx.QueryContext(ctx, `SELECT `+publicItemColumns+`
- FROM public.public_home_curation c JOIN public.public_content_items i
- ON i.item_id=c.target_item_id AND i.language_code=c.language_code AND i.type_key=c.target_type_key
-`+publicItemMetadataJoin+` WHERE c.language_code=$1 AND c.target_type_key=$2
- ORDER BY c.card_position`, language, option.typeKey)
+ FROM public.public_content_items i`+publicItemMetadataJoin+`
+ LEFT JOIN public.public_home_curation c ON c.target_item_id=i.item_id
+ AND c.language_code=i.language_code AND c.target_type_key=i.type_key
+ WHERE i.language_code=$1 AND i.type_key=$2
+ ORDER BY c.card_position ASC NULLS LAST, m.published_at DESC, i.item_id DESC
+ LIMIT $3`, language, option.typeKey, option.cardLimit)
 	if err != nil {
 		return nil, databaseError(err)
 	}

@@ -311,6 +311,26 @@ func TestAdminScopedCollectionFieldsHTTPSIntegration(t *testing.T) {
 	assertPublicationProblem(t, call(http.MethodPost, path, freshOnly, http.StatusForbidden), stepUpRequiredProblem)
 }
 
+func TestAdminPublicationFieldSettingsHTTPSIntegration(t *testing.T) {
+	const path = eventCollectionPath + "/fields"
+	f := newCollectionRegistryFixture(t)
+	call := f.requests(t)
+	call(http.MethodPost, managedCollectionsPath, eventCreateBody, http.StatusCreated)
+	const change = `{"expected_version":"1","publication_fields":{"author":{"enabled":false,"labels":{"pl":"Redakcja"}},"date":{"enabled":true,"labels":{"pl":"Data wydania"}}}}`
+	sendDraftRequest(t, f.server, http.MethodPost, f.admin.Token, draftHTTPRequest{path: path, body: change, status: http.StatusForbidden})
+	call(http.MethodPost, path, strings.Replace(change, `"enabled":false,`, "", 1), http.StatusBadRequest)
+	call(http.MethodPost, path, change, http.StatusOK)
+	call(http.MethodPost, path, change, http.StatusConflict)
+	var saved struct {
+		Fields   content.PublicationFields `json:"publication_fields"`
+		SchemaNo int64                     `json:"schema_no,string"`
+	}
+	requireNoError(t, json.Unmarshal([]byte(call(http.MethodGet, eventCollectionPath, "", http.StatusOK)), &saved))
+	if saved.SchemaNo != 1 || saved.Fields.Author.Enabled || !saved.Fields.Date.Enabled || saved.Fields.Date.Labels["pl"] != "Data wydania" {
+		t.Fatal("registry did not retain the display-only publication settings")
+	}
+}
+
 type collectionRegistryFixture struct {
 	authHTTPFixture
 	admin identity.SessionTokens

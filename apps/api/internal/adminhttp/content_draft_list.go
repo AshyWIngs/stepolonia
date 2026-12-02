@@ -109,6 +109,7 @@ func draftListSchemas() map[string]*huma.Schema {
 			Description:          "Locale-keyed titles from the pinned draft schema available to the actor. Values are trimmed and shortened for the list. Omitted when no title is available.",
 			AdditionalProperties: &huma.Schema{Type: huma.TypeString, MinLength: intPointer(1), MaxLength: intPointer(identity.MaxDraftSummaryTitleChars)},
 		},
+		"author_login": stringSchema("Private login of the account that created this draft, when known."),
 		"published_locales": {
 			Type: huma.TypeArray, MaxItems: intPointer(content.MaxDraftLocales), UniqueItems: true,
 			Description: "Locales with a currently visible public translation, in locale-code order. Omitted when there is no public translation.",

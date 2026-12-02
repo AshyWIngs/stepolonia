@@ -48,6 +48,7 @@ func TestAdminPortalHomeCandidatesHTTPSIntegration(t *testing.T) {
 	assertCandidatePage(t, read("&item_id="+outsideCandidateScope), []identity.PublishedCandidate{})
 	assertCandidateDraftWrite(t, f, server)
 	assertExistingHomeSelectionLocked(t, f, server)
+	assertLargeHomeCandidatePages(t, f, articleType, read)
 
 	for _, enabled := range []bool{false, true} {
 		_, err := f.owner.Exec(`UPDATE public.languages SET is_enabled=$1 WHERE code='pl'`, enabled)
@@ -58,6 +59,22 @@ func TestAdminPortalHomeCandidatesHTTPSIntegration(t *testing.T) {
  SELECT field_id FROM public.content_fields WHERE type_id=$1 AND key='home_article_2')`, homePickerTypeID)
 	requireNoError(t, err)
 	sendDraftRequest(t, server, http.MethodGet, f.actor.Token, draftHTTPRequest{path: homeCandidatesQuery, status: http.StatusNotFound})
+}
+
+// Add the remaining published materials to this editor's assignments. The
+// first page stays bounded and title search reaches beyond the first 1,000.
+func assertLargeHomeCandidatePages(t *testing.T, f draftEditorFixture, articleType string, read func(string) identity.PublishedCandidatePage) {
+	t.Helper()
+	_, err := f.owner.Exec(`INSERT INTO public.content_item_assignments(item_id,user_id)
+ SELECT id,$2 FROM public.content_items WHERE type_id=$1 AND id>$3::uuid`, articleType, f.userID, secondCandidateID)
+	requireNoError(t, err)
+	first := read("")
+	if len(first.Items) != 20 || first.NextOffset == nil || *first.NextOffset != 20 {
+		t.Fatalf("unexpected first page of published candidates: size %d, next %v", len(first.Items), first.NextOffset)
+	}
+	last := identity.PublishedCandidate{ItemID: "b2100000-0000-4000-8000-000000001024", Title: "Archiwum 1024", Slug: "candidate-1024"}
+	assertCandidatePage(t, read("&offset=1000"), []identity.PublishedCandidate{last})
+	assertCandidatePage(t, read("&q=Archiwum+1024"), []identity.PublishedCandidate{last})
 }
 
 func assertExistingHomeSelectionLocked(t *testing.T, f draftEditorFixture, server *httptest.Server) {
@@ -203,7 +220,7 @@ func insertPickerCandidates(ctx context.Context, tx *sql.Tx, userID, typeID stri
 	if _, err := tx.ExecContext(ctx, `WITH items AS (
  INSERT INTO public.content_items(id,type_id)
  SELECT ('b2100000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,$1
- FROM generate_series(1,24) AS series(n) RETURNING id,type_id
+ FROM generate_series(1,1024) AS series(n) RETURNING id,type_id
  ), drafts AS (
  INSERT INTO public.content_drafts(item_id,type_id,schema_no)
  SELECT id,type_id,1 FROM items RETURNING item_id
@@ -212,22 +229,22 @@ func insertPickerCandidates(ctx context.Context, tx *sql.Tx, userID, typeID stri
  SELECT item_id,'pl','{"title":"Draft only"}'::jsonb FROM drafts RETURNING item_id
  )
  INSERT INTO public.content_item_assignments(item_id,user_id)
- SELECT item_id,$2 FROM translations WHERE right(item_id::text,2)::int > 20`, typeID, userID); err != nil {
+ SELECT item_id,$2 FROM translations WHERE right(item_id::text,12)::int BETWEEN 21 AND 24`, typeID, userID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_routes(namespace,locale_code,slug,type_id,item_id)
- SELECT 'articles',CASE right(id::text,2) WHEN '21' THEN 'en' ELSE 'pl' END,'candidate-'||right(id::text,2),type_id,id
- FROM public.content_items WHERE type_id=$1 AND right(id::text,2) <> '22'`, typeID); err != nil {
+ SELECT 'articles',CASE right(id::text,12)::int WHEN 21 THEN 'en' ELSE 'pl' END,'candidate-'||right(id::text,12)::int,type_id,id
+ FROM public.content_items WHERE type_id=$1 AND right(id::text,12)::int <> 22`, typeID); err != nil {
 		return err
 	}
 	if _, err := tx.ExecContext(ctx, `WITH publication AS (
  INSERT INTO public.content_publications(id,item_id,type_id,schema_no,revision_no,shared_seq,shared_values,display_metadata)
  SELECT gen_random_uuid(),id,type_id,1,1,1,'{}'::jsonb,'{}'::jsonb
- FROM public.content_items WHERE type_id=$1 AND right(id::text,2) <> '22' RETURNING id,item_id
+ FROM public.content_items WHERE type_id=$1 AND right(id::text,12)::int <> 22 RETURNING id,item_id
  )
  INSERT INTO public.content_publication_locales(publication_id,item_id,locale_code,scalar_values,locale_generation,slug)
- SELECT p.id,p.item_id,lang.code,jsonb_build_object('title', CASE right(p.item_id::text,2)
- WHEN '23' THEN $2::text WHEN '24' THEN $3::text ELSE 'Outside the candidate scope' END),
+ SELECT p.id,p.item_id,lang.code,jsonb_build_object('title', CASE right(p.item_id::text,12)::int
+ WHEN 23 THEN $2::text WHEN 24 THEN $3::text ELSE 'Archiwum '||right(p.item_id::text,12)::int END),
  lang.generation,r.slug
  FROM publication p JOIN public.content_routes r ON r.item_id=p.item_id
  JOIN public.languages lang ON lang.code=r.locale_code`, typeID, firstPublishedTitle, secondPublishedTitle); err != nil {

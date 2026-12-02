@@ -35,12 +35,16 @@ func addContentMetadataSchemas(schemas map[string]*huma.Schema) {
 	schemas[draftMetadataSchemaName] = closedObjectSchema(
 		"Field definitions visible to the actor for the draft's pinned schema.",
 		map[string]*huma.Schema{
-			itemIDField:           uuidSchema(exampleUUID),
-			schemaNoField:         contentVersionSchema("Schema number pinned to the draft.", "1"),
-			draftVersionField:     contentVersionSchema("Item version for these metadata and publication links.", "2"),
-			currentSchemaField:    contentVersionSchema("Latest sealed schema for the collection.", "2"),
-			contentFieldsProperty: {Type: huma.TypeArray, Items: schemaRef(fieldSchema)},
-			"actions":             responseDTOSchema("Permissions for the draft controls. Write commands always recheck authorization.", content.DraftActions{Ready: true}),
+			itemIDField:             uuidSchema(exampleUUID),
+			"is_author":             {Type: huma.TypeBoolean, Description: "Whether the signed-in account created this draft."},
+			"author_login":          stringSchema("Account that created this item, when known."),
+			"public_author_enabled": {Type: huma.TypeBoolean, Description: "Whether the collection displays a public byline."},
+			"anonymous_locales":     {Type: huma.TypeArray, Items: stringSchema("Language marked for anonymous publication.")},
+			schemaNoField:           contentVersionSchema("Schema number pinned to the draft.", "1"),
+			draftVersionField:       contentVersionSchema("Item version for these metadata and publication links.", "2"),
+			currentSchemaField:      contentVersionSchema("Latest sealed schema for the collection.", "2"),
+			contentFieldsProperty:   {Type: huma.TypeArray, Items: schemaRef(fieldSchema)},
+			"actions":               responseDTOSchema("Permissions for the draft controls. Write commands always recheck authorization.", content.DraftActions{Ready: true}),
 			"published": {Type: huma.TypeArray, Items: responseDTOSchema("A language, link, timestamp and optional private account for a current publication.", content.DraftPublishedTranslation{
 				PublicTranslation: content.PublicTranslation{Language: "pl", Slug: "warsztaty", CanonicalURL: "/pl/articles/warsztaty"},
 				DraftPublication:  identity.DraftPublication{PublishedAt: time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC), PublisherLogin: "wydawca"},
@@ -51,8 +55,8 @@ func addContentMetadataSchemas(schemas map[string]*huma.Schema) {
 				AdditionalProperties: &huma.Schema{Type: huma.TypeArray, MaxItems: new(2),
 					Items: &huma.Schema{Type: huma.TypeString, Enum: []any{"articles", "events"}}},
 			},
-		}, []string{itemIDField, schemaNoField, draftVersionField, currentSchemaField, contentFieldsProperty, "actions", "published", "ready_locales"},
+		}, []string{itemIDField, schemaNoField, draftVersionField, currentSchemaField, contentFieldsProperty, "actions", "published", "ready_locales", "public_author_enabled", "anonymous_locales", "is_author"},
 		content.DraftMetadata{ItemID: exampleUUID, SchemaNo: 1, Version: 2, CurrentSchemaNo: 2, Fields: []content.DraftFieldMetadata{field},
-			Actions: content.DraftActions{Ready: true}, Published: []content.DraftPublishedTranslation{}, ReadyLocales: []string{}},
+			AnonymousLocales: []string{}, Actions: content.DraftActions{Ready: true}, Published: []content.DraftPublishedTranslation{}, ReadyLocales: []string{}},
 	)
 }

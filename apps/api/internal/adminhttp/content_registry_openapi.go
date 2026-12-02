@@ -73,10 +73,11 @@ func addRegistrySchemas(schemas map[string]*huma.Schema) {
 			draftVersionField:          contentVersionSchema("Collection version used for the next revision.", "1"),
 			schemaNoField:              contentVersionSchema("Current sealed semantic schema number.", "1"),
 			contentFieldsProperty:      managedFields,
+			publicationFieldsProperty:  publicationFieldsSchema(),
 			"applied_access":           receipt,
 		},
-		[]string{typeIDField, typeKeyField, registryNamespaceProperty, registryDisplayNameField, collectionIconField, collectionIconVersionField, registryEnabledField, draftVersionField, schemaNoField, contentFieldsProperty},
-		registryCollectionResponse{TypeID: exampleUUID, TypeKey: option.TypeKey, Namespace: option.Namespace, IconVersion: content.CollectionIconVersion(""), Enabled: true, Version: 1, SchemaNo: 1, Fields: exampleFields},
+		[]string{typeIDField, typeKeyField, registryNamespaceProperty, registryDisplayNameField, collectionIconField, collectionIconVersionField, registryEnabledField, draftVersionField, schemaNoField, contentFieldsProperty, publicationFieldsProperty},
+		registryCollectionResponse{TypeID: exampleUUID, TypeKey: option.TypeKey, Namespace: option.Namespace, IconVersion: content.CollectionIconVersion(""), PublicationFields: publicationFieldsExample(), Enabled: true, Version: 1, SchemaNo: 1, Fields: exampleFields},
 	)
 	schemas[registryIconSchema] = collectionIconResponseSchema()
 }
@@ -179,4 +180,19 @@ func registryErrorCodes(rt route) map[int][]string {
 		codes[429] = []string{rateLimitedCode}
 	}
 	return codes
+}
+
+func publicationFieldsExample() content.PublicationFields {
+	return content.PublicationFields{
+		Author: content.PublicationFieldDisplay{Enabled: true, Labels: map[string]string{}},
+		Date:   content.PublicationFieldDisplay{Enabled: true, Labels: map[string]string{}},
+	}
+}
+
+func publicationFieldsSchema() *huma.Schema {
+	field := closedObjectSchema("Public visibility and optional labels by content language.", map[string]*huma.Schema{
+		"enabled": {Type: huma.TypeBoolean},
+		"labels":  {Type: huma.TypeObject, AdditionalProperties: &huma.Schema{Type: huma.TypeString, MinLength: new(1), MaxLength: new(512)}, MaxProperties: new(128)},
+	}, []string{"enabled", "labels"}, nil)
+	return closedObjectSchema("Publication metadata configured by the collection manager.", map[string]*huma.Schema{"author": field, "date": field}, []string{"author", "date"}, publicationFieldsExample())
 }

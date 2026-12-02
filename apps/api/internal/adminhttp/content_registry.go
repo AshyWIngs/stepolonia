@@ -174,17 +174,18 @@ type registryAccessReceipt struct {
 }
 
 type registryCollectionResponse struct {
-	TypeID      string                 `json:"type_id"`
-	TypeKey     string                 `json:"type_key"`
-	Namespace   string                 `json:"route_namespace"`
-	DisplayName string                 `json:"display_name"`
-	IconSVG     string                 `json:"icon_svg"`
-	IconVersion string                 `json:"icon_version"`
-	Enabled     bool                   `json:"enabled"`
-	Version     int64                  `json:"version,string"`
-	SchemaNo    int64                  `json:"schema_no,string"`
-	Fields      []managedRegistryField `json:"fields"`
-	Access      *registryAccessReceipt `json:"applied_access,omitempty"`
+	PublicationFields content.PublicationFields `json:"publication_fields"`
+	TypeID            string                    `json:"type_id"`
+	TypeKey           string                    `json:"type_key"`
+	Namespace         string                    `json:"route_namespace"`
+	DisplayName       string                    `json:"display_name"`
+	IconSVG           string                    `json:"icon_svg"`
+	IconVersion       string                    `json:"icon_version"`
+	Enabled           bool                      `json:"enabled"`
+	Version           int64                     `json:"version,string"`
+	SchemaNo          int64                     `json:"schema_no,string"`
+	Fields            []managedRegistryField    `json:"fields"`
+	Access            *registryAccessReceipt    `json:"applied_access,omitempty"`
 }
 
 type registryRenderersResponse struct {
@@ -206,7 +207,7 @@ func collectionResponse(schema content.TypeSchema) registryCollectionResponse {
 		definition := schema.Fields[index]
 		fields = append(fields, managedRegistryField{FieldID: definition.ID, LabelVersion: content.FieldLabelVersion(definition.DisplayLabels), registryField: field})
 	}
-	return registryCollectionResponse{TypeID: schema.TypeID, TypeKey: schema.Key, Namespace: schema.RouteNamespace,
+	return registryCollectionResponse{PublicationFields: schema.PublicationFields, TypeID: schema.TypeID, TypeKey: schema.Key, Namespace: schema.RouteNamespace,
 		DisplayName: schema.DisplayName, IconSVG: schema.IconSVG, IconVersion: content.CollectionIconVersion(schema.IconSVG),
 		Enabled: schema.Enabled, Version: schema.Version, SchemaNo: schema.SchemaNo, Fields: fields}
 }

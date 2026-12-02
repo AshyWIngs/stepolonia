@@ -40,12 +40,13 @@ type DraftEditor interface {
 }
 
 type saveDraftInput struct {
-	ExpectedVersion int64                         `json:"expected_version,string"`
-	SchemaNo        int64                         `json:"schema_no,string"`
-	Shared          map[string]content.FieldValue `json:"shared,omitempty"`
-	UnsetShared     []string                      `json:"unset_shared,omitempty"`
-	Locales         map[string]draftLocalePatch   `json:"locales,omitempty"`
-	RelationChanges []content.RelationChange      `json:"relation_changes,omitempty"`
+	AnonymousByLocale map[string]bool               `json:"anonymous_by_locale,omitempty"`
+	ExpectedVersion   int64                         `json:"expected_version,string"`
+	SchemaNo          int64                         `json:"schema_no,string"`
+	Shared            map[string]content.FieldValue `json:"shared,omitempty"`
+	UnsetShared       []string                      `json:"unset_shared,omitempty"`
+	Locales           map[string]draftLocalePatch   `json:"locales,omitempty"`
+	RelationChanges   []content.RelationChange      `json:"relation_changes,omitempty"`
 }
 
 type draftLocalePatch struct {
@@ -134,7 +135,7 @@ func (input saveDraftInput) patch() content.DraftPatch {
 	for locale, patch := range input.Locales {
 		locales[locale] = content.ValuePatch{Values: patch.Values, Unset: patch.Unset}
 	}
-	return content.DraftPatch{SchemaNo: input.SchemaNo, Shared: input.Shared, UnsetShared: input.UnsetShared, Locales: locales, RelationChanges: input.RelationChanges}
+	return content.DraftPatch{AnonymousByLocale: input.AnonymousByLocale, SchemaNo: input.SchemaNo, Shared: input.Shared, UnsetShared: input.UnsetShared, Locales: locales, RelationChanges: input.RelationChanges}
 }
 
 func readDraftInput(w http.ResponseWriter, r *http.Request) (saveDraftInput, string, int) {

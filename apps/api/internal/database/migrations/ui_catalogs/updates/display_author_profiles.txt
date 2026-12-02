@@ -1,0 +1,23 @@
+publication_author
+Author
+Autor
+Автор
+Автор
+
+anonymous_author
+Anonymous
+Anonim
+Аноним
+Аноним
+
+author_publications
+Publications by this author
+Publikacje autora
+Публикации автора
+Автордың жарияланымдары
+
+admin.publish_anonymously
+Publish anonymously
+Opublikuj anonimowo
+Опубликовать анонимно
+Анонимді түрде жариялау

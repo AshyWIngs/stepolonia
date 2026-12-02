@@ -1,6 +1,37 @@
 {
   "components": {
     "schemas": {
+      "AuthorProfile": {
+        "additionalProperties": false,
+        "description": "An author's public profile and current named publications in the requested language.",
+        "properties": {
+          "items": {
+            "description": "Current publications credited to this account in the requested language.",
+            "items": {
+              "$ref": "#/components/schemas/PublicItem"
+            },
+            "type": "array"
+          },
+          "login": {
+            "description": "Public account login displayed on this author's named translations.",
+            "type": "string"
+          },
+          "next_offset": {
+            "description": "Offset for the next page, or null at the end.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "login",
+          "items",
+          "next_offset"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "description": "One structured framework error identifying a failed input location and its rejected value when available.",
@@ -259,6 +290,30 @@
         ],
         "type": "object"
       },
+      "PublicAuthor": {
+        "additionalProperties": false,
+        "description": "Public attribution for a translation. Anonymous translations omit account details and legacy credits have no profile.",
+        "properties": {
+          "credit": {
+            "description": "Previously published editorial credit with no associated public profile.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Collection-specific author label in the requested content language.",
+            "type": "string"
+          },
+          "login": {
+            "description": "Public login of the draft creator for a named publication.",
+            "type": "string"
+          },
+          "profile_id": {
+            "description": "Public profile identifier for a named author.",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "PublicHomeIntro": {
         "additionalProperties": false,
         "description": "The published homepage introduction for the requested content language.",
@@ -283,11 +338,11 @@
         "description": "An ordered set of currently visible cards on the published homepage.",
         "properties": {
           "items": {
-            "description": "Up to three published cards, ordered for the selected section and language.",
+            "description": "Published cards up to the section limit. Pinned materials appear first in editorial order, followed by the section feed.",
             "items": {
               "$ref": "#/components/schemas/PublicItem"
             },
-            "maxItems": 3,
+            "maxItems": 12,
             "type": "array"
           },
           "namespace": {
@@ -315,7 +370,10 @@
             "schema_no": "1",
             "publication_id": "22222222-2222-4222-8222-222222222222",
             "published_at": "2026-12-01T10:30:00Z",
-            "public_publisher_name": "Redakcja Stepolonii",
+            "author": {
+              "login": "redakcja",
+              "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+            },
             "language": "pl",
             "slug": "welcome-to-stepolonia",
             "canonical_url": "/pl/articles/welcome-to-stepolonia",
@@ -345,6 +403,10 @@
           }
         ],
         "properties": {
+          "author": {
+            "$ref": "#/components/schemas/PublicAuthor",
+            "description": "Present when the collection shows authors. Anonymous translations have no login or public profile."
+          },
           "canonical_url": {
             "description": "Relative public website path, including language and route namespace.",
             "type": "string"
@@ -580,9 +642,8 @@
             "description": "Public scalar values for this exact language, keyed by pinned Registry field key. No language fallback. Absent optional values have no entry.",
             "type": "object"
           },
-          "public_publisher_name": {
-            "description": "Optional public credit explicitly entered for this translation. Private account data is excluded.",
-            "maxLength": 120,
+          "publication_date_label": {
+            "description": "Collection-specific publication date label in this content language.",
             "type": "string"
           },
           "publication_id": {
@@ -591,7 +652,7 @@
             "type": "string"
           },
           "published_at": {
-            "description": "Publication timestamp of this translation. For older snapshots the snapshot timestamp is used.",
+            "description": "Publication timestamp when the collection exposes it. Older snapshots use the snapshot date.",
             "format": "date-time",
             "type": "string"
           },
@@ -846,7 +907,6 @@
           "type_key",
           "schema_no",
           "publication_id",
-          "published_at",
           "language",
           "slug",
           "canonical_url",
@@ -862,6 +922,7 @@
         "description": "An offset-paginated collection of published content. next_offset is null at the end or when the next offset would exceed 10000.",
         "examples": [
           {
+            "publication_date_enabled": false,
             "items": [
               {
                 "item_id": "11111111-1111-4111-8111-111111111111",
@@ -869,7 +930,10 @@
                 "schema_no": "1",
                 "publication_id": "22222222-2222-4222-8222-222222222222",
                 "published_at": "2026-12-01T10:30:00Z",
-                "public_publisher_name": "Redakcja Stepolonii",
+                "author": {
+                  "login": "redakcja",
+                  "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+                },
                 "language": "pl",
                 "slug": "welcome-to-stepolonia",
                 "canonical_url": "/pl/articles/welcome-to-stepolonia",
@@ -916,9 +980,14 @@
               "integer",
               "null"
             ]
+          },
+          "publication_date_enabled": {
+            "description": "Whether the collection exposes publication timestamps and supports filtering or sorting by them.",
+            "type": "boolean"
           }
         },
         "required": [
+          "publication_date_enabled",
           "items",
           "next_offset"
         ],
@@ -1206,6 +1275,185 @@
   },
   "openapi": "3.1.0",
   "paths": {
+    "/api/v1/authors/{profile_id}": {
+      "get": {
+        "description": "Lists current translations attributed to this profile in the requested language. Anonymous items and collections with hidden authors are excluded before pagination. Profiles without any visible publications in that language return 404.",
+        "operationId": "getAuthorProfile",
+        "parameters": [
+          {
+            "description": "Public profile identifier from a named publication.",
+            "in": "path",
+            "name": "profile_id",
+            "required": true,
+            "schema": {
+              "description": "Public profile identifier from a named publication.",
+              "examples": [
+                "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required content language of the named publications.",
+            "explode": false,
+            "in": "query",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "description": "Required content language of the named publications.",
+              "examples": [
+                "pl"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum publications on this page.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "Maximum publications on this page.",
+              "examples": [
+                20
+              ],
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of visible publications to skip.",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "Number of visible publications to skip.",
+              "examples": [
+                0
+              ],
+              "format": "int64",
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "example": {
+                  "login": "redakcja",
+                  "items": [
+                    {
+                      "item_id": "11111111-1111-4111-8111-111111111111",
+                      "type_key": "article",
+                      "schema_no": "1",
+                      "publication_id": "22222222-2222-4222-8222-222222222222",
+                      "published_at": "2026-12-01T10:30:00Z",
+                      "author": {
+                        "login": "redakcja",
+                        "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+                      },
+                      "language": "pl",
+                      "slug": "welcome-to-stepolonia",
+                      "canonical_url": "/pl/articles/welcome-to-stepolonia",
+                      "translations": [
+                        {
+                          "language": "pl",
+                          "slug": "welcome-to-stepolonia",
+                          "canonical_url": "/pl/articles/welcome-to-stepolonia"
+                        }
+                      ],
+                      "shared": {},
+                      "localized": {
+                        "body": {
+                          "kind": "markdown",
+                          "value": "Historie polskiej społeczności i zapowiedzi **wydarzeń**."
+                        },
+                        "slug": {
+                          "kind": "string",
+                          "value": "welcome-to-stepolonia"
+                        },
+                        "title": {
+                          "kind": "string",
+                          "value": "Polska społeczność w Kazachstanie"
+                        }
+                      },
+                      "relations": []
+                    }
+                  ],
+                  "next_offset": null
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorProfile"
+                }
+              }
+            },
+            "description": "Public author login and a page of credited translations."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "The request parameters are invalid.",
+                  "code": "invalid_parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "The requested resource was not found.",
+                  "code": "content_not_found"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "The collection, language or published translation is unavailable. Code content_not_found."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": "A required dependency is unavailable.",
+                  "code": "database_unavailable"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery."
+          }
+        },
+        "summary": "Read a public author profile",
+        "tags": [
+          "published-content"
+        ]
+      }
+    },
     "/api/v1/content-images/{image_id}": {
       "get": {
         "description": "Serves PNG or JPEG from a current published public field in an active language. A same-origin administration session with current draft field read permission may preview unpublished images at the same URL. Unavailable or unauthorized images return 404. Responses are never cached.",
@@ -1305,7 +1553,7 @@
     },
     "/api/v1/content/{type_key}": {
       "get": {
-        "description": "Lists public published items in an active content language. The optional publication time window and order apply before pagination. The default order is newest first. Equal timestamps are ordered by item UUID descending. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Unknown, repeated and empty query parameters return 400. No session is required.",
+        "description": "Lists public published items in an active content language. The optional publication time window and order apply before pagination. The default order is newest first when dates are visible. Collections with hidden dates reject date filters and explicit date sorting and use item UUID order. Equal timestamps are ordered by item UUID descending. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Unknown, repeated and empty query parameters return 400. No session is required.",
         "operationId": "listContent",
         "parameters": [
           {
@@ -1417,6 +1665,7 @@
                   "empty": {
                     "summary": "Empty published collection",
                     "value": {
+                      "publication_date_enabled": true,
                       "items": [],
                       "next_offset": null
                     }
@@ -1424,6 +1673,7 @@
                   "events": {
                     "summary": "Event collection with a public relation to an Article",
                     "value": {
+                      "publication_date_enabled": true,
                       "items": [
                         {
                           "item_id": "44444444-4444-4444-8444-444444444444",
@@ -1484,6 +1734,7 @@
                   "last": {
                     "summary": "Final page with next_offset null",
                     "value": {
+                      "publication_date_enabled": true,
                       "items": [
                         {
                           "item_id": "11111111-1111-4111-8111-111111111111",
@@ -1491,7 +1742,10 @@
                           "schema_no": "1",
                           "publication_id": "22222222-2222-4222-8222-222222222222",
                           "published_at": "2026-12-01T10:30:00Z",
-                          "public_publisher_name": "Redakcja Stepolonii",
+                          "author": {
+                            "login": "redakcja",
+                            "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+                          },
                           "language": "pl",
                           "slug": "welcome-to-stepolonia",
                           "canonical_url": "/pl/articles/welcome-to-stepolonia",
@@ -1526,6 +1780,7 @@
                   "page": {
                     "summary": "First page with limit=1 and another item available",
                     "value": {
+                      "publication_date_enabled": true,
                       "items": [
                         {
                           "item_id": "88888888-8888-4888-8888-888888888888",
@@ -1706,7 +1961,10 @@
                       "schema_no": "1",
                       "publication_id": "22222222-2222-4222-8222-222222222222",
                       "published_at": "2026-12-01T10:30:00Z",
-                      "public_publisher_name": "Redakcja Stepolonii",
+                      "author": {
+                        "login": "redakcja",
+                        "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+                      },
                       "language": "pl",
                       "slug": "welcome-to-stepolonia",
                       "canonical_url": "/pl/articles/welcome-to-stepolonia",
@@ -1916,7 +2174,7 @@
     },
     "/api/v1/home": {
       "get": {
-        "description": "Returns the homepage in the exact requested content language. Each section shows up to three visible cards in the published manual order, or the latest publications in automatic mode. A manual section may remain empty when its cards are unavailable. A missing introduction is null. The response requires no session and uses Cache-Control: no-store.",
+        "description": "Returns the homepage in the exact requested content language. Each section shows up to its published card limit (1 to 12, default 3). Visible pins appear first in editorial order. Remaining places use the public collection order without duplicates. A missing introduction is null. The response requires no session and uses Cache-Control: no-store.",
         "operationId": "getHome",
         "parameters": [
           {
@@ -1970,7 +2228,10 @@
                               "schema_no": "1",
                               "publication_id": "22222222-2222-4222-8222-222222222222",
                               "published_at": "2026-12-01T10:30:00Z",
-                              "public_publisher_name": "Redakcja Stepolonii",
+                              "author": {
+                                "login": "redakcja",
+                                "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+                              },
                               "language": "pl",
                               "slug": "welcome-to-stepolonia",
                               "canonical_url": "/pl/articles/welcome-to-stepolonia",

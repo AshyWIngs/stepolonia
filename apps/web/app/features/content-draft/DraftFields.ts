@@ -4,7 +4,7 @@ import type { EditableDraft, EditorField, EditorMetadata, Scalar } from '~/utils
 import { ownValue, savedFieldValue, type FieldEdit } from '~/utils/draft-edit-buffer'
 import type { HomeSectionName } from '~/utils/portal-home'
 import { suggestSlug, type SlugRule } from '~/utils/slug-suggestion'
-import { canEditHomeCuration, homeCurationLimit, isHomeCurationLocked, savedHomeCurationSelection, type HomeCurationGroup, type HomeCurationSelection } from './home-curation'
+import { canEditHomeCuration, homePinLimit, isHomeCurationLocked, savedHomeCurationSelection, type HomeCurationGroup } from './home-curation'
 
 type DraftFieldContext = {
   uiLanguage: string
@@ -129,16 +129,16 @@ export class DraftFields {
     return isHomeCurationLocked(this.metadata.value, locale, section)
   }
 
-  editHomeCuration(group: HomeCurationGroup, locale: string, selection: HomeCurationSelection) {
+  editHomeCuration(group: HomeCurationGroup, locale: string, items: string[]) {
     const draft = this.draft.value
     if (!draft || !this.activeLanguage(locale) || !canEditHomeCuration(group) || this.homeCurationLocked(group.section, locale)) return
-    const items = selection.mode === 'manual' ? selection.items : []
-    if (items.length > homeCurationLimit || new Set(items).size !== items.length) return
+    if (items.length > homePinLimit || new Set(items).size !== items.length) return
     const saved = savedHomeCurationSelection(draft, group, locale)
-    const unchanged = selection.mode === saved.mode && items.length === saved.items.length &&
-      items.every((id, index) => id === saved.items[index])
+    const unchanged = items.length === saved.length && items.every((id, index) => id === saved[index])
+    // The stored mode and slots also represent selections from earlier homepage versions.
+    const mode = items.length ? 'manual' : 'latest'
     for (const [index, field] of [group.mode, ...group.slots].entries()) {
-      const value = index === 0 ? selection.mode : items[index - 1]
+      const value = index === 0 ? mode : items[index - 1]
       const key = editKey(field, locale)
       // A changed curated list replaces all of its slots in one authorized patch.
       if (unchanged) this.edits.value.delete(key)

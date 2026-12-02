@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { contentBody, contentTitle, formatContentDate, type PublicContent } from '~/utils/content-fields'
+import { contentBody, contentTitle, type PublicContent } from '~/utils/content-fields'
 import { markdownDescription } from '~/utils/markdown'
 import { firstHomeSection, type HomeSection, type HomeSectionName, type HomeSectionOrder } from '~/utils/portal-home'
 import { contentPath } from '~/utils/public-content'
@@ -10,13 +10,13 @@ const props = defineProps<{
   order: HomeSectionOrder
   language: string
   direction: 'ltr' | 'rtl'
-  translate: (key: HomeSectionName | 'empty' | 'published_label' | 'event_date') => string
+  translate: (key: HomeSectionName | 'empty' | 'published_label' | 'publication_author' | 'anonymous_author' | 'event_date') => string
   preview?: boolean
 }>()
 
 function eventDate(item: PublicContent) {
   const field = item.shared.starts_at
-  return field?.kind === 'datetime' ? { value: field.value, label: formatContentDate(field.value, item.language) } : null
+  return field?.kind === 'datetime' ? field.value : null
 }
 
 const sectionsInOrder = computed(() => {
@@ -31,8 +31,7 @@ const sectionCards = computed(() => sectionsInOrder.value.map(section => ({
     href: contentPath(section.namespace, item.language, item.slug),
     excerpt: markdownDescription(contentBody(item)),
     date: section.namespace === 'events' ? eventDate(item) : null,
-    publishedAt: item.published_at,
-    publisher: item.public_publisher_name,
+    item,
   })),
 })))
 </script>
@@ -46,11 +45,9 @@ const sectionCards = computed(() => sectionsInOrder.value.map(section => ({
     </h2>
     <ul v-if="section.cards.length" class="home-cards" :lang="language" :dir="direction">
       <li v-for="card in section.cards" :key="card.id" class="home-card">
-        <span v-if="card.date" class="event-date">{{ translate('event_date') }} · <time :datetime="card.date.value">{{ card.date.label }}</time></span>
+        <span v-if="card.date" class="event-date">{{ translate('event_date') }} · <ContentTime :datetime="card.date" :language="language" /></span>
         <h3><NuxtLink :to="card.href" :target="preview ? '_blank' : undefined">{{ card.title }}</NuxtLink></h3>
-        <PublicationDetails
-          :datetime="card.publishedAt" :name="card.publisher" :language="language" :label="translate('published_label')"
-        />
+        <PublicPublicationDetails :item="card.item" :language="language" :translate="translate" :preview="preview" />
         <p v-if="card.excerpt">{{ card.excerpt }}</p>
       </li>
     </ul>

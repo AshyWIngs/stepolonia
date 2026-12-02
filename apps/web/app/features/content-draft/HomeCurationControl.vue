@@ -1,36 +1,31 @@
 <script setup lang="ts">
-import { computed, nextTick, ref, useId, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import type { HomeSectionName } from '~/utils/portal-home'
 import { readHomeCandidate, type HomeCandidate } from './home-candidates'
-import { homeCurationLimit, type HomeCurationSelection } from './home-curation'
+import { homePinLimit } from './home-curation'
 import HomeCurationPicker from './HomeCurationPicker.vue'
 
 const props = defineProps<{
   section: HomeSectionName
   language: string
   revision: string
-  selection: HomeCurationSelection
+  selection: string[]
   disabled: boolean
   translate: (key: string) => string
 }>()
-const emit = defineEmits<{ change: [selection: HomeCurationSelection] }>()
-const modeID = useId()
+const emit = defineEmits<{ change: [selection: string[]] }>()
 const picker = ref(false)
 const addButton = ref<HTMLButtonElement>()
 const list = ref<HTMLOListElement>()
 const names = ref(new Map<string, string>())
 const pending = ref(false)
-const selectionKey = computed(() => [...props.selection.items].sort().join('/'))
-const canAdd = computed(() => !props.disabled && props.selection.items.length < homeCurationLimit)
-let rememberedManual: string[] = []
+const selectionKey = computed(() => [...props.selection].sort().join('/'))
+const canAdd = computed(() => !props.disabled && props.selection.length < homePinLimit)
 
-watch(() => props.revision, () => {
-  rememberedManual = []
-})
 watch([selectionKey, () => props.revision], async (_, __, onCleanup) => {
   let current = true
   onCleanup(() => { current = false })
-  const ids = [...props.selection.items]
+  const ids = [...props.selection]
   if (!ids.length) {
     names.value = new Map()
     pending.value = false
@@ -55,14 +50,6 @@ function actionLabel(key: string, id: string) {
   return `${props.translate(key)} · ${title(id)}`
 }
 
-function changeMode(event: Event) {
-  const mode = (event.target as HTMLSelectElement).value
-  if (props.disabled || (mode !== 'manual' && mode !== 'latest')) return
-  if (mode === 'latest') rememberedManual = [...props.selection.items]
-  picker.value = false
-  emit('change', { mode, items: mode === 'manual' ? rememberedManual : [] })
-}
-
 function focusRow(index: number, action?: 'up' | 'down') {
   const row = list.value?.children[index]
   const preferred = action && row?.querySelector<HTMLButtonElement>(`.${action}:enabled`)
@@ -72,21 +59,21 @@ function focusRow(index: number, action?: 'up' | 'down') {
 }
 
 async function move(index: number, step: -1 | 1) {
-  const items = [...props.selection.items]
+  const items = [...props.selection]
   const next = index + step
   const item = items[index]
   if (props.disabled || !item || next < 0 || next >= items.length) return
   items.splice(index, 1)
   items.splice(next, 0, item)
-  emit('change', { mode: 'manual', items })
+  emit('change', items)
   await nextTick()
   focusRow(next, step < 0 ? 'up' : 'down')
 }
 
 async function remove(index: number) {
   if (props.disabled) return
-  const items = props.selection.items.filter((_, position) => position !== index)
-  emit('change', { mode: 'manual', items })
+  const items = props.selection.filter((_, position) => position !== index)
+  emit('change', items)
   await nextTick()
   focusRow(Math.min(index, items.length - 1))
 }
@@ -98,10 +85,10 @@ async function closePicker() {
 }
 
 async function choose(candidate: HomeCandidate) {
-  if (!canAdd.value || props.selection.items.includes(candidate.item_id)) return
-  const items = [...props.selection.items, candidate.item_id]
+  if (!canAdd.value || props.selection.includes(candidate.item_id)) return
+  const items = [...props.selection, candidate.item_id]
   names.value.set(candidate.item_id, candidate.title)
-  emit('change', { mode: 'manual', items })
+  emit('change', items)
   picker.value = false
   await nextTick()
   if (canAdd.value) addButton.value?.focus()
@@ -111,41 +98,34 @@ async function choose(candidate: HomeCandidate) {
 
 <template>
   <fieldset class="home-curation-control" :disabled="disabled">
-    <legend>{{ translate(section) }}</legend>
-    <label :for="modeID">{{ translate('admin.home_curation_mode') }}</label>
-    <select :id="modeID" :value="selection.mode" @change="changeMode">
-      <option value="latest">{{ translate('admin.home_curation_automatic') }}</option>
-      <option value="manual">{{ translate('admin.home_curation_manual') }}</option>
-    </select>
-    <template v-if="selection.mode === 'manual'">
-      <p v-if="!selection.items.length">{{ translate('admin.home_curation_empty') }}</p>
-      <ol v-else ref="list" class="home-curation-items">
-        <li v-for="(id, index) in selection.items" :key="id">
-          <bdi :lang="names.has(id) ? language : undefined">{{ title(id) }}</bdi>
-          <div class="home-curation-actions">
-            <button
-              type="button" class="admin-secondary up" :disabled="index === 0"
-              :aria-label="actionLabel('admin.home_curation_move_up', id)" @click="move(index, -1)"
-            >{{ translate('admin.home_curation_move_up') }}</button>
-            <button
-              type="button" class="admin-secondary down" :disabled="index === selection.items.length - 1"
-              :aria-label="actionLabel('admin.home_curation_move_down', id)" @click="move(index, 1)"
-            >{{ translate('admin.home_curation_move_down') }}</button>
-            <button type="button" class="admin-secondary" :aria-label="actionLabel('admin.home_curation_remove', id)" @click="remove(index)">
-              {{ translate('admin.home_curation_remove') }}
-            </button>
-          </div>
-        </li>
-      </ol>
-      <button
-        v-if="!picker && canAdd" ref="addButton" type="button" class="admin-secondary"
-        @click="picker = true"
-      >{{ translate('admin.home_curation_add') }}</button>
-      <HomeCurationPicker
-        v-if="picker && canAdd" :section="section" :language="language" :selected="selection.items"
-        :translate="translate" @choose="choose" @close="closePicker"
-      />
-    </template>
+    <legend>{{ translate('admin.home_pinned') }} ({{ selection.length }}/{{ homePinLimit }})</legend>
+    <p>{{ translate('admin.home_pin_help') }}</p>
+    <ol v-if="selection.length" ref="list" class="home-curation-items">
+      <li v-for="(id, index) in selection" :key="id">
+        <bdi :lang="names.has(id) ? language : undefined">{{ title(id) }}</bdi>
+        <div class="home-curation-actions">
+          <button
+            type="button" class="admin-secondary up" :disabled="index === 0"
+            :aria-label="actionLabel('admin.home_curation_move_up', id)" @click="move(index, -1)"
+          >{{ translate('admin.home_curation_move_up') }}</button>
+          <button
+            type="button" class="admin-secondary down" :disabled="index === selection.length - 1"
+            :aria-label="actionLabel('admin.home_curation_move_down', id)" @click="move(index, 1)"
+          >{{ translate('admin.home_curation_move_down') }}</button>
+          <button type="button" class="admin-secondary" :aria-label="actionLabel('admin.home_unpin', id)" @click="remove(index)">
+            {{ translate('admin.home_unpin') }}
+          </button>
+        </div>
+      </li>
+    </ol>
+    <button
+      v-if="!picker && canAdd" ref="addButton" type="button" class="admin-secondary"
+      @click="picker = true"
+    >{{ translate('admin.home_pin') }}</button>
+    <HomeCurationPicker
+      v-if="picker && canAdd" :section="section" :language="language" :selected="selection"
+      :translate="translate" @choose="choose" @close="closePicker"
+    />
   </fieldset>
 </template>
 

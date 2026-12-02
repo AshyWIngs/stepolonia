@@ -6,6 +6,7 @@ import { commandDraft, readDraft, saveDraft, uploadContentImage } from '~/utils/
 import type { DraftCommand, DraftDisplayTitle, DraftSummary, EditableDraft, EditorMetadata } from '~/utils/admin-content'
 import { draftPatch, ownValue } from '~/utils/draft-edit-buffer'
 import { homePath } from '~/utils/public-content'
+import { useDraftAnonymity } from '~/features/content-draft/useDraftAnonymity'
 import { DraftFields } from '~/features/content-draft/DraftFields'
 import { portalHomeDraftIntro, portalHomeOrderField, type PortalHomePreviewData } from '~/features/content-draft/portal-home-draft'
 import PortalHomeDraftPreview from '~/features/content-draft/PortalHomeDraftPreview.vue'
@@ -47,7 +48,7 @@ const unpublishButton = ref<HTMLButtonElement>()
 const fields = new DraftFields(draft, metadata, props)
 const { edits, invalid, selectedLanguage, sharedFields, localeFields, addressField, visibleLocaleFields, hiddenLanguages, missingAddress } = fields
 const selectedPublications = ref<string[]>([])
-const publicPublisherName = ref('')
+const { editing: draftAnonymity, publishing: anonymousLocales, changed: bylineChanged, withAnonymity, saved: bylineSaved, cannotReveal, preservePublicationChoices } = useDraftAnonymity(metadata)
 const confirmation = ref<'publish' | 'unpublish' | 'reload' | 'close' | 'close_assignments' | null>(null)
 const reviewPublishedTranslations = ref(false)
 const busy = ref(false)
@@ -87,11 +88,12 @@ const confirmationAction = computed(() => {
 const publicLinks = computed(() => metadata.value?.published
   .filter(item => /^\/[a-z0-9-]+\/[a-z0-9-]+\/[a-z0-9-]+$/u.test(item.canonical_url))
   .map(item => props.portalHome ? { ...item, canonical_url: homePath(item.language) } : item) ?? [])
-const locked = computed(() => busy.value || conflict.value || edits.value.size > 0)
+const draftDirty = computed(() => edits.value.size > 0 || bylineChanged.value)
+const locked = computed(() => busy.value || conflict.value || draftDirty.value)
 const outdated = computed(() => draft.value?.schema_no !== metadata.value?.current_schema_no)
-const hasChanges = computed(() => edits.value.size > 0 || assignmentsState.value.dirty)
+const hasChanges = computed(() => draftDirty.value || assignmentsState.value.dirty)
 const editorBusy = computed(() => busy.value || assignmentsState.value.busy || confirmation.value !== null || Boolean(homePreview.value))
-const needsSave = computed(() => edits.value.size > 0 || Boolean(missingAddress.value))
+const needsSave = computed(() => draftDirty.value || Boolean(missingAddress.value))
 const homePreviewLanguage = computed(() => props.portalHome ? props.languages.find(locale => locale.code === selectedLanguage.value) : undefined)
 const homePreviewSaved = computed(() => homePreviewLanguage.value && portalHomeDraftIntro(draft.value, metadata.value, homePreviewLanguage.value.code))
 const homePreviewHint = computed(() => needsSave.value ? 'admin.home_preview_save' : !homePreviewSaved.value ? 'admin.home_preview_incomplete' : '')
@@ -152,7 +154,7 @@ function publicationIdleHint() {
   if (metadata.value?.actions.publish) return 'admin.content_publication_await_checks'
   return 'admin.content_publication_access'
 }
-watch(() => edits.value.size > 0, (dirty) => {
+watch(draftDirty, (dirty) => {
   if (dirty) feedback.value = ''
 })
 watch([hasChanges, editorBusy], ([dirty, isBusy]) => {
@@ -212,6 +214,7 @@ function showCandidateConflict(code?: string) {
   }
   const hints = new Map([
     ['not_ready', 'admin.content_publication_translations_need_checks'],
+    ['translation_anonymity_conflict', 'admin.translation_anonymity_conflict'],
     ['route_conflict', 'admin.content_publication_route_conflict'],
     ['locale_unavailable', 'admin.content_language_disabled'],
     ['relation_unavailable', 'admin.content_publication_relation_unavailable'],
@@ -286,14 +289,15 @@ async function closeAssignments(saved = false) {
 async function save() {
   const source = draft.value
   const address = missingAddress.value
-  if (!source || (!edits.value.size && !address) || conflict.value) return
+  if (!source || (!draftDirty.value && !address) || conflict.value) return
   const savingFromToolbar = document.activeElement === saveButton.value
   await run(async () => {
     const changes = [...edits.value.values()]
     if (address) changes.push(address)
-    const saved = await saveDraft(props.typeKey, source, props.csrf, draftPatch(changes))
+    const saved = await saveDraft(props.typeKey, source, props.csrf, withAnonymity(draftPatch(changes)))
     if (!active) return
     if (publicLinks.value.length && changes.some(edit => edit.field.scope === 'shared')) reviewPublishedTranslations.value = true
+    bylineSaved()
     draft.value = saved
     edits.value.clear()
     invalid.value.clear()
@@ -346,7 +350,7 @@ async function sendCandidateCommand(source: DraftSummary, action: DraftCommand, 
 
 async function reconcileCandidate() {
   // Earlier readiness commands may already be committed.
-  if (active) await refresh().catch(() => { markPublicationStale() })
+  if (active) await preservePublicationChoices(refresh).catch(() => { markPublicationStale() })
 }
 
 function publicationOutcomeUnknown(error: unknown) {
@@ -388,7 +392,7 @@ async function publishCandidate(source: DraftSummary, locales: string[]) {
   publicationPending.value = true
   try {
     await sendCandidateCommand(source, 'publish', {
-      intended_locales: locales, allocate_slug: true, public_publisher_name: publicPublisherName.value.trim() || undefined,
+      intended_locales: locales, allocate_slug: true, anonymous_by_locale: Object.fromEntries(locales.map(code => [code, anonymousLocales.value.includes(code)])),
     })
   }
   catch (error: unknown) {
@@ -398,7 +402,7 @@ async function publishCandidate(source: DraftSummary, locales: string[]) {
       requirePublicationReload('admin.content_publication_unknown')
       return
     }
-    if (error instanceof AdminContentError && error.code === 'not_ready' && omitsPublishedTranslations(locales)) {
+    if (error instanceof AdminContentError && ['not_ready', 'translation_anonymity_conflict'].includes(error.code ?? '') && omitsPublishedTranslations(locales)) {
       reviewPublishedTranslations.value = true
       if (publishedChecksMissing.value) confirmation.value = null
     }
@@ -406,7 +410,6 @@ async function publishCandidate(source: DraftSummary, locales: string[]) {
   }
   if (!active) return
   confirmation.value = null
-  publicPublisherName.value = ''
   reviewPublishedTranslations.value = false
   feedback.value = 'admin.content_published'
   try { await refresh() }
@@ -541,6 +544,7 @@ onBeforeUnmount(() => { active = false })
         {{ savedTitle?.text ?? translate(titleField ? 'admin.draft_untitled' : 'admin.content_editor') }}
       </h1>
       <div v-if="metadata && !publicationRefreshRequired && !publicationPending" class="reader-status">
+        <span v-if="metadata.author_login">{{ translate('publication_author') }} · <bdi>{{ metadata.author_login }}</bdi></span>
         <span v-if="publicLinks.length" class="published-languages">
           {{ translate('admin.draft_status_published') }}
           <template v-for="(item, index) in publicLinks" :key="item.language">
@@ -568,7 +572,7 @@ onBeforeUnmount(() => { active = false })
     </header>
     <PortalHomeDraftPreview v-if="homePreview" v-bind="homePreview" :translate="translate" @close="closeHomePreview" />
     <p v-if="failure && !confirmation" ref="errorNotice" tabindex="-1" role="alert" class="draft-error">{{ translate(failure) }}</p>
-    <button v-if="conflict || (!draft && failure)" type="button" class="admin-secondary draft-reload" :disabled="busy || confirmation !== null" @click="edits.size ? ask('reload') : run(refresh)">
+    <button v-if="conflict || (!draft && failure)" type="button" class="admin-secondary draft-reload" :disabled="busy || confirmation !== null" @click="draftDirty ? ask('reload') : run(refresh)">
       {{ translate('admin.content_reload') }}
     </button>
     <AdminConfirmationDialog
@@ -586,6 +590,12 @@ onBeforeUnmount(() => { active = false })
           <input v-model="selectedPublications" type="checkbox" :value="language.code">
           <span :lang="language.code" :dir="language.direction">{{ language.native_name }}</span>
         </label>
+        <template v-if="metadata?.public_author_enabled && !(metadata.is_author && canEditDraft)">
+          <DraftBylineChoice
+            v-for="language in publishLanguages.filter(item => selectedPublications.includes(item.code))" :key="language.code"
+            v-model="anonymousLocales" :language="language" :login="metadata.author_login" :locked="busy || cannotReveal(language.code)" :translate="translate"
+          />
+        </template>
       </fieldset>
       <p v-else-if="confirmation === 'unpublish' && publicLinks.length">
         {{ translate('admin.draft_status_published') }}
@@ -622,6 +632,11 @@ onBeforeUnmount(() => { active = false })
               :value="fields.valueFor(field, selectedLanguage)" :upload-image="(file, signal) => uploadImage(field.field_id, selectedLanguage, file, signal)" :locked="busy || confirmation !== null" :invalid="invalid.has(field.field_id)" :translate="translate"
               @change="fields.edit(field, selectedLanguage, $event)" @clear-relation="fields.clearRelation(field, selectedLanguage)"
             />
+            <DraftBylineChoice
+              v-if="metadata.is_author && canEditDraft && fields.activeLanguage(selectedLanguage)"
+              v-model="draftAnonymity" :language="{ code: selectedLanguage, native_name: fields.languageName(selectedLanguage) }"
+              :login="metadata.author_login" :public-enabled="metadata.public_author_enabled" :locked="busy || confirmation !== null" :translate="translate"
+            />
             <PortalHomeDraftControls
               v-if="portalHome" :fields="fields" :language="selectedLanguage" :revision="draft.version" :translate="translate"
             />
@@ -645,10 +660,10 @@ onBeforeUnmount(() => { active = false })
         <span v-if="primaryAction === 'publish' && directPublishLanguage" id="draft-publish-language" :lang="directPublishLanguage.code" :dir="directPublishLanguage.direction">
           {{ directPublishLanguage.native_name }}
         </span>
-        <label v-if="primaryAction === 'publish' && !portalHome" class="publication-credit">
-          {{ translate('admin.public_publisher_name') }}
-          <input v-model="publicPublisherName" type="text" maxlength="120" :disabled="locked">
-        </label>
+        <DraftBylineChoice
+          v-if="primaryAction === 'publish' && directPublishLanguage && metadata.public_author_enabled && !(metadata.is_author && canEditDraft)" v-model="anonymousLocales"
+          :language="directPublishLanguage" :login="metadata.author_login" :locked="locked || cannotReveal(directPublishLanguage.code)" :translate="translate"
+        />
         <div class="admin-actions">
           <button
             v-if="primaryAction === 'publish'" ref="publishButton" type="button" class="admin-primary" :disabled="locked"

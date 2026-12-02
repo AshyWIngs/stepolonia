@@ -21,6 +21,8 @@ func Provider(db *sql.DB) (*goose.Provider, error) {
 		{homePreviewMigration, homePreviewCatalog},
 		{homeCurationMigration, homeCurationCatalog},
 		{publicationMetadataMigration, publicationMetadataCatalog},
+		{"00015_author_profiles.sql", "ui_catalogs/updates/display_*.txt"},
+		{"00017_translation_anonymity.sql", "ui_catalogs/updates/translation_anonymity.txt"},
 	} {
 		assembled, err := withUICatalog(files, source.migration, source.catalogs)
 		if err != nil {

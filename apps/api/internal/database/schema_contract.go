@@ -16,19 +16,20 @@ var schemaContractJSON []byte
 // Canonical definitions describe the complete domain migration set on PostgreSQL 18.
 // Compare complete catalog definitions, including literal whitespace and function bodies.
 type schemaContract struct {
-	PostgresMajor int               `json:"postgres_major"`
-	Constraints   map[string]string `json:"constraints"`
-	Triggers      map[string]string `json:"triggers"`
-	Functions     map[string]string `json:"functions"`
-	Views         map[string]string `json:"views"`
-	ViewOptions   map[string]string `json:"view_options"`
-	Defaults      map[string]string `json:"defaults"`
-	Collations    map[string]string `json:"collations"`
-	Columns       map[string]string `json:"columns"`
-	Indexes       map[string]string `json:"indexes"`
-	Comments      map[string]string `json:"comments"`
-	Operations    map[string]string `json:"operations"`
-	Privileges    map[string]string `json:"privileges"`
+	Predecessors  map[int64]map[string]map[string]*string `json:"predecessors"`
+	PostgresMajor int                                     `json:"postgres_major"`
+	Constraints   map[string]string                       `json:"constraints"`
+	Triggers      map[string]string                       `json:"triggers"`
+	Functions     map[string]string                       `json:"functions"`
+	Views         map[string]string                       `json:"views"`
+	ViewOptions   map[string]string                       `json:"view_options"`
+	Defaults      map[string]string                       `json:"defaults"`
+	Collations    map[string]string                       `json:"collations"`
+	Columns       map[string]string                       `json:"columns"`
+	Indexes       map[string]string                       `json:"indexes"`
+	Comments      map[string]string                       `json:"comments"`
+	Operations    map[string]string                       `json:"operations"`
+	Privileges    map[string]string                       `json:"privileges"`
 }
 
 func readSchemaContract() (schemaContract, error) {
@@ -69,6 +70,10 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 		return err
 	}
 	definitions := contract.definitions()
+	if version < homeLimitsVersion {
+		excludeSchemaObjects(definitions, "public_home_section_limits")
+	}
+	contract.restorePredecessor(definitions, version)
 	if version < publicationMetadataVersion {
 		excludeTranslationMetadata(definitions)
 	}
@@ -88,6 +93,21 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 		constants[audit] = strings.Replace(constants[audit], ", 'content.image_uploaded'::text", "", 1)
 	}
 	return checkSchemaDefinitions(ctx, tx, definitions)
+}
+
+// Walk back in migration order so older installations are checked against their own definitions.
+func (contract schemaContract) restorePredecessor(definitions map[string]map[string]string, version int64) {
+	for migration := translationAnonymityVersion; migration > version; migration-- {
+		for category, entries := range contract.Predecessors[migration] {
+			for name, old := range entries {
+				if old == nil {
+					delete(definitions[category], name)
+				} else {
+					definitions[category][name] = *old
+				}
+			}
+		}
+	}
 }
 
 func excludeTranslationMetadata(definitions map[string]map[string]string) {

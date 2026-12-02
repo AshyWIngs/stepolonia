@@ -22,7 +22,7 @@ func (s *Service) Create(ctx context.Context, actor Actor, typeID string, schema
 		if err != nil {
 			return err
 		}
-		_, err = insertEmptyDraft(ctx, tx, typeID, id, schemaNo)
+		_, err = insertEmptyDraft(ctx, tx, typeID, id, schemaNo, "")
 		if err != nil {
 			return err
 		}
@@ -32,9 +32,9 @@ func (s *Service) Create(ctx context.Context, actor Actor, typeID string, schema
 	return out, err
 }
 
-func insertEmptyDraft(ctx context.Context, tx *sql.Tx, typeID, itemID string, schemaNo int64) (int64, error) {
+func insertEmptyDraft(ctx context.Context, tx *sql.Tx, typeID, itemID string, schemaNo int64, authorID string) (int64, error) {
 	var version int64
-	if err := tx.QueryRowContext(ctx, `INSERT INTO public.content_items(id,type_id) VALUES($1,$2) RETURNING version`, itemID, typeID).Scan(&version); err != nil {
+	if err := tx.QueryRowContext(ctx, `INSERT INTO public.content_items(id,type_id,author_id) VALUES($1,$2,NULLIF($3,'')::uuid) RETURNING version`, itemID, typeID, authorID).Scan(&version); err != nil {
 		return 0, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_drafts(item_id,type_id,schema_no) VALUES($1,$2,$3)`, itemID, typeID, schemaNo); err != nil {
@@ -173,7 +173,15 @@ func applyDraftPatch(ctx context.Context, tx *sql.Tx, state *DraftState, schema 
 	if err != nil {
 		return err
 	}
-	if changed || localeChanged || relationsChanged {
+	anonymityChanged := false
+	for locale, anonymous := range patch.AnonymousByLocale {
+		modified, err := setTranslationAnonymity(ctx, tx, state.ItemID, locale, patch.actorID, anonymous, false)
+		if err != nil {
+			return err
+		}
+		anonymityChanged = anonymityChanged || modified
+	}
+	if changed || localeChanged || relationsChanged || anonymityChanged {
 		return advanceVersion(ctx, tx, state)
 	}
 	return nil

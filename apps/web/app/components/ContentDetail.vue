@@ -39,10 +39,7 @@ useHead(() => {
     <ContentCollectionNav :namespace="namespace" :language="data.language.code" detail />
     <article :lang="data.item.language" :dir="data.language.direction">
       <h1 tabindex="-1">{{ contentTitle(data.item) }}</h1>
-      <PublicationDetails
-        :datetime="data.item.published_at" :name="data.item.public_publisher_name"
-        :language="publication?.language.code ?? language" :label="t('published_label')"
-      />
+      <PublicPublicationDetails :item="data.item" :language="publication?.language.code ?? language" :translate="t" />
       <ContentFields :item="data.item" />
     </article>
     <p><NuxtLink :to="contentPath(namespace, language)">{{ t(contentCollectionTitle(namespace)) }}</NuxtLink></p>

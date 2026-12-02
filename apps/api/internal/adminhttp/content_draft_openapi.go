@@ -127,8 +127,9 @@ func draftRequestSchema() *huma.Schema {
 		expectedVersionField: contentVersionSchema("Current item version.", "2"),
 		schemaNoField:        contentVersionSchema("Semantic schema pinned to the draft.", "1"),
 		draftSharedField:     shared, "unset_shared": unset,
-		draftLocalesField:  draftValueMap("Localized changes indexed by normalized language code.", locale),
-		"relation_changes": {Type: huma.TypeArray, Items: relation, MaxItems: new(64), Description: "Update distinct field and locale slots. Omit target_item_id to remove the relation in that slot."},
+		draftLocalesField:      draftValueMap("Localized changes indexed by normalized language code.", locale),
+		anonymousByLocaleField: anonymitySchema("The draft creator may save an anonymity choice for a translation before moderation."),
+		"relation_changes":     {Type: huma.TypeArray, Items: relation, MaxItems: new(64), Description: "Update distinct field and locale slots. Omit target_item_id to remove the relation in that slot."},
 	}, []string{expectedVersionField, schemaNoField}, draftRequestExample())
 	// Huma precomputes regular properties but does not traverse map values.
 	field.PrecomputeMessages()

@@ -1,13 +1,12 @@
 <script setup lang="ts">
-import { formatContentDate } from '~/utils/content-fields'
-
-defineProps<{ datetime: string, name?: string, language: string, label: string }>()
+defineProps<{ datetime?: string, name?: string, language: string, label: string }>()
 </script>
 
 <template>
-  <span class="publication-details">
-    {{ label }} · <time :datetime="datetime">{{ formatContentDate(datetime, language, 'long') }}</time>
+  <span v-if="datetime || name || $slots.default" class="publication-details">
+    <template v-if="datetime">{{ label }} · <ContentTime :datetime="datetime" :language="language" time-style="long" /></template>
     <span v-if="name"> · <bdi>{{ name }}</bdi></span>
+    <slot />
   </span>
 </template>
 

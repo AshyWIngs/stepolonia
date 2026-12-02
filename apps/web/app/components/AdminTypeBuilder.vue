@@ -2,13 +2,14 @@
 import type { components } from '@stepolonia/sdk'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import '~/features/content-registry/registry-editor.css'
+import RegistryPublicationFields from '~/features/content-registry/RegistryPublicationFields.vue'
 import RegistryFieldEditor from '~/features/content-registry/RegistryFieldEditor.vue'
 import RegistryIconEditor from '~/features/content-registry/RegistryIconEditor.vue'
 import { useRegistryFieldTranslations } from '~/features/content-registry/useRegistryFieldTranslations'
 import { useRegistryFields } from '~/features/content-registry/useRegistryFields'
 import { useRegistryIcon } from '~/features/content-registry/useRegistryIcon'
 import { createCollection, listCollections, readManagedCollection, setCollectionAvailability } from '~/utils/admin-content'
-import type { CollectionChoice, ManagedCollection, RegistryField, RegistryRenderer } from '~/utils/admin-content'
+import type { CollectionChoice, ManagedCollection, PublicationFieldSettings, RegistryField, RegistryRenderer } from '~/utils/admin-content'
 import { AdminContentError } from '~/utils/admin-request'
 import { operationName } from '~/utils/admin-role-rules'
 import { suggestSlug, type SlugRule } from '~/utils/slug-suggestion'
@@ -44,6 +45,16 @@ const collectionChooser = ref<HTMLSelectElement>()
 const collectionNameInput = ref<HTMLInputElement>()
 const form = ref<HTMLFormElement>()
 const addButton = ref<HTMLButtonElement>()
+const publicationFields = ref<PublicationFieldSettings>()
+function resetPublicationFields(current?: ManagedCollection) {
+  if (!current) { publicationFields.value = undefined; return }
+  const { author, date } = current.publication_fields
+  publicationFields.value = {
+    author: { enabled: author.enabled, labels: { ...author.labels } },
+    date: { enabled: date.enabled, labels: { ...date.labels } },
+  }
+}
+const publicationDirty = computed(() => JSON.stringify(publicationFields.value) !== JSON.stringify(collection.value?.publication_fields))
 const selectedFieldID = ref<number>()
 const pending = ref<'read' | 'write'>()
 const busy = computed(() => pending.value !== undefined)
@@ -74,7 +85,7 @@ const isCustom = computed(() => !props.collectionKey && !renderer.value?.type_ke
 const canEdit = computed(() => rows.value.length > 0 && (collection.value
   ? collection.value.enabled
   : !props.collectionKey && Boolean(renderer.value)))
-const dirty = computed(() => Boolean(newName.value.trim()) || changedIcon.value || fieldsDirty.value)
+const dirty = computed(() => Boolean(newName.value.trim()) || changedIcon.value || fieldsDirty.value || publicationDirty.value)
 watch([dirty, saving], ([edited, writing]) => {
   emit('editing-state', { dirty: edited, busy: writing })
 })
@@ -163,6 +174,7 @@ async function openRenderer() {
   if (!active || key !== props.collectionKey) return
   if (loaded && loaded.type_key !== key) throw new Error('Collection response does not match the selected type')
   collection.value = loaded
+  resetPublicationFields(loaded)
   icon.reset(loaded?.icon_svg ?? '')
   setFields(loaded?.fields ?? renderer.value?.fields ?? [])
 }
@@ -191,6 +203,7 @@ async function discardChanges() {
   if ((!collection.value && !choice) || busy.value) return
   newName.value = ''
   icon.discard()
+  resetPublicationFields(collection.value)
   setFields(collection.value?.fields ?? choice?.fields ?? [])
   feedback.value = ''
   failure.value = ''
@@ -245,7 +258,7 @@ function removeField(id: number) {
 
 async function save() {
   const wasPresent = collection.value
-  if (!canEdit.value || conflict.value || limited.value || (wasPresent ? !fieldsDirty.value : iconInvalid.value)) return
+  if (!canEdit.value || conflict.value || limited.value || (wasPresent ? !fieldsDirty.value && !publicationDirty.value : iconInvalid.value)) return
   if (!wasPresent && changedIcon.value && !icon.hasValidViewBox()) {
     failure.value = ''
     feedback.value = ''
@@ -253,10 +266,11 @@ async function save() {
     return
   }
   await run(async () => {
-    const saved = wasPresent ? await fields.saveChanges(wasPresent, props.csrf)
+    const saved = wasPresent ? await fields.saveChanges(wasPresent, props.csrf, publicationDirty.value ? publicationFields.value : undefined)
       : await saveNewCollection(rows.value.map(row => row.field))
     if (!active || !saved) return
     collection.value = icon.acceptFieldResult(saved, wasPresent)
+    resetPublicationFields(saved)
     newName.value = ''
     setFields(saved.fields, true)
     feedback.value = wasPresent ? 'admin.registry_revised' : 'admin.registry_created'
@@ -407,6 +421,10 @@ onBeforeUnmount(() => {
             </button>
           </li>
         </ul>
+        <RegistryPublicationFields
+          v-if="publicationFields" v-model="publicationFields" v-model:locale="translationLocale" :languages="translationLanguages"
+          :translate="translate" :disabled="busy || !canEdit"
+        />
         <p v-if="canEdit && collection" class="builder-hint">{{ translate('admin.registry_schema_help') }}</p>
       </template>
       <template v-if="canEdit">
@@ -415,7 +433,7 @@ onBeforeUnmount(() => {
           {{ translate(collection ? 'admin.registry_new_field_access' : 'admin.registry_initial_access') }}
         </label>
         <div class="admin-actions">
-          <button v-if="!collection || fieldsDirty" type="submit" :disabled="busy || conflict || limited || (!collection && iconInvalid)">
+          <button v-if="!collection || fieldsDirty || publicationDirty" type="submit" :disabled="busy || conflict || limited || (!collection && iconInvalid)">
             {{ translate(collection ? 'admin.registry_save' : 'admin.registry_create') }}
           </button>
           <button v-if="dirty && !conflict && !selectedField" type="button" class="admin-secondary" :disabled="busy" @click="discardChanges">

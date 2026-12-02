@@ -4,6 +4,26 @@
  */
 
 export interface paths {
+    "/api/v1/authors/{profile_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a public author profile
+         * @description Lists current translations attributed to this profile in the requested language. Anonymous items and collections with hidden authors are excluded before pagination. Profiles without any visible publications in that language return 404.
+         */
+        get: operations["getAuthorProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/content-images/{image_id}": {
         parameters: {
             query?: never;
@@ -33,7 +53,7 @@ export interface paths {
         };
         /**
          * List published collection content
-         * @description Lists public published items in an active content language. The optional publication time window and order apply before pagination. The default order is newest first. Equal timestamps are ordered by item UUID descending. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Unknown, repeated and empty query parameters return 400. No session is required.
+         * @description Lists public published items in an active content language. The optional publication time window and order apply before pagination. The default order is newest first when dates are visible. Collections with hidden dates reject date filters and explicit date sorting and use item UUID order. Equal timestamps are ordered by item UUID descending. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Unknown, repeated and empty query parameters return 400. No session is required.
          */
         get: operations["listContent"];
         put?: never;
@@ -73,7 +93,7 @@ export interface paths {
         };
         /**
          * Get the published homepage and section cards
-         * @description Returns the homepage in the exact requested content language. Each section shows up to three visible cards in the published manual order, or the latest publications in automatic mode. A manual section may remain empty when its cards are unavailable. A missing introduction is null. The response requires no session and uses Cache-Control: no-store.
+         * @description Returns the homepage in the exact requested content language. Each section shows up to its published card limit (1 to 12, default 3). Visible pins appear first in editorial order. Remaining places use the public collection order without duplicates. A missing introduction is null. The response requires no session and uses Cache-Control: no-store.
          */
         get: operations["getHome"];
         put?: never;
@@ -188,6 +208,18 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description An author's public profile and current named publications in the requested language. */
+        AuthorProfile: {
+            /** @description Current publications credited to this account in the requested language. */
+            items: components["schemas"]["PublicItem"][];
+            /** @description Public account login displayed on this author's named translations. */
+            login: string;
+            /**
+             * Format: int64
+             * @description Offset for the next page, or null at the end.
+             */
+            next_offset: number | null;
+        };
         /** @description One structured framework error identifying a failed input location and its rejected value when available. */
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -314,6 +346,20 @@ export interface components {
              */
             native_name: string;
         };
+        /** @description Public attribution for a translation. Anonymous translations omit account details and legacy credits have no profile. */
+        PublicAuthor: {
+            /** @description Previously published editorial credit with no associated public profile. */
+            credit?: string;
+            /** @description Collection-specific author label in the requested content language. */
+            label?: string;
+            /** @description Public login of the draft creator for a named publication. */
+            login?: string;
+            /**
+             * Format: uuid
+             * @description Public profile identifier for a named author.
+             */
+            profile_id?: string;
+        };
         /** @description The published homepage introduction for the requested content language. */
         PublicHomeIntro: {
             /** @description Published Markdown source for safe rendering in the requested language. */
@@ -323,7 +369,7 @@ export interface components {
         };
         /** @description An ordered set of currently visible cards on the published homepage. */
         PublicHomeSection: {
-            /** @description Up to three published cards, ordered for the selected section and language. */
+            /** @description Published cards up to the section limit. Pinned materials appear first in editorial order, followed by the section feed. */
             items: components["schemas"]["PublicItem"][];
             /**
              * @description Public route namespace for the section.
@@ -339,7 +385,10 @@ export interface components {
          *       "schema_no": "1",
          *       "publication_id": "22222222-2222-4222-8222-222222222222",
          *       "published_at": "2026-12-01T10:30:00Z",
-         *       "public_publisher_name": "Redakcja Stepolonii",
+         *       "author": {
+         *         "login": "redakcja",
+         *         "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+         *       },
          *       "language": "pl",
          *       "slug": "welcome-to-stepolonia",
          *       "canonical_url": "/pl/articles/welcome-to-stepolonia",
@@ -369,6 +418,8 @@ export interface components {
          *     }
          */
         PublicItem: {
+            /** @description Present when the collection shows authors. Anonymous translations have no login or public profile. */
+            author?: components["schemas"]["PublicAuthor"];
             /** @description Relative public website path, including language and route namespace. */
             canonical_url: string;
             /** @description Detail only. Nonblank labels copied from the sealed publication for returned public values and relations in this exact language. */
@@ -461,8 +512,8 @@ export interface components {
                     value: boolean;
                 };
             };
-            /** @description Optional public credit explicitly entered for this translation. Private account data is excluded. */
-            public_publisher_name?: string;
+            /** @description Collection-specific publication date label in this content language. */
+            publication_date_label?: string;
             /**
              * Format: uuid
              * @description UUID of the immutable publication supplying this response.
@@ -470,9 +521,9 @@ export interface components {
             publication_id: string;
             /**
              * Format: date-time
-             * @description Publication timestamp of this translation. For older snapshots the snapshot timestamp is used.
+             * @description Publication timestamp when the collection exposes it. Older snapshots use the snapshot date.
              */
-            published_at: string;
+            published_at?: string;
             /** @description Public relations with a published target in this language, ordered by field key. Unavailable targets are omitted. Empty arrays are serialized as []. */
             relations: components["schemas"]["PublicRelation"][];
             /**
@@ -569,6 +620,7 @@ export interface components {
         /**
          * @description An offset-paginated collection of published content. next_offset is null at the end or when the next offset would exceed 10000.
          * @example {
+         *       "publication_date_enabled": false,
          *       "items": [
          *         {
          *           "item_id": "11111111-1111-4111-8111-111111111111",
@@ -576,7 +628,10 @@ export interface components {
          *           "schema_no": "1",
          *           "publication_id": "22222222-2222-4222-8222-222222222222",
          *           "published_at": "2026-12-01T10:30:00Z",
-         *           "public_publisher_name": "Redakcja Stepolonii",
+         *           "author": {
+         *             "login": "redakcja",
+         *             "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+         *           },
          *           "language": "pl",
          *           "slug": "welcome-to-stepolonia",
          *           "canonical_url": "/pl/articles/welcome-to-stepolonia",
@@ -616,6 +671,8 @@ export interface components {
              * @description Offset for the next page, or null when no further page is available within the maximum offset of 10000.
              */
             next_offset: number | null;
+            /** @description Whether the collection exposes publication timestamps and supports filtering or sorting by them. */
+            publication_date_enabled: boolean;
         };
         /** @description Public application/problem+json failure. status matches the HTTP status, code is machine-readable, and detail contains a safe generic explanation. All properties are present. */
         PublicProblem: {
@@ -774,6 +831,135 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getAuthorProfile: {
+        parameters: {
+            query: {
+                /** @description Required content language of the named publications. */
+                language: string;
+                /** @description Maximum publications on this page. */
+                limit?: number;
+                /** @description Number of visible publications to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Public profile identifier from a named publication. */
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public author login and a page of credited translations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "login": "redakcja",
+                     *       "items": [
+                     *         {
+                     *           "item_id": "11111111-1111-4111-8111-111111111111",
+                     *           "type_key": "article",
+                     *           "schema_no": "1",
+                     *           "publication_id": "22222222-2222-4222-8222-222222222222",
+                     *           "published_at": "2026-12-01T10:30:00Z",
+                     *           "author": {
+                     *             "login": "redakcja",
+                     *             "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+                     *           },
+                     *           "language": "pl",
+                     *           "slug": "welcome-to-stepolonia",
+                     *           "canonical_url": "/pl/articles/welcome-to-stepolonia",
+                     *           "translations": [
+                     *             {
+                     *               "language": "pl",
+                     *               "slug": "welcome-to-stepolonia",
+                     *               "canonical_url": "/pl/articles/welcome-to-stepolonia"
+                     *             }
+                     *           ],
+                     *           "shared": {},
+                     *           "localized": {
+                     *             "body": {
+                     *               "kind": "markdown",
+                     *               "value": "Historie polskiej społeczności i zapowiedzi **wydarzeń**."
+                     *             },
+                     *             "slug": {
+                     *               "kind": "string",
+                     *               "value": "welcome-to-stepolonia"
+                     *             },
+                     *             "title": {
+                     *               "kind": "string",
+                     *               "value": "Polska społeczność w Kazachstanie"
+                     *             }
+                     *           },
+                     *           "relations": []
+                     *         }
+                     *       ],
+                     *       "next_offset": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AuthorProfile"];
+                };
+            };
+            /** @description Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The collection, language or published translation is unavailable. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
     getContentImage: {
         parameters: {
             query?: never;

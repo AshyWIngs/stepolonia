@@ -1,5 +1,5 @@
 import { computed, ref } from 'vue'
-import { changeCollectionFields, type ManagedCollection, type RegistryField } from '~/utils/admin-content'
+import { changeCollectionFields, type ManagedCollection, type PublicationFieldSettings, type RegistryField } from '~/utils/admin-content'
 import { ownValue } from '~/utils/draft-edit-buffer'
 
 interface BuilderRow {
@@ -75,7 +75,7 @@ export function useRegistryFields() {
     else remove(row.id, existingCollection)
   }
 
-  function saveChanges(current: ManagedCollection, csrf: string) {
+  function saveChanges(current: ManagedCollection, csrf: string, publicationFields?: PublicationFieldSettings) {
     const additions = rows.value.filter(row => !row.locked).map(row => row.field)
     const labels = new Map(rows.value.filter(row => row.locked && labelsChanged(row)).map(row => [row.field.key, row.field.display_labels]))
     const updates = current.fields.filter(field => labels.has(field.key)).map(field => ({
@@ -83,7 +83,7 @@ export function useRegistryFields() {
       expected_version: field.label_version,
       display_labels: labels.get(field.key) ?? {},
     }))
-    return changeCollectionFields(current, additions, updates, initialize.value, csrf)
+    return changeCollectionFields(current, additions, updates, initialize.value, csrf, publicationFields)
   }
 
   return { rows, initialize, hasNewFields, visibleRows, dirty, replace, add, remove, saveChanges, rememberField, fieldChanged, discardField }

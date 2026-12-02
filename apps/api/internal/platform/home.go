@@ -31,7 +31,7 @@ func registerHome(api huma.API, reader *content.PublicReader, logger *slog.Logge
 	huma.Register(api, huma.Operation{
 		Tags: []string{publishedContentTag}, OperationID: "getHome", Method: http.MethodGet, Path: homePath,
 		Summary:     "Get the published homepage and section cards",
-		Description: "Returns the homepage in the exact requested content language. Each section shows up to three visible cards in the published manual order, or the latest publications in automatic mode. A manual section may remain empty when its cards are unavailable. A missing introduction is null. The response requires no session and uses Cache-Control: no-store.",
+		Description: "Returns the homepage in the exact requested content language. Each section shows up to its published card limit (1 to 12, default 3). Visible pins appear first in editorial order. Remaining places use the public collection order without duplicates. A missing introduction is null. The response requires no session and uses Cache-Control: no-store.",
 		Responses:   homeResponses(api),
 		Middlewares: huma.Middlewares{publicQuery(api, languageQueryKey)},
 	}, func(ctx context.Context, input *homeInput) (*homeOutput, error) {

@@ -1,7 +1,7 @@
 import { usePublicApi } from './usePublicApi'
 import { usePublicSite } from './usePublicSite'
 import { contentRedirect, contentPath, contentType, contentPageSize, publicError, type ContentNamespace } from '~/utils/public-content'
-import type { HomeSection } from '~/utils/portal-home'
+import type { HomeSection, HomeSectionName } from '~/utils/portal-home'
 import type { PublicationFilters } from '~/utils/publication-filters'
 
 export function usePublicContent() {
@@ -28,13 +28,22 @@ export function usePublicContent() {
     const { selected, languages } = await language(code)
     const { data, response } = await request(() => client.listContent({ path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: contentPageSize, offset, ...filters } }))
     if (!data) throw publicError(response.status)
-    return { items: data.items, nextOffset: data.next_offset, language: selected, languages }
+    return { items: data.items, publicationDateEnabled: data.publication_date_enabled, nextOffset: data.next_offset, language: selected, languages }
   }
 
-  async function homeSections(code: string): Promise<HomeSection[]> {
+  async function authorProfile(profileID: string, code: string, offset: number) {
+    const { selected, languages } = await language(code)
+    const { data, response } = await request(() => client.getAuthorProfile({
+      path: { profile_id: profileID }, query: { language: selected.code, limit: contentPageSize, offset },
+    }))
+    if (!data) throw publicError(response.status)
+    return { ...data, language: selected, languages }
+  }
+
+  async function homeSections(code: string, limits: Record<HomeSectionName, number>): Promise<HomeSection[]> {
     const sections = await Promise.all((['events', 'articles'] as const).map(async (namespace) => {
       const { data, response } = await request(() => client.listContent({
-        path: { type_key: contentType(namespace) }, query: { language: code, limit: 3 },
+        path: { type_key: contentType(namespace) }, query: { language: code, limit: limits[namespace] },
       }))
       if (response.status === 404) return null
       if (!data) throw publicError(response.status)
@@ -72,5 +81,5 @@ export function usePublicContent() {
     return { kind: 'content' as const, item: result.data, language: selected, languages }
   }
 
-  return { list, detail, home, homeSections, listLanguages, collectionAvailable }
+  return { list, detail, authorProfile, home, homeSections, listLanguages, collectionAvailable }
 }

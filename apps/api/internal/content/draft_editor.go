@@ -27,8 +27,8 @@ func (e *DraftEditor) CreateDraftForType(ctx context.Context, req identity.AuthR
 		return DraftState{}, identity.ErrSecurityUnavailable
 	}
 	var receipt DraftState
-	err := e.auth.WithDraftCreate(ctx, req, typeKey, schemaNo, func(ctx context.Context, tx *sql.Tx, typeID, itemID string) error {
-		version, err := insertEmptyDraft(ctx, tx, typeID, itemID, schemaNo)
+	err := e.auth.WithDraftCreate(ctx, req, typeKey, schemaNo, func(ctx context.Context, tx *sql.Tx, typeID, itemID, authorID string) error {
+		version, err := insertEmptyDraft(ctx, tx, typeID, itemID, schemaNo, authorID)
 		if err != nil {
 			return err
 		}
@@ -206,6 +206,7 @@ func saveAuthorizedDraft(ctx context.Context, tx *sql.Tx, session identity.Sessi
 			writeOnly[field.Key] = true
 		}
 	}
+	patch.actorID = session.UserID()
 	if err := applyDraftPatch(ctx, tx, &state, schema, patch, writeOnly, func(relation Relation) (bool, error) {
 		return canReadRelation(ctx, tx, session, relation)
 	}); err != nil {

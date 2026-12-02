@@ -18,6 +18,7 @@ interface ContentPage<T> {
 }
 
 export interface DraftSummary {
+  author_login?: string
   item_id: string
   type_id: string
   schema_no: string
@@ -64,6 +65,10 @@ export interface EditorField {
 }
 
 export interface EditorMetadata {
+  is_author: boolean
+  author_login?: string
+  public_author_enabled: boolean
+  anonymous_locales: string[]
   item_id: string
   schema_no: string
   current_schema_no: string
@@ -81,6 +86,7 @@ interface ScalarPatch {
 }
 
 export interface ContentPatch {
+  anonymous_by_locale?: Record<string, boolean>
   shared?: NonNullable<ScalarPatch['values']>
   unset_shared?: string[]
   locales?: Record<string, ScalarPatch>
@@ -187,7 +193,7 @@ export function commandDraft(
   draft: DraftSummary,
   action: DraftCommand,
   csrf: string,
-  input: { locale?: string, intended_locales?: string[], schema_no?: string, allocate_slug?: boolean, public_publisher_name?: string } = {},
+  input: { locale?: string, intended_locales?: string[], schema_no?: string, allocate_slug?: boolean, anonymous_by_locale?: Record<string, boolean> } = {},
 ) {
   return administrationRequest<DraftSummary>(`${draftPath(type, draft.item_id)}/${action}`, csrf, 'POST', {
     expected_version: draft.version,
@@ -222,7 +228,10 @@ export interface RegistryCollection {
   enabled: boolean
 }
 
+export type PublicationFieldSettings = Record<'author' | 'date', { enabled: boolean, labels: Record<string, string> }>
+
 export interface ManagedCollection extends RegistryCollection {
+  publication_fields: PublicationFieldSettings
   route_namespace: string
   icon_version: string
   version: string
@@ -261,8 +270,10 @@ interface FieldLabelUpdate {
   display_labels: NonNullable<RegistryField['display_labels']>
 }
 
-export function changeCollectionFields(collection: ManagedCollection, add: RegistryField[], labels: FieldLabelUpdate[], initialize: boolean, csrf: string) {
+export function changeCollectionFields(collection: ManagedCollection, add: RegistryField[], labels: FieldLabelUpdate[], initialize: boolean, csrf: string, publicationFields?: PublicationFieldSettings) {
   return administrationRequest<ManagedCollection>(`${registryPath(collection.type_key)}/fields`, csrf, 'POST', {
+    publication_fields: publicationFields,
+    expected_version: publicationFields ? collection.version : undefined,
     expected_schema_no: add.length ? collection.schema_no : undefined,
     add: add.length ? add : undefined,
     labels: labels.length ? labels : undefined,

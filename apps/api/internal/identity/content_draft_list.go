@@ -21,6 +21,7 @@ const (
 const MaxDraftSummaryTitleChars = 256
 
 type DraftSummary struct {
+	AuthorLogin           string                      `json:"author_login,omitempty"`
 	ItemID                string                      `json:"item_id"`
 	TypeID                string                      `json:"type_id"`
 	SchemaNo              int64                       `json:"schema_no,string"`
@@ -109,7 +110,7 @@ func draftListScope(ctx context.Context, tx *sql.Tx, userID, typeKey string) (dr
 }
 
 const draftPageQuery = `WITH page AS NOT MATERIALIZED (
- SELECT i.id,i.type_id,d.schema_no,i.version,i.published_id,(assignment.item_id IS NOT NULL) AS assigned
+ SELECT i.id,i.type_id,i.author_id,d.schema_no,i.version,i.published_id,(assignment.item_id IS NOT NULL) AS assigned
  FROM public.content_items i
  JOIN public.content_drafts d ON d.item_id=i.id AND d.type_id=i.type_id
  LEFT JOIN public.content_item_assignments assignment ON assignment.item_id=i.id AND assignment.user_id=$3
@@ -126,8 +127,9 @@ const draftPageQuery = `WITH page AS NOT MATERIALIZED (
  JOIN public.grant_fields f ON f.grant_id=g.id AND f.type_id=g.type_id
  WHERE g.type_id=$1 AND g.operation=$6 AND g.scope='content'
  )
- SELECT page.id::text,page.schema_no,page.version,titles.values,published.locales,published.metadata
+ SELECT page.id::text,page.schema_no,page.version,titles.values,published.locales,published.metadata,coalesce(author.login_key,'')
  FROM page
+ LEFT JOIN public.users author ON author.id=page.author_id
  LEFT JOIN LATERAL (
    SELECT jsonb_object_agg(localized.locale_code,localized.title) AS values
    FROM (
@@ -190,7 +192,7 @@ func readDraftPage(ctx context.Context, tx *sql.Tx, userID string, scope draftPa
 		var item DraftSummary
 		item.TypeID = scope.typeID
 		var titles, published, metadata []byte
-		if err := rows.Scan(&item.ItemID, &item.SchemaNo, &item.Version, &titles, &published, &metadata); err != nil {
+		if err := rows.Scan(&item.ItemID, &item.SchemaNo, &item.Version, &titles, &published, &metadata, &item.AuthorLogin); err != nil {
 			return DraftPage{}, err
 		}
 		if err := decodeDraftSummary(&item, titles, published); err != nil {

@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { homeSectionOrder, homeSectionOrders, type HomeSectionOrder } from '~/utils/portal-home'
+import { defaultHomeCardCount, maxHomeCardCount, homeSectionOrder, homeSectionOrders, type HomeSectionOrder } from '~/utils/portal-home'
+import type { EditorField } from '~/utils/admin-content'
 import type { DraftFields } from './DraftFields'
-import { canEditHomeCuration, homeCurationSections, readHomeCurationGroup, readHomeCurationSelection } from './home-curation'
+import { canEditHomeCuration, homeCardCount, homeCardCountField, homeCurationSections, readHomeCurationGroup, readHomeCurationSelection } from './home-curation'
 import { portalHomeOrderField } from './portal-home-draft'
 import HomeCurationControl from './HomeCurationControl.vue'
 import PortalHomeSectionOrder from './PortalHomeSectionOrder.vue'
@@ -14,14 +15,23 @@ const props = defineProps<{
   translate: (key: string) => string
 }>()
 const orderField = computed(() => portalHomeOrderField(props.fields.localeFields.value))
-const groups = computed(() => homeCurationSections.map(section => readHomeCurationGroup(props.fields.localeFields.value, section))
-  .filter(group => group !== undefined))
+const sections = computed(() => homeCurationSections.map(section => ({
+  section,
+  pins: readHomeCurationGroup(props.fields.localeFields.value, section),
+  count: homeCardCountField(props.fields.localeFields.value, section),
+})).filter(section => section.pins || section.count))
 const languageActive = computed(() => props.fields.activeLanguage(props.language))
 
 function changeOrder(order: HomeSectionOrder) {
   const field = orderField.value
   if (!field?.editable || !languageActive.value) return
   props.fields.edit(field, props.language, order === homeSectionOrders[0] && props.fields.savedValueFor(field, props.language) === undefined ? undefined : order)
+}
+
+function changeCount(field: EditorField, event: Event) {
+  if (!field.editable || !languageActive.value) return
+  const value = (event.target as HTMLSelectElement).value
+  props.fields.edit(field, props.language, value === String(defaultHomeCardCount) && props.fields.savedValueFor(field, props.language) === undefined ? undefined : value)
 }
 </script>
 
@@ -31,16 +41,24 @@ function changeOrder(order: HomeSectionOrder) {
     :value="homeSectionOrder(fields.valueFor(orderField, language))" :translate="translate"
     :disabled="!orderField.editable || !languageActive" @change="changeOrder"
   />
-  <template v-for="group in groups" :key="`${language}/${group.section}`">
-    <fieldset v-if="fields.homeCurationLocked(group.section, language)">
-      <legend>{{ translate(group.section) }}</legend>
-      <p>{{ translate('admin.content_read_only') }}</p>
-    </fieldset>
+  <fieldset v-for="{ section, pins, count } in sections" :key="`${language}/${section}`" class="home-section-controls">
+    <legend>{{ translate(section) }}</legend>
+    <label v-if="count">
+      {{ translate('admin.home_card_count') }}
+      <select :value="homeCardCount(fields.valueFor(count, language))" :disabled="!count.editable || !languageActive" @change="changeCount(count, $event)">
+        <option v-for="n in maxHomeCardCount" :key="n" :value="n">{{ n }}</option>
+      </select>
+    </label>
+    <p v-if="pins && fields.homeCurationLocked(section, language)">{{ translate('admin.content_read_only') }}</p>
     <HomeCurationControl
-      v-else :section="group.section" :language="language" :revision="revision"
-      :selection="readHomeCurationSelection(group, field => fields.valueFor(field, language))"
-      :disabled="!languageActive || !canEditHomeCuration(group)" :translate="translate"
-      @change="fields.editHomeCuration(group, language, $event)"
+      v-else-if="pins" :section="section" :language="language" :revision="revision"
+      :selection="readHomeCurationSelection(pins, field => fields.valueFor(field, language))"
+      :disabled="!languageActive || !canEditHomeCuration(pins)" :translate="translate"
+      @change="fields.editHomeCuration(pins, language, $event)"
     />
-  </template>
+  </fieldset>
 </template>
+
+<style scoped>
+.home-section-controls { display: grid; gap: .75rem; min-inline-size: 0; }
+</style>

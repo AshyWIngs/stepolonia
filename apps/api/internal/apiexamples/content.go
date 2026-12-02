@@ -22,10 +22,10 @@ func Article() content.PublicItem {
 	return localizedItem(content.PublicItem{
 		ItemID:  "11111111-1111-4111-8111-111111111111",
 		TypeKey: "article", SchemaNo: "1",
-		PublicationID:       "22222222-2222-4222-8222-222222222222",
-		PublishedAt:         time.Date(2026, 12, 1, 10, 30, 0, 0, time.UTC),
-		PublicPublisherName: "Redakcja Stepolonii",
-		Language:            "pl", Slug: "welcome-to-stepolonia",
+		PublicationID: "22222222-2222-4222-8222-222222222222",
+		PublishedAt:   time.Date(2026, 12, 1, 10, 30, 0, 0, time.UTC),
+		Author:        &content.PublicAuthor{Login: "redakcja", ProfileID: "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"},
+		Language:      "pl", Slug: "welcome-to-stepolonia",
 		Shared: map[string]content.PublicFieldValue{}, Relations: []content.PublicRelation{},
 	}, articleRouteNamespace, "Polska społeczność w Kazachstanie", "Historie polskiej społeczności i zapowiedzi **wydarzeń**.")
 }

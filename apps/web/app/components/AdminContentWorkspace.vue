@@ -172,10 +172,20 @@ function rememberDraftLanguage(language: string) {
 function updateDraftPublication(locales: string[] | null) {
   const itemID = selectedItem.value
   if (!itemID) return
-  const previous = drafts.value.find(item => item.item_id === itemID)?.published_locales ?? []
-  if (locales !== null && !draftChanged && previous.join() === locales.join()) return
-  unknownPublications.value.add(itemID)
-  draftChanged = true
+  const row = drafts.value.find(item => item.item_id === itemID)
+  if (locales === null) {
+    unknownPublications.value.add(itemID)
+    draftChanged = true
+    return
+  }
+  if (!row) return
+  if (draftChanged || unknownPublications.value.has(itemID) || (row.published_locales ?? []).join() !== locales.join()) {
+    row.published_locales = locales
+    // The editor knows the committed languages. Refresh timestamps and list position when it closes.
+    delete row.published_translations
+    unknownPublications.value.delete(itemID)
+    draftChanged = true
+  }
 }
 
 async function refreshDraftRow(itemID: string) {
@@ -264,6 +274,7 @@ onBeforeUnmount(() => {
                 <span class="admin-record-name" :lang="language || undefined" dir="auto">
                   {{ title ?? translate('admin.draft_untitled') }}
                 </span>
+                <span v-if="item.author_login">{{ translate('publication_author') }} · <bdi>{{ item.author_login }}</bdi></span>
                 <span class="draft-summary">
                   <span :lang="language || undefined">{{ language ? nativeName(language) : '' }}</span>
                   <template v-if="!unknownPublications.has(item.item_id)">

@@ -5,7 +5,7 @@ import { AdminContentError } from '~/utils/admin-request'
 import type { PublicContent } from '~/utils/content-fields'
 import { contentType, publicError } from '~/utils/public-content'
 import { homeSectionOrders, type HomeSection, type HomeSectionName } from '~/utils/portal-home'
-import { homeCurationSections, isHomeCurationLocked, readHomeCurationGroup, savedHomeCurationSelection } from './home-curation'
+import { homeCardCountField, homeCurationSections, isHomeCurationLocked, readHomeCurationGroup, savedCardCounts, savedHomeCurationSelection } from './home-curation'
 import { readHomeCandidate } from './home-candidates'
 import { portalHomeDraftIntro, portalHomeDraftOrder, portalHomeOrderField, type PortalHomePreviewData } from './portal-home-draft'
 
@@ -29,7 +29,7 @@ export function usePortalHomeDraftPreview() {
   const { client, request } = usePublicApi()
   const { homeSections } = usePublicContent()
 
-  async function readManualCard(section: HomeSectionName, language: string, itemID: string): Promise<PublicContent | undefined> {
+  async function readPinnedCard(section: HomeSectionName, language: string, itemID: string): Promise<PublicContent | undefined> {
     const candidate = await readHomeCandidate(section, language, itemID).catch((error: unknown) => {
       if (error instanceof AdminContentError && (error.status === 403 || error.status === 404)) return undefined
       throw error
@@ -45,12 +45,14 @@ export function usePortalHomeDraftPreview() {
   async function load(target: PreviewRequest): Promise<PortalHomePreviewData> {
     const { draft, metadata, language } = target
     const selected = getSelections(draft, metadata, language.code)
-    const canShowSections = selected.size > 0 || portalHomeOrderField(metadata.fields) !== undefined
+    const limits = savedCardCounts(draft, metadata, language.code)
+    const hasCount = homeCurationSections.some(section => homeCardCountField(metadata.fields, section))
+    const canShowSections = hasCount || selected.size > 0 || portalHomeOrderField(metadata.fields) !== undefined
     const [site, latest, cards] = await Promise.all([
       request(() => client.getSite({ query: { lang: language.code } })),
-      canShowSections ? homeSections(language.code) : undefined,
+      canShowSections ? homeSections(language.code, limits) : undefined,
       Promise.all([...selected].map(async ([section, selection]) => {
-        const items = await Promise.all(selection.items.map(id => readManualCard(section, language.code, id)))
+        const items = await Promise.all(selection.map(id => readPinnedCard(section, language.code, id)))
         return [section, items.filter(item => item !== undefined)] as const
       })),
     ])
@@ -62,21 +64,24 @@ export function usePortalHomeDraftPreview() {
     if (!intro) throw new AdminContentError(403)
     if (!site.data) throw new AdminContentError(503)
 
+    const freshLimits = savedCardCounts(saved.draft, saved.metadata, language.code)
     const fresh = getSelections(saved.draft, saved.metadata, language.code)
     const order = portalHomeDraftOrder(saved.draft, saved.metadata, language.code)
     const sections: HomeSection[] = (latest ?? [])
-      .filter(({ namespace }) => selected.has(namespace) === fresh.has(namespace) &&
+      .filter(({ namespace }) => limits[namespace] === freshLimits[namespace] && selected.has(namespace) === fresh.has(namespace) &&
         !isHomeCurationLocked(metadata, language.code, namespace) &&
         !isHomeCurationLocked(saved.metadata, language.code, namespace))
       .map((section) => {
         const selection = fresh.get(section.namespace)
-        if (selection?.mode !== 'manual') return section
+        if (!selection?.length) return section
         const resolved = cards.find(([namespace]) => namespace === section.namespace)?.[1] ?? []
-        return { namespace: section.namespace, items: selection.items.flatMap(id => resolved.filter(item => item.item_id === id)) }
+        const pins = selection.flatMap(id => resolved.filter(item => item.item_id === id))
+        const latestItems = section.items.filter(item => !pins.some(pin => pin.item_id === item.item_id))
+        return { namespace: section.namespace, items: [...pins, ...latestItems].slice(0, limits[section.namespace]) }
       })
     return {
       intro, language,
-      layout: (order || fresh.size) && latest ? { order: order ?? homeSectionOrders[0], sections } : undefined,
+      layout: (order || fresh.size || hasCount) && latest ? { order: order ?? homeSectionOrders[0], sections } : undefined,
       catalog: { language: site.data.language, messages: site.data.messages },
       accent: site.data.settings.accent,
     }
