@@ -78,19 +78,7 @@ func verifyPublicPublicationOrder(t *testing.T, f publicationFixture, first stri
 	f.command(t, f.publisher, second, publishCommand, `{"expected_version":"4","schema_no":"1","intended_locales":["pl"],"allocate_slug":true}`, http.StatusOK)
 	read := func(query string, status int) content.PublicPage {
 		t.Helper()
-		response, err := f.server.Client().Get(f.server.URL + "/api/v1/content/" + f.typeKey + "?language=pl&" + query)
-		requireNoError(t, err)
-		defer func() { _ = response.Body.Close() }()
-		raw, err := io.ReadAll(response.Body)
-		requireNoError(t, err)
-		if response.StatusCode != status || strings.Contains(string(raw), "publisher_login") || strings.Contains(string(raw), "publisher_id") {
-			t.Fatalf("unexpected public list response: %d %s", response.StatusCode, raw)
-		}
-		var page content.PublicPage
-		if status == http.StatusOK {
-			requireNoError(t, json.Unmarshal(raw, &page))
-		}
-		return page
+		return readPublicPublicationPage(t, f, query, status)
 	}
 	oldest := read("publication_order=oldest&limit=1", http.StatusOK)
 	if len(oldest.Items) != 1 || oldest.Items[0].ItemID != first || oldest.NextOffset == nil || *oldest.NextOffset != 1 {
@@ -111,6 +99,23 @@ func verifyPublicPublicationOrder(t *testing.T, f publicationFixture, first stri
 	if len(exclusive.Items) != 1 || exclusive.Items[0].ItemID != first || len(empty.Items) != 0 {
 		t.Fatal("sub-microsecond publication bounds changed the filter membership")
 	}
+}
+
+func readPublicPublicationPage(t *testing.T, f publicationFixture, query string, status int) content.PublicPage {
+	t.Helper()
+	response, err := f.server.Client().Get(f.server.URL + "/api/v1/content/" + f.typeKey + "?language=pl&" + query)
+	requireNoError(t, err)
+	defer func() { _ = response.Body.Close() }()
+	raw, err := io.ReadAll(response.Body)
+	requireNoError(t, err)
+	if response.StatusCode != status || strings.Contains(string(raw), "publisher_login") || strings.Contains(string(raw), "publisher_id") {
+		t.Fatalf("unexpected public list response: %d %s", response.StatusCode, raw)
+	}
+	var page content.PublicPage
+	if status == http.StatusOK {
+		requireNoError(t, json.Unmarshal(raw, &page))
+	}
+	return page
 }
 
 func publicationWindowQuery(from, before time.Time) string {
