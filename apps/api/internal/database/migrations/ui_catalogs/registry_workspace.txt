@@ -1,0 +1,173 @@
+admin.registry_names
+Name and translations
+Nazwa i tłumaczenia
+Название и переводы
+Атауы және аудармалары
+
+admin.registry_base_name
+Default collection name
+Domyślna nazwa kolekcji
+Основное название коллекции
+Жинақтың негізгі атауы
+
+admin.registry_name_language
+Name translation language
+Język tłumaczenia nazwy
+Язык перевода названия
+Атау аудармасының тілі
+
+admin.registry_translated_name
+Translated collection name
+Przetłumaczona nazwa kolekcji
+Перевод названия коллекции
+Жинақ атауының аудармасы
+
+admin.registry_displayed_name
+Displayed name in this language
+Nazwa wyświetlana w tym języku
+Название на выбранном языке
+Таңдалған тілдегі атау
+
+admin.registry_save_names
+Save names
+Zapisz nazwy
+Сохранить названия
+Атауларды сақтау
+
+admin.registry_names_saved
+Collection names saved.
+Zapisano nazwy kolekcji.
+Названия коллекции сохранены.
+Жинақ атаулары сақталды.
+
+admin.registry_appearance
+Appearance
+Wygląd
+Оформление
+Безендіру
+
+admin.registry_edit_icon
+Edit icon
+Edytuj ikonę
+Настроить иконку
+Белгішені өңдеу
+
+admin.registry_availability
+Availability
+Dostępność
+Доступность
+Қолжетімділік
+
+admin.registry_show_all_languages
+Show on the portal in all languages
+Pokaż w portalu we wszystkich językach
+Показывать на портале во всех языковых версиях
+Порталда барлық тілде көрсету
+
+admin.registry_author_effect
+This changes the byline on existing and future publications. Anonymous publications keep the author’s identity private.
+Zmiana dotyczy podpisu autora w obecnych i przyszłych publikacjach. Dane autora anonimowej publikacji pozostają ukryte.
+Настройка меняет отображение автора в существующих и будущих публикациях. В анонимных публикациях личность автора остаётся скрытой.
+Бұл баптау бұрынғы және жаңа жарияланымдарда автордың көрсетілуіне әсер етеді. Аноним жарияланымдарда автордың кім екені жасырын қалады.
+
+admin.registry_date_effect
+This changes the display of the publication date and time on existing and future publications.
+Zmiana dotyczy wyświetlania daty i godziny w obecnych i przyszłych publikacjach.
+Настройка меняет отображение даты и времени в существующих и будущих публикациях.
+Бұл баптау бұрынғы және жаңа жарияланымдарда жарияланған күн мен уақыттың көрсетілуіне әсер етеді.
+
+admin.registry_reader_label
+Label readers see in this language
+Etykieta widoczna dla czytelnika w tym języku
+Подпись для читателей на выбранном языке
+Оқырманға таңдалған тілде көрсетілетін атау
+
+admin.registry_changes_to_save
+Changes to save
+Zmiany do zapisania
+Изменения к сохранению
+Сақталатын өзгерістер
+
+admin.registry_all_languages
+All languages
+Wszystkie języki
+Все языки
+Барлық тілдер
+
+admin.registry_field_publication_effect
+The editor uses the saved labels and help text immediately. Republish an item to update its published field labels.
+Edytor od razu użyje zapisanych etykiet i podpowiedzi. Opublikuj materiał ponownie, aby zaktualizować etykiety na portalu.
+Редактор сразу использует сохранённые подписи и подсказки. Опубликуйте материал повторно, чтобы обновить подписи его полей на портале.
+Редактор сақталған атаулар мен кеңестерді бірден қолданады. Порталдағы өріс атауларын жаңарту үшін материалды қайта жариялаңыз.
+
+admin.registry_find_field
+Find a field
+Znajdź pole
+Найти поле
+Өрісті табу
+
+admin.registry_no_matching_fields
+No fields match this search.
+Żadne pole nie pasuje do wyszukiwania.
+По этому запросу полей не найдено.
+Іздеу бойынша өріс табылмады.
+
+admin.registry_portal_visible
+Shown on the portal
+Widoczne w portalu
+Показывается на портале
+Порталда көрсетіледі
+
+admin.registry_portal_hidden
+Hidden on the portal
+Ukryte w portalu
+Скрыто на портале
+Порталда жасырылған
+
+admin.registry_reload_failed
+The saved copy could not be loaded. Your edits are still here. Try loading it again.
+Nie udało się wczytać zapisanej wersji. Twoje zmiany są nadal dostępne. Spróbuj wczytać ją ponownie.
+Не удалось загрузить сохранённую версию. Ваши правки остались в форме. Повторите загрузку.
+Сақталған нұсқа жүктелмеді. Өзгерістеріңіз пішінде сақтаулы. Қайта жүктеп көріңіз.
+
+admin.registry_create_help
+The template supplies the initial fields. After creation you can translate the collection name and configure its publication fields.
+Szablon zawiera początkowe pola. Po utworzeniu kolekcji możesz przetłumaczyć jej nazwę i skonfigurować pola publikacji.
+Шаблон задаёт начальные поля. После создания коллекции можно перевести её название и настроить поля публикации.
+Үлгі бастапқы өрістерді анықтайды. Жинақ жасалған соң атауын аударып, жарияланым өрістерін баптай аласыз.
+
+admin.registry_publication_effect
+Saving updates the byline or date on existing publications immediately.
+Zapisanie zmian od razu zaktualizuje podpis autora lub datę w istniejących publikacjach.
+После сохранения автор или дата сразу обновятся в существующих публикациях.
+Сақтағаннан кейін бұрынғы жарияланымдардағы автор немесе күн бірден жаңарады.
+
+admin.registry_publication_label_size
+Shorten this label to 512 UTF-8 bytes or fewer.
+Skróć etykietę do 512 bajtów w UTF-8.
+Сократите подпись до 512 байт в UTF-8.
+Атауды UTF-8 пішімінде 512 байтқа дейін қысқартыңыз.
+
+admin.registry_optional_grant_help
+Granting access to a relation also requires permission to read its target collection. Clear this option to save the definition without granting access.
+Nadanie dostępu do relacji wymaga też uprawnienia do odczytu kolekcji docelowej. Odznacz tę opcję, aby zapisać definicję bez nadawania dostępu.
+Чтобы выдать доступ к связи, требуется право чтения целевой коллекции. Снимите флажок, чтобы сохранить определение без выдачи прав.
+Байланысқа рұқсат беру үшін мақсатты жинақты оқу құқығы да қажет. Рұқсат бермей анықтаманы сақтау үшін құсбелгіні алып тастаңыз.
+
+admin.registry_name_controls
+Remove tabs and other control characters from the name.
+Usuń z nazwy tabulatory i inne znaki sterujące.
+Уберите из названия табуляцию и другие управляющие символы.
+Атаудан табуляция мен басқа басқару таңбаларын алып тастаңыз.
+
+admin.registry_name_length
+Use a name of up to 120 characters.
+Nazwa może zawierać do 120 znaków.
+Название может содержать до 120 символов.
+Атау 120 таңбадан аспауы керек.
+
+admin.registry_names_invalid
+Check the default collection name and its translations, then save again.
+Sprawdź domyślną nazwę kolekcji i jej tłumaczenia, a następnie zapisz ponownie.
+Проверьте основное название коллекции и его переводы, затем повторите сохранение.
+Жинақтың негізгі атауы мен аудармаларын тексеріп, қайта сақтаңыз.

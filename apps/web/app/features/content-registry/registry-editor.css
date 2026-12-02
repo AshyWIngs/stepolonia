@@ -44,12 +44,6 @@
 
 .registry-builder .builder-icon-editor button { justify-self: start; }
 
-.registry-builder .registry-availability {
-  margin-block-start: 1rem;
-  padding-block-start: 1rem;
-  border-block-start: 1px solid var(--admin-divider);
-}
-
 .registry-builder.builder, .registry-builder .builder, .registry-builder .builder-selection, .registry-builder.builder form, .registry-builder.builder fieldset {
   display: grid;
   gap: .55rem;
@@ -206,15 +200,21 @@
 
 .registry-translation-control { justify-self: start; }
 
-.registry-collection-settings {
-  border-block-start: 1px solid var(--admin-divider);
+.registry-field-search { max-inline-size: 30rem; }
+
+.registry-save-summary {
+  border-inline-start: 3px solid var(--admin-action);
+  padding-inline-start: .85rem;
 }
 
-.registry-collection-settings summary {
-  box-sizing: border-box;
-  min-block-size: var(--admin-control-size);
-  padding-block: var(--admin-control-padding-block);
-  cursor: pointer;
+.registry-save-summary ul {
+  margin-block: .25rem;
+  padding-inline-start: 1.25rem;
 }
 
-.registry-collection-settings[open] > :not(summary) { margin-block-end: .6rem; }
+.registry-appearance-menu {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}

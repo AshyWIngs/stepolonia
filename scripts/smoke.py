@@ -67,7 +67,7 @@ def public_entry(base):
     if status in (302, 307):
         location = headers.get("Location", "")
         verify("entry redirects to this site's content language",
-               re.fullmatch(r"/[a-z0-9]+(?:-[a-z0-9]+)*/articles", location) is not None)
+               re.fullmatch(r"/[a-z0-9]+(?:-[a-z0-9]+)*", location) is not None)
         return request(base + location)
     return status, headers, body
 

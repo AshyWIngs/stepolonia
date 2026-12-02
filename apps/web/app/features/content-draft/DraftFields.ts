@@ -2,7 +2,9 @@ import type { components } from '@stepolonia/sdk'
 import { computed, ref, type Ref } from 'vue'
 import type { EditableDraft, EditorField, EditorMetadata, Scalar } from '~/utils/admin-content'
 import { ownValue, savedFieldValue, type FieldEdit } from '~/utils/draft-edit-buffer'
+import type { HomeSectionName } from '~/utils/portal-home'
 import { suggestSlug, type SlugRule } from '~/utils/slug-suggestion'
+import { canEditHomeCuration, homePinLimit, isHomeCurationLocked, savedHomeCurationSelection, type HomeCurationGroup } from './home-curation'
 
 type DraftFieldContext = {
   uiLanguage: string
@@ -93,6 +95,10 @@ export class DraftFields {
   valueFor(field: EditorField, locale: string) {
     const edit = this.edits.value.get(editKey(field, locale))
     if (edit) return edit.value
+    return this.savedValueFor(field, locale)
+  }
+
+  savedValueFor(field: EditorField, locale: string) {
     return this.draft.value ? savedFieldValue(this.draft.value, field, locale) : undefined
   }
 
@@ -117,6 +123,28 @@ export class DraftFields {
       return
     }
     this.writeEdit(slug, locale, this.suggestAddress(slug, locale, value))
+  }
+
+  homeCurationLocked(section: HomeSectionName, locale: string) {
+    return isHomeCurationLocked(this.metadata.value, locale, section)
+  }
+
+  editHomeCuration(group: HomeCurationGroup, locale: string, items: string[]) {
+    const draft = this.draft.value
+    if (!draft || !this.activeLanguage(locale) || !canEditHomeCuration(group) || this.homeCurationLocked(group.section, locale)) return
+    if (items.length > homePinLimit || new Set(items).size !== items.length) return
+    const saved = savedHomeCurationSelection(draft, group, locale)
+    const unchanged = items.length === saved.length && items.every((id, index) => id === saved.at(index))
+    // The stored mode and slots also represent selections from earlier homepage versions.
+    const mode = items.length ? 'manual' : 'latest'
+    for (const [index, field] of [group.mode, ...group.slots].entries()) {
+      const value = index === 0 ? mode : items[index - 1]
+      const key = editKey(field, locale)
+      // A changed curated list replaces all of its slots in one authorized patch.
+      if (unchanged) this.edits.value.delete(key)
+      else this.edits.value.set(key, { field, locale, value })
+      this.invalid.value.delete(field.field_id)
+    }
   }
 
   clearRelation(field: EditorField, locale: string) {

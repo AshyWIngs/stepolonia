@@ -131,6 +131,12 @@ func checkSecurityPolicyExample(t *testing.T, op privateOperation, operationID s
 func checkManagedCollectionExample(t *testing.T, op privateOperation, rt route) {
 	t.Helper()
 	raw, err := json.Marshal(op.RequestBody.Content[jsonMediaType].Example)
+	if rt.operationID == registryNamesOperation {
+		if err != nil || !decodeClosedCommand(raw, registryWriteContracts[rt.operationID], new(registryNamesInput)) {
+			t.Fatal("documented collection names example rejected by transport")
+		}
+		return
+	}
 	if rt.operationID == registryIconOperation {
 		if err != nil || !decodeClosedCommand(raw, registryWriteContracts[rt.operationID], new(registryIconInput)) {
 			t.Fatal("documented collection icon example rejected by transport")
@@ -383,9 +389,9 @@ func TestPrivateDocumentationGroupsOperations(t *testing.T) {
 		"administration-interface": {"adminUIEntry", "adminUICatalog"},
 		"security-policy":          {"readSessionPolicy", "replaceSessionPolicy", "readRatePolicies", "replaceRatePolicy"},
 		"content-assignments":      {"contentReadAssignees", "contentReplaceAssignees"},
-		"content-drafts":           {"contentCreateDraft", "contentListDrafts", "contentListReadableTypes", "contentGetDraftSchema", "contentGetDraft", "contentSaveDraft", "contentUploadImage", "contentMarkSharedReady", "contentMarkReady", "contentPublish", "contentAdoptDraftSchema", "contentUnpublish"},
+		"content-drafts":           {"contentGetPortalHome", "contentListPortalHomeCandidates", "contentCreateDraft", "contentListDrafts", "contentListReadableTypes", "contentGetDraftSchema", "contentGetDraft", "contentSaveDraft", "contentUploadImage", "contentMarkSharedReady", "contentMarkReady", "contentPublish", "contentAdoptDraftSchema", "contentUnpublish"},
 		"account-security":         {"accountReadProfile", "accountChangePassword", "accountListSessions", "accountListTargetSessions", "accountRevokeSession", "accountRevokeAllSessions", "listSecurityAudit"},
-		"content-registry":         {"registryListRenderers", "registryReadCollection", "registryCreateCollection", "registryReviseCollection", "registrySetCollectionAvailability", "registrySaveCollectionIcon", "registrySaveCollectionFields"},
+		"content-registry":         {"registryListRenderers", "registryReadCollection", "registryCreateCollection", "registryReviseCollection", "registrySetCollectionAvailability", "registrySaveCollectionIcon", "registrySaveCollectionNames", "registrySaveCollectionFields"},
 	}
 	for _, tc := range roleStateCases {
 		expected[expectedRolesTag] = append(expected[expectedRolesTag], tc.operation)
@@ -508,7 +514,7 @@ func checkInvalidFieldValues(t *testing.T, registry huma.Registry, schema *huma.
 			validatePrivateValue(t, registry, schema, operation, payload)
 			continue
 		}
-		if invalid == "" && allowsEmptySVG(operation, field) {
+		if invalid == "" && (allowsEmptySVG(operation, field) || operation == registryNamesOperation && field == registryDisplayNameField) {
 			continue
 		}
 		if invalid == false && schema.Properties[field].Type == huma.TypeBoolean {
@@ -527,9 +533,9 @@ func allowsEmptySVG(operation, field string) bool {
 func optionalRequestField(operation, field string) bool {
 	switch operation {
 	case publishOperation:
-		return field == allocateSlugField
+		return slices.Contains([]string{allocateSlugField, anonymousByLocaleField}, field)
 	case registryCreateOperation:
-		return field == "initial_access" || field == typeKeyField || field == registryDisplayNameField || field == collectionIconField
+		return slices.Contains([]string{"initial_access", typeKeyField, registryDisplayNameField, registryDisplayNamesField, collectionIconField}, field)
 	case registryReviseOperation:
 		return field == "initialize_new_field_access" || field == collectionIconField
 	case registryFieldChangesOperation:

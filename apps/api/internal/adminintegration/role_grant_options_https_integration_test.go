@@ -31,11 +31,20 @@ func TestAdminRoleGrantOptionsHTTPSIntegration(t *testing.T) {
 
 	raw := sendDraftRequest(t, x.http.server, http.MethodGet, x.actor.Token, draftHTTPRequest{path: endpoint, status: http.StatusOK})
 	var out struct {
-		Options []grantOptionView `json:"options"`
+		Options     []grantOptionView `json:"options"`
+		Collections map[string]struct {
+			Key   string            `json:"type_key"`
+			Base  string            `json:"display_name"`
+			Names map[string]string `json:"display_names"`
+		} `json:"collections"`
 	}
 	decoder := json.NewDecoder(strings.NewReader(raw))
 	decoder.DisallowUnknownFields()
 	requireNoError(t, decoder.Decode(&out))
+	name := out.Collections[assigneeTypeID]
+	if len(out.Collections) != 1 || name.Key != assigneeTypeKey || name.Base != "Wydarzenia" || name.Names["ru"] != "События" {
+		t.Fatalf("unexpected visible collection names: %+v", out.Collections)
+	}
 	expected := []grantOptionView{
 		expectedFieldOption(bootstrapAssigned, "title", lifecycleField, false),
 		expectedFieldOption(bootstrapAssigned, "subtitle", lifecycleOtherField, true),
@@ -96,7 +105,9 @@ func assertProjectedGrantOptions(t *testing.T, found, expected []grantOptionView
 func seedGrantOptionFields(t *testing.T, x assigneeFixture) {
 	t.Helper()
 	db := x.http.state.db
-	_, err := db.Exec(`INSERT INTO public.content_fields(type_id,field_id,key) VALUES
+	_, err := db.Exec(`UPDATE public.content_types SET display_name='Wydarzenia',display_names='{"ru":"События"}' WHERE id=$1`, assigneeTypeID)
+	requireNoError(t, err)
+	_, err = db.Exec(`INSERT INTO public.content_fields(type_id,field_id,key) VALUES
  ($1,$2,'title'),($1,$3,'subtitle'),($1,$4,'restricted'),($5,$6,'other_title')`,
 		assigneeTypeID, lifecycleField, lifecycleOtherField, assigneeMissingID, assigneeOtherType, assigneeOtherType)
 	requireNoError(t, err)

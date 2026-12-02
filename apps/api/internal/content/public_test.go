@@ -7,7 +7,7 @@ import (
 
 func TestPublicProjectionCodecs(t *testing.T) {
 	metadata := []byte(`{"price":{"kind":"decimal","scope":"shared"},"count":{"kind":"integer","scope":"shared"},"featured":{"kind":"boolean","scope":"shared"}}`)
-	values, err := tagPublicValues([]byte(`{"price":"123456789012.123456","count":"9223372036854775807","featured":false}`), metadata, "shared")
+	values, err := tagPublicValues([]byte(`{"price":"123456789012.123456","count":"9223372036854775807","featured":false}`), metadata, "shared", articleTypeKey)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -26,11 +26,11 @@ func TestPublicProjectionCodecs(t *testing.T) {
 		t.Fatalf("lossy tagged values: %s", encoded)
 	}
 	for _, input := range []string{`{"private":"secret"}`, `{"featured":"false"}`, `{"featured":null}`, `{"price":123}`, `{"count":null}`} {
-		if _, err = tagPublicValues([]byte(input), metadata, "shared"); err == nil {
+		if _, err = tagPublicValues([]byte(input), metadata, "shared", articleTypeKey); err == nil {
 			t.Fatalf("unsafe projection accepted: %s", input)
 		}
 	}
-	if _, err = tagPublicValues([]byte(`{"price":"1"}`), metadata, "localized"); err == nil {
+	if _, err = tagPublicValues([]byte(`{"price":"1"}`), metadata, "localized", articleTypeKey); err == nil {
 		t.Fatal("wrong scope accepted")
 	}
 }

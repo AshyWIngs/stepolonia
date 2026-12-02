@@ -1,43 +1,4 @@
 -- +goose Up
-ALTER TABLE public.security_audit
-DROP CONSTRAINT security_audit_operation_check;
-
-ALTER TABLE public.security_audit
-ADD CONSTRAINT security_audit_operation_check CHECK (
-    operation IN (
-        'bootstrap.started', 'bootstrap.restarted', 'bootstrap.completed',
-        'bootstrap.denied', 'auth.login_started', 'auth.login_completed',
-        'auth.denied',
-        'auth.logout',
-        'auth.session_revoked', 'auth.sessions_revoked',
-        'auth.password_changed',
-        'auth.step_up',
-        'users.created', 'users.onboarding_issued',
-        'roles.created', 'roles.edited', 'roles.enabled', 'roles.disabled',
-        'roles.archived', 'roles.restored', 'roles.copied', 'roles.deleted',
-        'users.activated', 'users.disabled', 'users.roles_replaced',
-        'content.assignees_replaced', 'content.draft_created',
-        'content.draft_saved', 'content.draft_ready',
-        'content.image_uploaded',
-        'content.draft_published', 'content.draft_unpublished',
-        'content.draft_schema_adopted',
-        'content.collection_created', 'content.collection_revised',
-        'content.collection_enabled', 'content.collection_disabled',
-        'content.initial_access_granted',
-        'content.new_field_access_granted',
-        'settings.draft_saved', 'settings.published',
-        'settings.languages_changed',
-        'settings.initialized', 'security.session_policy_changed',
-        'security.rate_policy_changed',
-        'auth.enrollment_started', 'auth.enrollment_completed',
-        'auth.enrollment_cancelled',
-        'mfa.recovery_started', 'mfa.recovery_cancelled',
-        'mfa.recovery_expired', 'mfa.recovery_completed',
-        'mfa.replacement_started', 'mfa.replaced',
-        'mfa.recovery_codes_regenerated'
-    )
-);
-
 CREATE TABLE public.content_images (
     id uuid CONSTRAINT content_images_pkey PRIMARY KEY,
     item_id uuid NOT NULL,
@@ -152,49 +113,6 @@ public.content_publication_images TO sp_publisher;
 GRANT DELETE, UPDATE (retained_at) ON public.content_images TO sp_publisher;
 
 -- +goose Down
-ALTER TABLE public.security_audit DISABLE TRIGGER security_audit_append_only;
-DELETE FROM public.security_audit
-WHERE operation = 'content.image_uploaded';
-ALTER TABLE public.security_audit ENABLE TRIGGER security_audit_append_only;
-
-ALTER TABLE public.security_audit
-DROP CONSTRAINT security_audit_operation_check;
-
-ALTER TABLE public.security_audit
-ADD CONSTRAINT security_audit_operation_check CHECK (
-    operation IN (
-        'bootstrap.started', 'bootstrap.restarted', 'bootstrap.completed',
-        'bootstrap.denied', 'auth.login_started', 'auth.login_completed',
-        'auth.denied',
-        'auth.logout',
-        'auth.session_revoked', 'auth.sessions_revoked',
-        'auth.password_changed',
-        'auth.step_up',
-        'users.created', 'users.onboarding_issued',
-        'roles.created', 'roles.edited', 'roles.enabled', 'roles.disabled',
-        'roles.archived', 'roles.restored', 'roles.copied', 'roles.deleted',
-        'users.activated', 'users.disabled', 'users.roles_replaced',
-        'content.assignees_replaced', 'content.draft_created',
-        'content.draft_saved', 'content.draft_ready',
-        'content.draft_published', 'content.draft_unpublished',
-        'content.draft_schema_adopted',
-        'content.collection_created', 'content.collection_revised',
-        'content.collection_enabled', 'content.collection_disabled',
-        'content.initial_access_granted',
-        'content.new_field_access_granted',
-        'settings.draft_saved', 'settings.published',
-        'settings.languages_changed',
-        'settings.initialized', 'security.session_policy_changed',
-        'security.rate_policy_changed',
-        'auth.enrollment_started', 'auth.enrollment_completed',
-        'auth.enrollment_cancelled',
-        'mfa.recovery_started', 'mfa.recovery_cancelled',
-        'mfa.recovery_expired', 'mfa.recovery_completed',
-        'mfa.replacement_started', 'mfa.replaced',
-        'mfa.recovery_codes_regenerated'
-    )
-);
-
 DROP VIEW public.public_content_images;
 DROP TABLE public.content_publication_images;
 DROP TABLE public.content_images;

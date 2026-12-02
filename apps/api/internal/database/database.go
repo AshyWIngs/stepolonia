@@ -98,7 +98,8 @@ func GrantRuntime(ctx context.Context, db *sql.DB, name string) error {
 		"GRANT USAGE ON SCHEMA public TO " + role,
 		"REVOKE ALL ON ALL TABLES IN SCHEMA public FROM " + role,
 		"REVOKE ALL ON ALL FUNCTIONS IN SCHEMA public FROM " + role,
-		"GRANT SELECT ON public.public_languages, public.public_content_types, public.public_content_items, public.public_content_routes, public.public_content_relations, public.public_content_images, public.public_site, public.public_ui_languages, public.public_ui_messages, public.public_slug_rules, public.public_language_flags TO " + role,
+		"GRANT SELECT ON public.public_home_section_limits,public.public_content_feed TO " + role,
+		"GRANT SELECT ON public.public_languages, public.public_content_types, public.public_content_items, public.public_content_routes, public.public_content_relations, public.public_content_images, public.public_site, public.public_ui_languages, public.public_ui_messages, public.public_slug_rules, public.public_language_flags, public.public_home_intro, public.public_home_section_order, public.public_home_curation, public.public_content_publication_metadata,public.public_content_system_fields TO " + role,
 	} {
 		if _, err := tx.ExecContext(ctx, query); err != nil {
 			return err

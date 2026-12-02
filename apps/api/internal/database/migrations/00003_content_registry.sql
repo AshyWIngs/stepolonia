@@ -6,10 +6,21 @@ CREATE TABLE public.content_types (
     CONSTRAINT content_types_namespace_key UNIQUE,
     kind text NOT NULL DEFAULT 'collection',
     display_name text NOT NULL DEFAULT '',
+    display_names jsonb NOT NULL DEFAULT '{}'::jsonb,
     icon_svg text NOT NULL DEFAULT '',
     enabled boolean NOT NULL DEFAULT true,
     current_schema_no bigint NOT NULL DEFAULT 1,
     version bigint NOT NULL DEFAULT 1,
+    public_author_enabled boolean NOT NULL DEFAULT true,
+    public_date_enabled boolean NOT NULL DEFAULT true,
+    public_author_labels jsonb NOT NULL DEFAULT '{}'::jsonb,
+    public_date_labels jsonb NOT NULL DEFAULT '{}'::jsonb,
+    CONSTRAINT content_types_public_author_labels_check CHECK (
+        jsonb_typeof(public_author_labels) = 'object'
+    ),
+    CONSTRAINT content_types_public_date_labels_check CHECK (
+        jsonb_typeof(public_date_labels) = 'object'
+    ),
     CONSTRAINT content_types_key_check CHECK (key ~ '^[a-z][a-z0-9_]{0,63}$'),
     CONSTRAINT content_types_namespace_check CHECK (
         route_namespace ~ '^[a-z][a-z0-9-]{0,63}$'
@@ -17,6 +28,9 @@ CREATE TABLE public.content_types (
     CONSTRAINT content_types_kind_check CHECK (kind = 'collection'),
     CONSTRAINT content_types_display_name_check CHECK (
         char_length(display_name) <= 120
+    ),
+    CONSTRAINT content_types_display_names_check CHECK (
+        jsonb_typeof(display_names) = 'object'
     ),
     CONSTRAINT content_types_icon_svg_size_check CHECK (
         octet_length(icon_svg) <= 4096
@@ -225,6 +239,9 @@ COMMENT ON TABLE public.content_types IS
 COMMENT ON COLUMN public.content_types.display_name IS
 'Collection name. An empty name uses the translated built-in label.';
 
+COMMENT ON COLUMN public.content_types.display_names IS
+'Names by language, with fallback to the base name or built-in label.';
+
 COMMENT ON COLUMN public.content_types.icon_svg IS
 'Static SVG for administrative navigation. Empty uses the default icon.';
 
@@ -280,14 +297,29 @@ public.content_fields,
 public.content_field_definitions TO sp_publisher;
 
 GRANT UPDATE (
-    current_schema_no, version, enabled, icon_svg
+    current_schema_no, version, enabled, display_name, display_names, icon_svg,
+    public_author_enabled, public_date_enabled,
+    public_author_labels, public_date_labels
 ) ON public.content_types TO sp_publisher;
 
 GRANT UPDATE (sealed) ON public.content_schemas TO sp_publisher;
 
 GRANT UPDATE (display_labels) ON public.content_fields TO sp_publisher;
 
+CREATE VIEW public.public_content_system_fields
+WITH (security_barrier = true) AS
+SELECT
+    key,
+    public_date_enabled
+FROM public.content_types;
+
+COMMENT ON VIEW public.public_content_system_fields IS
+'Publication date filter availability for each collection.';
+
+REVOKE ALL ON public.public_content_system_fields FROM public;
+
 -- +goose Down
+DROP VIEW public.public_content_system_fields;
 ALTER TABLE public.content_types DROP CONSTRAINT content_types_schema_fkey;
 DROP TABLE public.content_field_definitions;
 DROP TABLE public.content_fields;

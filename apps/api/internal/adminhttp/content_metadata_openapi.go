@@ -2,6 +2,7 @@ package adminhttp
 
 import (
 	"encoding/json"
+	"time"
 
 	"github.com/danielgtaylor/huma/v2"
 	"stepolonia/apps/api/internal/content"
@@ -11,15 +12,16 @@ import (
 func addContentMetadataSchemas(schemas map[string]*huma.Schema) {
 	const collectionSchema = "ReadableContentCollection"
 	const fieldSchema = "ReadableDraftField"
-	collection := identity.ReadableCollection{TypeID: exampleUUID, TypeKey: "article", SchemaNo: 2, CanCreate: true}
+	collection := identity.ReadableCollection{TypeID: exampleUUID, TypeKey: "local_calendar", DisplayName: "Local calendar", DisplayNames: map[string]string{"pl": "Kalendarium"}, SchemaNo: 2, CanCreate: true}
 	schemas[collectionSchema] = closedObjectSchema("A collection available for draft browsing.", map[string]*huma.Schema{
-		typeIDField:              uuidSchema(exampleUUID),
-		typeKeyField:             contentTypeParameter("").Schema,
-		registryDisplayNameField: collectionDisplayNameSchema(),
-		collectionIconField:      collectionIconSchema(defaultIconDescription),
-		schemaNoField:            contentVersionSchema("Current sealed schema number.", "2"),
-		"can_create":             {Type: huma.TypeBoolean, Description: "The current session may create drafts in this collection."},
-	}, []string{typeIDField, typeKeyField, registryDisplayNameField, collectionIconField, schemaNoField, "can_create"}, collection)
+		typeIDField:               uuidSchema(exampleUUID),
+		typeKeyField:              contentTypeParameter("").Schema,
+		registryDisplayNameField:  collectionDisplayNameSchema(),
+		registryDisplayNamesField: collectionDisplayNamesSchema(),
+		collectionIconField:       collectionIconSchema(defaultIconDescription),
+		schemaNoField:             contentVersionSchema("Current sealed schema number.", "2"),
+		"can_create":              {Type: huma.TypeBoolean, Description: "The current session may create drafts in this collection."},
+	}, []string{typeIDField, typeKeyField, registryDisplayNameField, registryDisplayNamesField, collectionIconField, schemaNoField, "can_create"}, collection)
 	schemas[collectionPageSchemaName] = privatePageSchema(
 		"Authorized collections ordered by collection key.", collectionSchema, identity.MaxDraftPageLimit, identity.MaxDraftPageOffset,
 		identity.ReadableCollectionPage{Items: []identity.ReadableCollection{collection}},
@@ -34,18 +36,28 @@ func addContentMetadataSchemas(schemas map[string]*huma.Schema) {
 	schemas[draftMetadataSchemaName] = closedObjectSchema(
 		"Field definitions visible to the actor for the draft's pinned schema.",
 		map[string]*huma.Schema{
-			itemIDField:           uuidSchema(exampleUUID),
-			schemaNoField:         contentVersionSchema("Schema number pinned to the draft.", "1"),
-			draftVersionField:     contentVersionSchema("Item version for these metadata and publication links.", "2"),
-			currentSchemaField:    contentVersionSchema("Latest sealed schema for the collection.", "2"),
-			contentFieldsProperty: {Type: huma.TypeArray, Items: schemaRef(fieldSchema)},
-			"actions":             responseDTOSchema("Permissions for the draft controls. Write commands always recheck authorization.", content.DraftActions{Ready: true}),
-			"published": {Type: huma.TypeArray, Items: responseDTOSchema("A language and link in the current public snapshot.", content.PublicTranslation{
-				Language: "pl", Slug: "warsztaty", CanonicalURL: "/pl/articles/warsztaty",
+			itemIDField:             uuidSchema(exampleUUID),
+			"is_author":             {Type: huma.TypeBoolean, Description: "Whether the signed-in account created this draft."},
+			"author_login":          stringSchema("Account that created this item, when known."),
+			"public_author_enabled": {Type: huma.TypeBoolean, Description: "Whether the collection displays a public byline."},
+			"anonymous_locales":     {Type: huma.TypeArray, Items: stringSchema("Language marked for anonymous publication.")},
+			schemaNoField:           contentVersionSchema("Schema number pinned to the draft.", "1"),
+			draftVersionField:       contentVersionSchema("Item version for these metadata and publication links.", "2"),
+			currentSchemaField:      contentVersionSchema("Latest sealed schema for the collection.", "2"),
+			contentFieldsProperty:   {Type: huma.TypeArray, Items: schemaRef(fieldSchema)},
+			"actions":               responseDTOSchema("Permissions for the draft controls. Write commands always recheck authorization.", content.DraftActions{Ready: true}),
+			"published": {Type: huma.TypeArray, Items: responseDTOSchema("A language, link, timestamp and optional private account for a current publication.", content.DraftPublishedTranslation{
+				PublicTranslation: content.PublicTranslation{Language: "pl", Slug: "warsztaty", CanonicalURL: "/pl/articles/warsztaty"},
+				DraftPublication:  identity.DraftPublication{PublishedAt: time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC), PublisherLogin: "wydawca"},
 			})},
 			"ready_locales": {Type: huma.TypeArray, Items: stringSchema("Language code with current readiness."), Description: "Enabled locales approved for the draft's current sequences, schema and language generation."},
-		}, []string{itemIDField, schemaNoField, draftVersionField, currentSchemaField, contentFieldsProperty, "actions", "published", "ready_locales"},
+			"home_curation_locks": {
+				Type: huma.TypeObject, Description: "Homepage sections that cannot be edited, keyed by content language.",
+				AdditionalProperties: &huma.Schema{Type: huma.TypeArray, MaxItems: new(2),
+					Items: &huma.Schema{Type: huma.TypeString, Enum: []any{"articles", "events"}}},
+			},
+		}, []string{itemIDField, schemaNoField, draftVersionField, currentSchemaField, contentFieldsProperty, "actions", "published", "ready_locales", "public_author_enabled", "anonymous_locales", "is_author"},
 		content.DraftMetadata{ItemID: exampleUUID, SchemaNo: 1, Version: 2, CurrentSchemaNo: 2, Fields: []content.DraftFieldMetadata{field},
-			Actions: content.DraftActions{Ready: true}, Published: []content.PublicTranslation{}, ReadyLocales: []string{}},
+			AnonymousLocales: []string{}, Actions: content.DraftActions{Ready: true}, Published: []content.DraftPublishedTranslation{}, ReadyLocales: []string{}},
 	)
 }

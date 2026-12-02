@@ -38,7 +38,7 @@ func (s *AuthService) SetRoleDisplayName(ctx context.Context, req AuthRequest, i
 		if err != nil {
 			return err
 		}
-		if plan.role.bound {
+		if plan.role.IsCollectionBound() {
 			return ErrPermissionDenied
 		}
 		if err := writeRoleDisplayName(ctx, tx, id, locale, name); err != nil {

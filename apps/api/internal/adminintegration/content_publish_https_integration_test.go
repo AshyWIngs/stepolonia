@@ -21,6 +21,8 @@ import (
 )
 
 const (
+	fixtureDraftCreatorLogin     = "writer@example.test"
+	fixtureModeratorLogin        = "publisher@example.test"
 	publicationArticleType       = "article"
 	publicationArticlesNamespace = "articles"
 	publicationEventType         = "event"
@@ -71,8 +73,8 @@ func newPublicationFixture(t *testing.T, typeKey, namespace string) publicationF
 	}
 	editorRole := fixturePublicationRole(t, db, "Dyżur wydawniczy")
 	publishGrant := grantPublicationFields(t, db, editorRole, typeID, "content.items.publish", bootstrapAny)
-	author := fixturePublicationAccount(t, state, admin, "writer@example.test", authorRole)
-	editor := fixturePublicationAccount(t, state, admin, "publisher@example.test", editorRole)
+	author := fixturePublicationAccount(t, state, admin, fixtureDraftCreatorLogin, authorRole)
+	editor := fixturePublicationAccount(t, state, admin, fixtureModeratorLogin, editorRole)
 	writerDB := openDraftEditorLogin(t, db)
 	writer, err := database.NewDraftEditor(ctx, writerDB, config)
 	requireNoError(t, err)
@@ -227,6 +229,7 @@ const (
 	sharedReadyCommand = "ready-shared"
 	localeReadyCommand = "ready"
 	publishCommand     = "publish"
+	unpublishCommand   = "unpublish"
 	sharedReadyBody    = `{"expected_version":"2","schema_no":"1"}`
 	localeReadyBody    = `{"expected_version":"3","schema_no":"1","locale":"pl"}`
 	publishBody        = `{"expected_version":"4","schema_no":"1","intended_locales":["pl"]}`

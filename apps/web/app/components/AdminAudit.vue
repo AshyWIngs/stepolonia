@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localDate } from '~/utils/formatting'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { accountPageLimit, hasLaterAccountPage, listAudit } from '~/utils/admin-account'
 import type { AuditEntry } from '~/utils/admin-account'
@@ -71,7 +72,7 @@ async function load(next = 0) {
 }
 
 function date(value: string) {
-  return Intl.DateTimeFormat(props.uiLanguage, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return localDate(value, props.uiLanguage, 'short')
 }
 
 function eventLabel(operation: string) {

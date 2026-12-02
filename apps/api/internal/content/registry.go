@@ -20,8 +20,9 @@ func (s *Service) CreateType(ctx context.Context, actor Actor, input TypeInput) 
 }
 
 type collectionMetadata struct {
-	displayName string
-	iconSVG     string
+	displayName  string
+	displayNames json.RawMessage
+	iconSVG      string
 }
 
 func createType(ctx context.Context, tx *sql.Tx, input TypeInput, metadata collectionMetadata) (TypeSchema, error) {
@@ -32,7 +33,7 @@ func createType(ctx context.Context, tx *sql.Tx, input TypeInput, metadata colle
 	if err != nil {
 		return TypeSchema{}, err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_types(id,key,route_namespace,display_name,icon_svg) VALUES($1,$2,$3,$4,$5)`, id, input.Key, input.RouteNamespace, metadata.displayName, metadata.iconSVG); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_types(id,key,route_namespace,display_name,display_names,icon_svg) VALUES($1,$2,$3,$4,$5,$6)`, id, input.Key, input.RouteNamespace, metadata.displayName, defaultObject(metadata.displayNames), metadata.iconSVG); err != nil {
 		return TypeSchema{}, err
 	}
 	if err := storeSchema(ctx, tx, id, 1, input.Fields); err != nil {
@@ -74,10 +75,14 @@ func defaultObject(raw json.RawMessage) json.RawMessage {
 }
 func loadSchema(ctx context.Context, tx *sql.Tx, typeID string, number int64) (TypeSchema, error) {
 	var schema TypeSchema
-	err := tx.QueryRowContext(ctx, `SELECT id::text,key,route_namespace,display_name,icon_svg,enabled,version,
+	var names []byte
+	err := tx.QueryRowContext(ctx, `SELECT id::text,key,route_namespace,display_name,display_names,icon_svg,enabled,version,
  CASE WHEN $2::bigint=0 THEN current_schema_no ELSE $2 END FROM public.content_types WHERE id=$1`, typeID, number).
-		Scan(&schema.TypeID, &schema.Key, &schema.RouteNamespace, &schema.DisplayName, &schema.IconSVG, &schema.Enabled, &schema.Version, &schema.SchemaNo)
+		Scan(&schema.TypeID, &schema.Key, &schema.RouteNamespace, &schema.DisplayName, &names, &schema.IconSVG, &schema.Enabled, &schema.Version, &schema.SchemaNo)
 	if err != nil {
+		return schema, err
+	}
+	if err := json.Unmarshal(names, &schema.DisplayNames); err != nil {
 		return schema, err
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT f.field_id::text,f.key,d.kind,d.scope,d.visibility,d.required,COALESCE(d.target_type_id::text,''),d.config,f.display_labels FROM public.content_fields f JOIN public.content_field_definitions d USING(type_id,field_id) JOIN public.content_schemas s USING(type_id,schema_no) WHERE d.type_id=$1 AND d.schema_no=$2 AND s.sealed ORDER BY f.key`, typeID, schema.SchemaNo)

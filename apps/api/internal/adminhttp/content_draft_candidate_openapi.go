@@ -40,6 +40,7 @@ func draftCandidateSchema(example draftCandidateInput) *huma.Schema {
 		required = append(required, intendedLocalesField)
 		properties[intendedLocalesField] = &huma.Schema{Type: huma.TypeArray, Items: locale, UniqueItems: true, MinItems: new(1), MaxItems: new(content.MaxDraftLocales), Description: "Enabled draft locales to update in the published snapshot."}
 		properties[allocateSlugField] = &huma.Schema{Type: huma.TypeBoolean, Description: "Allocate a readable address from the draft slug, using a numbered suffix when the base is already reserved. The default preserves the exact draft slug and rejects conflicts."}
+		properties[anonymousByLocaleField] = anonymitySchema("Optional choices keyed by intended locale. The creator can change attribution. A moderator can hide the author or preserve the current choice. Omitted locales keep their saved preference.")
 	}
 	schema := closedObjectSchema("Item version and current semantic schema required to authorize this draft command.", properties, required, example)
 	schema.PrecomputeMessages()
@@ -65,4 +66,8 @@ func publishedDraftResultSchema() *huma.Schema {
 	receipt.readableDraft = nil
 	schema.Examples = []any{example, receipt}
 	return schema
+}
+
+func anonymitySchema(description string) *huma.Schema {
+	return &huma.Schema{Type: huma.TypeObject, AdditionalProperties: &huma.Schema{Type: huma.TypeBoolean}, MaxProperties: new(content.MaxDraftLocales), Description: description}
 }

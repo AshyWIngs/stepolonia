@@ -17,9 +17,15 @@ The project is in pre-release development. Public content and site settings are 
 
 ## Local development
 
-Run `make swagger` from the repository root to serve the public API and Swagger UI at [http://127.0.0.1:8080/docs](http://127.0.0.1:8080/docs). The OpenAPI document is at `/openapi.json`. The launcher requires Docker, Go from `apps/api/go.mod`, and Python from `.python-version`. It creates a loopback-only disposable database, loads synthetic data, and removes the database on Ctrl-C. To select a different port, run `python3 scripts/dev-swagger.py --port 8081`.
+Swagger UI is served by the Go API at `/docs` when `API_DOCS_ENABLED=true`. It sends requests to the selected installation and reads its published content. The public OpenAPI document is at `/openapi.json`. The default Caddy configuration keeps the documentation routes private.
 
-The Swagger demo includes published Article and Event items in Polish (`pl`). Use `welcome-to-stepolonia` and `community-meetup` for detail reads, `limit=1` for pagination, and `welcome-old` for an HTTP 301 redirect. `/api/v1/site?lang=kk` selects the published Kazakh UI catalog. The site catalog uses `lang`. Content endpoints use `language`. The API connects with a restricted runtime login, and the fixture writer uses an owner connection before the API starts. Private administration routes are disabled in this demo.
+To inspect a running local installation, start a temporary API process on loopback using the installation's existing database and runtime account. Substitute the site's identifier for `example.test`:
+
+```sh
+python3 scripts/site_config.py --site example.test run --rm --no-deps -e API_DOCS_ENABLED=true -p 127.0.0.1:8081:8080 api
+```
+
+Open [Swagger UI](http://127.0.0.1:8081/docs). Ctrl-C stops this process.
 
 When a local installation enables both documentation and administration, Swagger starts in **All operations** and serves the combined document at `/docs/openapi.json`. The selector also opens the public and administration contracts individually. Huma generates the public document from handler registrations. The administration document uses the same Go route registry as HTTP mounting. Language directory schemas are derived from the Go request and response types. The SDK consumes the public document.
 
@@ -85,6 +91,16 @@ make SITE=sandbox.test migrate ACTION=status
 
 The one-shot `db-tools` container uses the target database's owner secret. The runtime login can read approved public views. It has no DDL access. The domain Goose migrations define the PostgreSQL 18 schema. Before schema creation and on repeated `up`, the tooling rejects inconsistent runtime privileges and schema drift, including public-view filters, constraints, and guard function bodies. Inspect `ACTION=status`, fix the cause, and retry `migrate up` after a failure. Before MVP, edit the domain migration that owns the definition.
 
+In **Structure → Collections**, open a collection and choose **Collection settings → Name and translations** to edit its base name and translations. Structure, content navigation, relation targets and access rules use the name for the interface language. An omitted translation uses the base name, or the built-in label when the base name is empty. Renaming preserves the collection key, routes, materials and grants.
+
+To designate a homepage introduction, create a collection through the Registry API with key `portal_home` and namespace `collection-portal-home`. Use the standard title and slug fields and add a required public localized Markdown field named `body`. Create a draft in that collection and run `python3 scripts/db_tools.py --site example.test bind-portal-home ITEM_ID` as the installation's database operator. Editors open the bound draft from its collection, translate it, and publish it through the regular editorial workflow. The binding survives changes to the draft's slugs.
+
+To let editors arrange the homepage sections, add `home_sections_order` as an optional public localized enum with codes `events_first` and `articles_first`. Provide a display label for each editorial language and grant editors access to the new field. For an existing homepage, adopt the new schema and review all currently published translations before the first publication on that schema. After that, publishing a translation updates its section order. Events appear first when no order is published.
+
+To enable homepage pins, add each section's four optional public localized fields in one Registry command. Use `home_articles_mode` and `home_events_mode` as enums with codes `latest` and `manual`. Use `home_article_1` through `home_article_3` as relations to Article and `home_event_1` through `home_event_3` as relations to Event. Set localized field labels that identify the section and position, then grant editors read and update access to all four fields in the section. The editor saves them as a group. A new selection requires a readable published target in the same language. Publishing the homepage places visible pins first, in their saved order. The public collection order fills remaining places in that language: newest first when dates are public, otherwise stable item order. Unpinning a material returns it to its ordinary position in the collection.
+
+Add optional public localized integer fields `home_articles_count` and `home_events_count` with `min: "1"` and `max: "12"` to configure each section’s card count. Give the counts distinct labels such as “Number of article cards” and “Number of event cards” in each editorial language. Grant editors read and update access, then adopt the revised schema for the homepage draft. Sections default to three cards until a count is published. When the count is smaller than the number of visible pins, the homepage displays the leading pins and keeps the others in the draft and publication.
+
 `ACTION=down` removes the application schema and its data. It requires `DISPOSABLE=1` and the test harness's ownership marker. The project, database, volume, `stage12_` database prefix, and database metadata token must agree. Recover persistent data from a separately managed backup.
 
 Migrations install `en`, `ru`, `pl` and `kk` as disabled language entries. Import preserves the enabled state of existing languages. Initialization enables the starter catalogs together with the first publication.
@@ -117,20 +133,22 @@ The bootstrap container initializes the Alpine/musl PostgreSQL 18.7 cluster. The
 
 | Command | Checks |
 |---|---|
-| `make setup` / `make config` | Local configuration / Compose validation |
-| `make up` / `make down` | Start / stop the installation and preserve its volume |
+| `make setup` / `make config` | Create missing local configuration and secrets / run setup and silently validate Compose |
+| `make up` | Prepare missing local configuration, build images and start the selected installation |
+| `make down` | Stop and remove its containers and network. Keep its database volume |
 | `make build` | Build images |
 | `make lint` / `make duplicates` | Static checks / duplication scan |
 | `make sdk` / `make sdk-check` | Regenerate / verify OpenAPI and TypeScript |
-| `make test` | Source, Dockerfile, and unit checks |
+| `make test` | Source, Dockerfile, and unit checks. Separate targets below exercise PostgreSQL and Chromium. |
 | `make db-test` | Disposable PostgreSQL schema, roles, and CLI |
 | `make publishing-test` | Live publishing, API, SSR, and Chromium |
 | `make auth-test` | PostgreSQL identity, HTTPS, and browser security |
-| `make smoke` / `make lifecycle` | Live installation / controlled stop and recovery |
+| `make smoke` / `make e2e` | The same HTTP, container and networking checks against the running installation |
+| `make lifecycle` | Run smoke checks, stop and restart PostgreSQL, then stop and recreate the selected stack and verify persistence |
 | `make isolation` | Separate installation and PostgreSQL dump/restore |
 | `make resource-test` | Single-installation resource measurements |
-| `make image-audit` | Scan built images with Grype and fail on High or Critical findings |
-| `make verify` | Full local verification |
+| `make image-audit` | Run lint, build the images, then scan them with Grype for High or Critical findings |
+| `make verify` | Run lint, config, tests, builds, database and browser checks, and the image audit. Smoke, lifecycle, isolation and resource checks run separately |
 
 Pass `SITE=...` to select an installation. `make lifecycle` temporarily stops the selected stack. `make isolation` cleans up the resources it creates. Docker Compose `down --volumes` deletes managed volumes and their data.
 

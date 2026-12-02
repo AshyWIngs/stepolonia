@@ -24,6 +24,8 @@ const (
 
 // DraftEditor verifies current permissions before creating, projecting or editing a draft.
 type DraftEditor interface {
+	ReadPortalHome(context.Context, identity.AuthRequest) (string, error)
+	ReadPortalHomeCandidates(context.Context, identity.AuthRequest, string, string, identity.DraftListQuery) (identity.PublishedCandidatePage, error)
 	CreateDraftForType(context.Context, identity.AuthRequest, string, int64) (content.DraftState, error)
 	ListDraftsForType(context.Context, identity.AuthRequest, string, identity.DraftListQuery) (identity.DraftPage, error)
 	ListReadableCollections(context.Context, identity.AuthRequest, int, int) (identity.ReadableCollectionPage, error)
@@ -38,12 +40,13 @@ type DraftEditor interface {
 }
 
 type saveDraftInput struct {
-	ExpectedVersion int64                         `json:"expected_version,string"`
-	SchemaNo        int64                         `json:"schema_no,string"`
-	Shared          map[string]content.FieldValue `json:"shared,omitempty"`
-	UnsetShared     []string                      `json:"unset_shared,omitempty"`
-	Locales         map[string]draftLocalePatch   `json:"locales,omitempty"`
-	RelationChanges []content.RelationChange      `json:"relation_changes,omitempty"`
+	AnonymousByLocale map[string]bool               `json:"anonymous_by_locale,omitempty"`
+	ExpectedVersion   int64                         `json:"expected_version,string"`
+	SchemaNo          int64                         `json:"schema_no,string"`
+	Shared            map[string]content.FieldValue `json:"shared,omitempty"`
+	UnsetShared       []string                      `json:"unset_shared,omitempty"`
+	Locales           map[string]draftLocalePatch   `json:"locales,omitempty"`
+	RelationChanges   []content.RelationChange      `json:"relation_changes,omitempty"`
 }
 
 type draftLocalePatch struct {
@@ -54,7 +57,7 @@ type draftLocalePatch struct {
 var saveDraftRoute = route{
 	kind: fullKind, method: http.MethodPatch, operationID: saveDraftOperation,
 	summary: "Save content draft changes", response: contentDraftSchema,
-	description: "Available only when the installation configures and verifies its separate draft database login. Requires a full session and CSRF. Checks the item's actual collection, scope, each touched field and the expected versions in one transaction. A relation change requires read access to any newly selected target. Changes and their audit commit together.",
+	description: "Available only when the installation configures and verifies its separate draft database login. Requires a full session and CSRF. Checks the item's actual collection, scope, each touched field and the expected versions in one transaction. Relation changes require read access to newly selected targets. Homepage curation saves its mode and all three positions together, with readable published targets in the selected language. Changes and their audit commit together.",
 }
 
 var readDraftRoute = route{
@@ -132,7 +135,7 @@ func (input saveDraftInput) patch() content.DraftPatch {
 	for locale, patch := range input.Locales {
 		locales[locale] = content.ValuePatch{Values: patch.Values, Unset: patch.Unset}
 	}
-	return content.DraftPatch{SchemaNo: input.SchemaNo, Shared: input.Shared, UnsetShared: input.UnsetShared, Locales: locales, RelationChanges: input.RelationChanges}
+	return content.DraftPatch{AnonymousByLocale: input.AnonymousByLocale, SchemaNo: input.SchemaNo, Shared: input.Shared, UnsetShared: input.UnsetShared, Locales: locales, RelationChanges: input.RelationChanges}
 }
 
 func readDraftInput(w http.ResponseWriter, r *http.Request) (saveDraftInput, string, int) {
@@ -221,11 +224,12 @@ func writeDraftError(w http.ResponseWriter, err error) {
 	case content.Validation:
 		problem(w, http.StatusBadRequest, validationCode)
 	case content.Conflict:
-		if domain.Code == schemaConflictCode {
-			problem(w, http.StatusConflict, schemaConflictCode)
-			return
+		switch domain.Code {
+		case schemaConflictCode, relationUnavailableCode, localeUnavailableCode:
+			problem(w, http.StatusConflict, domain.Code)
+		default:
+			problem(w, http.StatusConflict, versionConflictCode)
 		}
-		problem(w, http.StatusConflict, versionConflictCode)
 	case content.NotFound:
 		writeError(w, identity.ErrNotFound)
 	case content.Forbidden:

@@ -1,4 +1,5 @@
 import type { components } from '@stepolonia/sdk'
+import { formattingLocale } from './formatting'
 import { isContentNamespace, publicError } from './public-content'
 
 export type PublicContent = components['schemas']['PublicItem']
@@ -25,22 +26,12 @@ export function readableContentKey(key: string): string {
   return key.replace(/[-_]+/gu, ' ').replace(/^\p{L}/u, letter => letter.toUpperCase())
 }
 
-function formattingLocale(language: string): string {
-  try { return Intl.getCanonicalLocales(language)[0] ?? 'en' }
-  catch { return 'en' }
-}
-
 export function formatContentValue(field: Exclude<PublicField, { kind: 'boolean' }>, language: string): string {
   if (field.kind === 'integer' || field.kind === 'decimal') {
     const point = field.value.indexOf('.')
     const fractionDigits = point < 0 ? 0 : field.value.length - point - 1
     return new Intl.NumberFormat(formattingLocale(language), { maximumFractionDigits: fractionDigits })
       .format(field.value as Intl.StringNumericLiteral)
-  }
-  if (field.kind === 'datetime') {
-    const date = new Date(field.value)
-    if (Number.isNaN(date.getTime())) throw publicError(503)
-    return new Intl.DateTimeFormat(formattingLocale(language), { dateStyle: 'medium', timeStyle: 'long', timeZone: 'UTC' }).format(date)
   }
   return field.kind === 'enum' ? readableContentKey(field.value) : field.value
 }

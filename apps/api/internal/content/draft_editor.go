@@ -27,8 +27,8 @@ func (e *DraftEditor) CreateDraftForType(ctx context.Context, req identity.AuthR
 		return DraftState{}, identity.ErrSecurityUnavailable
 	}
 	var receipt DraftState
-	err := e.auth.WithDraftCreate(ctx, req, typeKey, schemaNo, func(ctx context.Context, tx *sql.Tx, typeID, itemID string) error {
-		version, err := insertEmptyDraft(ctx, tx, typeID, itemID, schemaNo)
+	err := e.auth.WithDraftCreate(ctx, req, typeKey, schemaNo, func(ctx context.Context, tx *sql.Tx, typeID, itemID, authorID string) error {
+		version, err := insertEmptyDraft(ctx, tx, typeID, itemID, schemaNo, authorID)
 		if err != nil {
 			return err
 		}
@@ -194,12 +194,19 @@ func saveAuthorizedDraft(ctx context.Context, tx *sql.Tx, session identity.Sessi
 	if err != nil && !errors.Is(err, identity.ErrNotFound) {
 		return DraftState{}, err
 	}
+	if err := checkHomeCurationPatch(ctx, tx, state, schema, patch, homeCurationWriteAccess{
+		field:  func(fieldID string) bool { return read.AllowsField(fieldID) && update.AllowsField(fieldID) },
+		target: func(relation Relation) (bool, error) { return canReadHomeCurationTarget(ctx, tx, session, relation) },
+	}); err != nil {
+		return DraftState{}, err
+	}
 	writeOnly := make(map[string]bool)
 	for _, field := range schema.Fields {
 		if update.AllowsField(field.ID) && !read.AllowsField(field.ID) {
 			writeOnly[field.Key] = true
 		}
 	}
+	patch.actorID = session.UserID()
 	if err := applyDraftPatch(ctx, tx, &state, schema, patch, writeOnly, func(relation Relation) (bool, error) {
 		return canReadRelation(ctx, tx, session, relation)
 	}); err != nil {
@@ -221,9 +228,11 @@ func draftUpdateResponse(ctx context.Context, tx *sql.Tx, session identity.Sessi
 }
 
 func projectAuthorizedDraft(ctx context.Context, tx *sql.Tx, session identity.Session, state DraftState, schema TypeSchema, read identity.ContentItemAccess) (DraftState, error) {
-	return projectDraftState(state, schema, read.AllowsField, func(relation Relation) (bool, error) {
-		return canReadRelation(ctx, tx, session, relation)
-	})
+	readable, err := readHomeAwareRelations(ctx, tx, session, state.ItemID, schema)
+	if err != nil {
+		return DraftState{}, err
+	}
+	return projectDraftState(state, schema, read.AllowsField, readable)
 }
 
 func checkDraftPatchFields(update identity.ContentItemAccess, schema TypeSchema, patch DraftPatch) error {

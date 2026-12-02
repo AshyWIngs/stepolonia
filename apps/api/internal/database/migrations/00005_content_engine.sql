@@ -4,6 +4,8 @@ CREATE TABLE public.content_items (
     type_id uuid NOT NULL,
     version bigint NOT NULL DEFAULT 1,
     published_id uuid,
+    author_id uuid CONSTRAINT content_items_author_id_fkey
+    REFERENCES public.users (id) ON DELETE RESTRICT,
     CONSTRAINT content_items_type_key UNIQUE (type_id, id),
     CONSTRAINT content_items_type_fkey FOREIGN KEY (
         type_id
@@ -48,6 +50,7 @@ CREATE TABLE public.content_draft_locales (
     ready_shared_seq bigint,
     ready_schema_no bigint,
     ready_locale_generation bigint,
+    publish_anonymously boolean NOT NULL DEFAULT false,
     CONSTRAINT content_draft_locales_pkey PRIMARY KEY (item_id, locale_code),
     CONSTRAINT content_draft_locales_item_fkey FOREIGN KEY (
         item_id
@@ -136,6 +139,9 @@ ADD CONSTRAINT content_items_publication_fkey FOREIGN KEY (
 )
 REFERENCES public.content_publications (item_id, id) ON DELETE RESTRICT;
 
+CREATE INDEX content_items_author_idx ON public.content_items (author_id)
+WHERE author_id IS NOT null;
+
 CREATE INDEX content_items_publication_idx ON public.content_items (
     id, published_id
 );
@@ -172,6 +178,20 @@ CREATE TABLE public.content_publication_locales (
     scalar_values jsonb NOT NULL DEFAULT '{}',
     locale_generation bigint NOT NULL,
     slug text COLLATE "C" NOT NULL,
+    published_at timestamptz,
+    publisher_id uuid CONSTRAINT content_publication_locales_publisher_id_fkey
+    REFERENCES public.users (id) ON DELETE RESTRICT,
+    public_publisher_name text,
+    show_author boolean NOT NULL DEFAULT false,
+    CONSTRAINT content_publication_locales_public_publisher_name_check CHECK (
+        public_publisher_name IS null
+        OR (
+            publisher_id IS NOT null
+            AND length(public_publisher_name) BETWEEN 1 AND 120
+            AND public_publisher_name = btrim(public_publisher_name)
+            AND public_publisher_name !~ '[[:cntrl:]]'
+        )
+    ),
     CONSTRAINT content_publication_locales_pkey PRIMARY KEY (
         publication_id, locale_code
     ),
@@ -197,6 +217,10 @@ CREATE TABLE public.content_publication_locales (
         length(slug) BETWEEN 1 AND 200 AND slug ~ '^[a-z0-9]+(-[a-z0-9]+)*$'
     )
 );
+
+CREATE INDEX content_publication_locales_publisher_idx
+ON public.content_publication_locales (publisher_id)
+WHERE publisher_id IS NOT null;
 
 CREATE INDEX content_publication_locales_item_idx
 ON public.content_publication_locales (
@@ -497,7 +521,7 @@ SELECT
     p.id AS publication_id,
     l.locale_code AS language_code,
     l.slug,
-    p.published_at,
+    CASE WHEN t.public_date_enabled THEN p.published_at END AS published_at,
     coalesce((
         SELECT jsonb_object_agg(f.key, p.shared_values -> f.key)
         FROM public.content_field_definitions AS d
@@ -571,6 +595,77 @@ INNER JOIN
         AND lang.is_enabled
         AND l.locale_generation = lang.generation;
 
+CREATE VIEW public.public_content_publication_metadata
+WITH (security_barrier = true) AS
+SELECT
+    item.publication_id,
+    item.language_code,
+    t.public_author_enabled,
+    author.login_key AS author_login,
+    author.profile_id,
+    CASE
+        WHEN t.public_author_enabled AND material.author_id IS null
+            THEN translation.public_publisher_name
+    END AS public_publisher_name,
+    CASE
+        WHEN t.public_date_enabled
+            THEN coalesce(translation.published_at, item.published_at)
+    END AS published_at,
+    CASE
+        WHEN t.public_author_enabled
+            THEN t.public_author_labels ->> item.language_code
+    END AS author_label,
+    CASE
+        WHEN t.public_date_enabled
+            THEN t.public_date_labels ->> item.language_code
+    END AS date_label
+FROM public.public_content_items AS item
+INNER JOIN public.content_types AS t ON item.type_key = t.key
+INNER JOIN public.content_items AS material ON item.item_id = material.id
+INNER JOIN public.content_publication_locales AS translation
+    ON
+        item.publication_id = translation.publication_id
+        AND item.language_code = translation.locale_code
+LEFT JOIN public.users AS author
+    ON
+        t.public_author_enabled AND translation.show_author
+        AND material.author_id = author.id
+        AND NOT EXISTS (
+            SELECT 1 FROM public.content_publication_locales AS sibling
+            WHERE
+                sibling.publication_id = item.publication_id
+                AND NOT sibling.show_author
+        );
+
+COMMENT ON VIEW public.public_content_publication_metadata IS
+'Public attribution excludes the identity behind an anonymous translation.';
+
+REVOKE ALL ON public.public_content_publication_metadata FROM public;
+
+CREATE VIEW public.public_content_feed WITH (security_barrier = true) AS
+SELECT
+    sealed_item.item_id,
+    item_type.key AS type_key,
+    metadata.publication_id,
+    metadata.language_code,
+    metadata.public_author_enabled,
+    metadata.author_login,
+    metadata.profile_id,
+    metadata.public_publisher_name,
+    metadata.published_at,
+    metadata.author_label,
+    metadata.date_label
+FROM public.public_content_publication_metadata AS metadata
+INNER JOIN public.content_publications AS sealed_item
+    ON metadata.publication_id = sealed_item.id
+INNER JOIN public.content_types AS item_type
+    ON sealed_item.type_id = item_type.id;
+
+COMMENT ON VIEW public.public_content_feed IS
+'Visible publication keys and metadata for paging before reading field values.';
+
+REVOKE ALL ON public.public_content_feed FROM public;
+
 CREATE VIEW public.public_content_routes WITH (security_barrier = true) AS
 SELECT
     r.namespace,
@@ -618,6 +713,21 @@ INNER JOIN
     ON
         link.target_item_id = visible_target.item_id
         AND visible_source.language_code = visible_target.language_code;
+
+COMMENT ON COLUMN public.content_items.author_id IS
+'Account that created the draft. Older or imported items may have no author.';
+
+COMMENT ON COLUMN public.content_publication_locales.published_at IS
+'Last publication time of this translation. NULL for older snapshots.';
+
+COMMENT ON COLUMN public.content_publication_locales.publisher_id IS
+'Private account that published this translation.';
+
+COMMENT ON COLUMN public.content_publication_locales.public_publisher_name IS
+'Public credit supplied when this translation was published.';
+
+COMMENT ON COLUMN public.content_publication_locales.show_author IS
+'Whether this published translation opted into public account attribution.';
 
 COMMENT ON TABLE public.content_items IS
 'Stable item identities and own sealed publication pointer.';
@@ -756,7 +866,7 @@ GRANT UPDATE (
     ready_local_seq,
     ready_shared_seq,
     ready_schema_no,
-    ready_locale_generation
+    ready_locale_generation, publish_anonymously
 ) ON public.content_draft_locales TO sp_publisher;
 
 GRANT UPDATE (sealed) ON public.content_publications TO sp_publisher;
@@ -830,6 +940,8 @@ COMMENT ON FUNCTION public.set_language_availability(text, boolean) IS
 DROP FUNCTION public.set_language_availability(text, boolean);
 DROP VIEW public.public_content_relations;
 DROP VIEW public.public_content_routes;
+DROP VIEW public.public_content_feed;
+DROP VIEW public.public_content_publication_metadata;
 DROP VIEW public.public_content_items;
 DROP VIEW public.public_content_types;
 ALTER TABLE public.content_items DROP CONSTRAINT content_items_publication_fkey;

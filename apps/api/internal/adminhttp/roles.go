@@ -110,19 +110,23 @@ type roleWriteInput struct {
 }
 
 type roleResponse struct {
-	ID             string                       `json:"id" format:"uuid" doc:"Stable role UUID."`
-	Name           string                       `json:"name" minLength:"1" maxLength:"128" doc:"Stored role name without authorization meaning."`
-	State          string                       `json:"state" enum:"disabled,active,archived" doc:"Current role lifecycle state; creation always returns disabled."`
-	Version        int64                        `json:"version" minimum:"1" doc:"Positive current role version."`
-	Grants         []roleGrantDTO               `json:"grants"`
-	CollectionKeys map[string]string            `json:"collection_keys,omitempty" doc:"Registered collection keys indexed by the collection UUIDs that this role's grants reference. Omitted for roles without collection grants."`
-	FieldKeys      map[string]map[string]string `json:"field_keys,omitempty" doc:"Registered keys of explicitly granted fields, indexed by collection UUID and then by field UUID. Only fields present in this role's grants are included."`
-	DisplayNames   map[string]string            `json:"display_names,omitempty" doc:"Labels keyed by enabled language code. Fall back to name when absent."`
+	ID                      string                                  `json:"id" format:"uuid" doc:"Stable role UUID."`
+	Name                    string                                  `json:"name" minLength:"1" maxLength:"128" doc:"Stored role name without authorization meaning."`
+	State                   string                                  `json:"state" enum:"disabled,active,archived" doc:"Current role lifecycle state; creation always returns disabled."`
+	Version                 int64                                   `json:"version" minimum:"1" doc:"Positive current role version."`
+	Grants                  []roleGrantDTO                          `json:"grants"`
+	Collections             map[string]identity.GrantCollectionName `json:"collections,omitempty" doc:"Collection names indexed by the IDs referenced in the role grants."`
+	CollectionBound         bool                                    `json:"collection_bound,omitempty" doc:"Whether the policy is bound to one collection and excludes editing, renaming and copying."`
+	GeneratedCollectionRole string                                  `json:"generated_collection_role,omitempty" format:"uuid" doc:"Collection ID already present in grants for an automatically named collection role. Omitted after a custom rename and for ordinary roles."`
+	CollectionKeys          map[string]string                       `json:"collection_keys,omitempty" doc:"Registered collection keys indexed by the collection UUIDs that this role's grants reference. Omitted for roles without collection grants."`
+	FieldKeys               map[string]map[string]string            `json:"field_keys,omitempty" doc:"Registered keys of explicitly granted fields, indexed by collection UUID and then by field UUID. Only fields present in this role's grants are included."`
+	DisplayNames            map[string]string                       `json:"display_names,omitempty" doc:"Labels keyed by enabled language code. Fall back to name when absent."`
 }
 
 type roleListResponse struct {
-	Items      []roleResponse `json:"items"`
-	NextOffset *int           `json:"next_offset"`
+	Items      []roleResponse                `json:"items"`
+	NextOffset *int                          `json:"next_offset"`
+	Actions    identity.RoleDirectoryActions `json:"available_actions"`
 }
 
 func isRoleRoute(path string) bool { _, ok := roleRoutes[path]; return ok }
@@ -304,7 +308,7 @@ func (h *handler) listRoles(w http.ResponseWriter, r *http.Request, service Role
 		writeError(w, err)
 		return
 	}
-	out := roleListResponse{Items: make([]roleResponse, len(list.Items)), NextOffset: list.NextOffset}
+	out := roleListResponse{Items: make([]roleResponse, len(list.Items)), NextOffset: list.NextOffset, Actions: list.Actions}
 	for i, role := range list.Items {
 		out.Items[i] = safeRole(role)
 	}
@@ -328,7 +332,7 @@ func safeRole(role identity.Role) roleResponse {
 		}
 	}
 	return roleResponse{ID: role.ID, Name: role.Name, State: role.State, Version: role.Version, Grants: grants,
-		CollectionKeys: role.CollectionKeys(), FieldKeys: role.FieldKeys(), DisplayNames: role.DisplayNames}
+		CollectionBound: role.IsCollectionBound(), GeneratedCollectionRole: role.GeneratedCollectionRole(), Collections: role.CollectionNames(), CollectionKeys: role.CollectionKeys(), FieldKeys: role.FieldKeys(), DisplayNames: role.DisplayNames}
 }
 
 func readRoleInput(w http.ResponseWriter, r *http.Request, operationID string) (roleWriteInput, string, int) {

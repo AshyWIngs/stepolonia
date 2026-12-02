@@ -1,10 +1,15 @@
+import type { CollectionIdentity } from './collection-label'
 import { isManagedImage } from './markdown-urls'
 import { AdminContentError, administrationRequest, checkedAdministrationResponse } from './admin-request'
+import type { HomeSectionName } from './portal-home'
+import type { PublicationFilters } from './publication-filters'
 
-export interface CollectionChoice {
+export function publicationOutcomeUnknown(error: unknown) {
+  return !(error instanceof AdminContentError) || error.status >= 500 || error.status === 408
+}
+
+export interface CollectionChoice extends CollectionIdentity {
   type_id: string
-  type_key: string
-  display_name?: string
   icon_svg?: string
   schema_no: string
   can_create: boolean
@@ -16,12 +21,14 @@ interface ContentPage<T> {
 }
 
 export interface DraftSummary {
+  author_login?: string
   item_id: string
   type_id: string
   schema_no: string
   version: string
   titles?: Record<string, string>
   published_locales?: string[]
+  published_translations?: Record<string, { published_at: string, publisher_login?: string }>
   publication_id?: string
 }
 
@@ -61,14 +68,19 @@ export interface EditorField {
 }
 
 export interface EditorMetadata {
+  is_author: boolean
+  author_login?: string
+  public_author_enabled: boolean
+  anonymous_locales: string[]
   item_id: string
   schema_no: string
   current_schema_no: string
   version: string
   fields: EditorField[]
   actions: { shared_ready: boolean, ready: boolean, publish: boolean, unpublish: boolean, adopt: boolean }
-  published: { language: string, canonical_url: string }[]
+  published: { language: string, canonical_url: string, published_at: string, publisher_login?: string }[]
   ready_locales: string[]
+  home_curation_locks?: Record<string, HomeSectionName[]>
 }
 
 interface ScalarPatch {
@@ -77,6 +89,7 @@ interface ScalarPatch {
 }
 
 export interface ContentPatch {
+  anonymous_by_locale?: Record<string, boolean>
   shared?: NonNullable<ScalarPatch['values']>
   unset_shared?: string[]
   locales?: Record<string, ScalarPatch>
@@ -87,6 +100,7 @@ export type DraftCommand = 'ready-shared' | 'ready' | 'publish' | 'unpublish' | 
 
 const collectionsPath = '/api/v1/admin/content-types'
 const contentPrefix = '/api/v1/admin/content'
+export const portalHomeTypeKey = 'portal_home'
 
 function collectionPath(type: string) {
   return `${contentPrefix}/${encodeURIComponent(type)}`
@@ -129,8 +143,23 @@ export function listCollections(offset = 0) {
   return administrationRequest<ContentPage<CollectionChoice>>(`${collectionsPath}?offset=${offset}`)
 }
 
-export function listDrafts(type: string, offset = 0) {
-  return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?offset=${offset}`)
+export function listDrafts(type: string, offset = 0, filters: PublicationFilters = {}) {
+  const params = new URLSearchParams({ offset: String(offset) })
+  for (const [key, value] of Object.entries(filters)) {
+    if (value) params.set(key, value)
+  }
+  return administrationRequest<ContentPage<DraftSummary>>(`${collectionPath(type)}?${params.toString()}`)
+}
+
+export async function readPortalHomeItem(): Promise<string | undefined> {
+  try {
+    const result = await administrationRequest<{ item_id: string }>('/api/v1/admin/portal-home')
+    return result.item_id
+  }
+  catch (error: unknown) {
+    if (error instanceof AdminContentError && error.status === 404) return
+    throw error
+  }
 }
 
 export function findRelationDrafts(type: string, filter: { q: string } | { item_id: string }, offset = 0) {
@@ -167,7 +196,7 @@ export function commandDraft(
   draft: DraftSummary,
   action: DraftCommand,
   csrf: string,
-  input: { locale?: string, intended_locales?: string[], schema_no?: string, allocate_slug?: boolean } = {},
+  input: { locale?: string, intended_locales?: string[], schema_no?: string, allocate_slug?: boolean, anonymous_by_locale?: Record<string, boolean> } = {},
 ) {
   return administrationRequest<DraftSummary>(`${draftPath(type, draft.item_id)}/${action}`, csrf, 'POST', {
     expected_version: draft.version,
@@ -194,15 +223,16 @@ export interface RegistryRenderer {
   fields: RegistryField[]
 }
 
-export interface RegistryCollection {
+export interface RegistryCollection extends CollectionIdentity {
   type_id: string
-  type_key: string
-  display_name?: string
   icon_svg?: string
   enabled: boolean
 }
 
+export type PublicationFieldSettings = Record<'author' | 'date', { enabled: boolean, labels: Record<string, string> }>
+
 export interface ManagedCollection extends RegistryCollection {
+  publication_fields: PublicationFieldSettings
   route_namespace: string
   icon_version: string
   version: string
@@ -219,14 +249,14 @@ function registryPath(type: string) {
 }
 
 export function listRegistryRenderers() {
-  return administrationRequest<{ items: RegistryRenderer[], collections: RegistryCollection[] }>(`${collectionsPath}/renderers`)
+  return administrationRequest<{ items: RegistryRenderer[], collections: (RegistryCollection & { can_extend_field_access: boolean })[], can_initialize_access: boolean }>(`${collectionsPath}/renderers`)
 }
 
 export function readManagedCollection(type: string) {
   return administrationRequest<ManagedCollection>(registryPath(type))
 }
 
-export function createCollection(renderer: RegistryRenderer, fields: RegistryField[], initialize: boolean, csrf: string, metadata?: { type_key?: string, display_name?: string, icon_svg?: string }) {
+export function createCollection(renderer: RegistryRenderer, fields: RegistryField[], initialize: boolean, csrf: string, metadata?: { type_key?: string, display_name?: string, display_names?: Record<string, string>, icon_svg?: string }) {
   return administrationRequest<ManagedCollection>(collectionsPath, csrf, 'POST', {
     route_namespace: renderer.route_namespace,
     ...metadata,
@@ -241,12 +271,20 @@ interface FieldLabelUpdate {
   display_labels: NonNullable<RegistryField['display_labels']>
 }
 
-export function changeCollectionFields(collection: ManagedCollection, add: RegistryField[], labels: FieldLabelUpdate[], initialize: boolean, csrf: string) {
+export function changeCollectionFields(collection: ManagedCollection, add: RegistryField[], labels: FieldLabelUpdate[], initialize: boolean, csrf: string, publicationFields?: PublicationFieldSettings) {
   return administrationRequest<ManagedCollection>(`${registryPath(collection.type_key)}/fields`, csrf, 'POST', {
+    publication_fields: publicationFields,
+    expected_version: publicationFields ? collection.version : undefined,
     expected_schema_no: add.length ? collection.schema_no : undefined,
     add: add.length ? add : undefined,
     labels: labels.length ? labels : undefined,
     initialize_new_field_access: add.length && initialize ? true : undefined,
+  })
+}
+
+export function saveCollectionNames(collection: ManagedCollection, name: string, names: Record<string, string>, csrf: string) {
+  return administrationRequest<ManagedCollection>(`${registryPath(collection.type_key)}/names`, csrf, 'POST', {
+    expected_version: collection.version, display_name: name, display_names: names,
   })
 }
 

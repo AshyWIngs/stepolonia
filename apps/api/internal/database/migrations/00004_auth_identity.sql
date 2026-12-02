@@ -7,6 +7,8 @@ CREATE TABLE public.users (
     credential_version bigint NOT NULL DEFAULT 1,
     password_hash text,
     enrollment_completed_at timestamptz,
+    profile_id uuid NOT NULL DEFAULT gen_random_uuid()
+    CONSTRAINT users_profile_id_key UNIQUE,
     CONSTRAINT users_login_key_check CHECK (
         length(login_key) BETWEEN 1 AND 256 AND login_key = btrim(login_key)
     ),
@@ -28,6 +30,9 @@ CREATE TABLE public.users (
         version > 0 AND credential_version > 0
     )
 );
+
+COMMENT ON COLUMN public.users.profile_id IS
+'Public profile identifier independent of the private account ID.';
 
 CREATE TABLE public.sessions (
     id uuid CONSTRAINT sessions_pkey PRIMARY KEY,
@@ -399,6 +404,7 @@ CREATE TABLE public.security_audit (
             'users.activated', 'users.disabled', 'users.roles_replaced',
             'content.assignees_replaced', 'content.draft_created',
             'content.draft_saved', 'content.draft_ready',
+            'content.image_uploaded',
             'content.draft_published', 'content.draft_unpublished',
             'content.draft_schema_adopted',
             'content.collection_created', 'content.collection_revised',

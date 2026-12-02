@@ -28,10 +28,6 @@ export function operationName(operation: string, translate: Translate) {
   return catalogName(`${permissionMessagePrefix}${operation}`, operation, translate)
 }
 
-export function collectionName(name: string, translate: Translate) {
-  return catalogName(`admin.registry_${name}`, name, translate)
-}
-
 export function fieldName(name: string, translate: Translate) {
   return catalogName(`admin.content_field_${name}`, name, translate)
 }

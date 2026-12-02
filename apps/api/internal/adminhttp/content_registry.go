@@ -22,6 +22,8 @@ const (
 	registryReviseOperation       = "registryReviseCollection"
 	registryAvailabilityOperation = "registrySetCollectionAvailability"
 	registryAvailabilityPath      = registryCollectionPath + "/availability"
+	registryNamesPath             = registryCollectionPath + "/names"
+	registryNamesOperation        = "registrySaveCollectionNames"
 	registryIconPath              = registryCollectionPath + "/icon"
 	registryIconOperation         = "registrySaveCollectionIcon"
 	registryIconSchema            = "CollectionIconChange"
@@ -37,6 +39,7 @@ type RegistryEditor interface {
 	ReadCollectionForManagement(context.Context, identity.AuthRequest, string) (content.TypeSchema, error)
 	CreateCollection(context.Context, identity.AuthRequest, content.CollectionCreate) (content.RegistryWriteResult, error)
 	ReviseCollection(context.Context, identity.AuthRequest, content.CollectionRevision) (content.RegistryWriteResult, error)
+	SetCollectionNames(context.Context, identity.AuthRequest, string, int64, string, map[string]string) (content.TypeSchema, error)
 	UpdateCollectionIcon(context.Context, identity.AuthRequest, string, string, string) (content.CollectionIconChange, error)
 	ChangeCollectionFields(context.Context, identity.AuthRequest, content.CollectionFieldChanges) (content.RegistryWriteResult, error)
 	SetCollectionAvailability(context.Context, identity.AuthRequest, string, int64, bool) (content.TypeSchema, error)
@@ -65,6 +68,11 @@ var registryReviseRoute = route{
 var registryAvailabilityRoute = route{
 	kind: fullKind, method: http.MethodPatch, operationID: registryAvailabilityOperation, response: registryCollectionSchema,
 	summary: "Set collection availability for authoring", description: "Requires content_types.manage, a full session, CSRF, fresh password authentication and the current collection version. Disabled collections are excluded from the authoring API. Stored content and published routes remain available according to their existing publication state.",
+}
+
+var registryNamesRoute = route{
+	kind: fullKind, method: http.MethodPost, operationID: registryNamesOperation, response: registryCollectionSchema,
+	summary: "Rename a collection and edit its translations", description: "Replaces the base name and language overrides using the current collection version. Requires content_types.manage, a full session and CSRF. Collection identifiers, routes and semantic schema are preserved.",
 }
 
 var registryIconRoute = route{
@@ -106,6 +114,8 @@ func registryChildTarget(key, action string) (routeTarget, route, bool) {
 		switch action {
 		case "availability":
 			return routeTarget{path: registryAvailabilityPath, typeKey: key}, registryAvailabilityRoute, true
+		case "names":
+			return routeTarget{path: registryNamesPath, typeKey: key}, registryNamesRoute, true
 		case "icon":
 			return routeTarget{path: registryIconPath, typeKey: key}, registryIconRoute, true
 		case "fields":
@@ -117,7 +127,7 @@ func registryChildTarget(key, action string) (routeTarget, route, bool) {
 
 func isRegistryOperation(operation string) bool {
 	switch operation {
-	case registryRenderersOperation, registryReadOperation, registryCreateOperation, registryReviseOperation, registryAvailabilityOperation, registryIconOperation, registryFieldChangesOperation:
+	case registryRenderersOperation, registryReadOperation, registryCreateOperation, registryReviseOperation, registryAvailabilityOperation, registryIconOperation, registryNamesOperation, registryFieldChangesOperation:
 		return true
 	default:
 		return false
@@ -136,12 +146,19 @@ type registryField struct {
 }
 
 type registryCreateInput struct {
-	Namespace     string          `json:"route_namespace"`
-	TypeKey       string          `json:"type_key,omitempty"`
-	DisplayName   string          `json:"display_name,omitempty"`
-	IconSVG       string          `json:"icon_svg,omitempty"`
-	InitialAccess bool            `json:"initial_access,omitempty"`
-	Fields        []registryField `json:"fields"`
+	Namespace     string            `json:"route_namespace"`
+	TypeKey       string            `json:"type_key,omitempty"`
+	DisplayName   string            `json:"display_name,omitempty"`
+	DisplayNames  map[string]string `json:"display_names,omitempty"`
+	IconSVG       string            `json:"icon_svg,omitempty"`
+	InitialAccess bool              `json:"initial_access,omitempty"`
+	Fields        []registryField   `json:"fields"`
+}
+
+type registryNamesInput struct {
+	ExpectedVersion int64             `json:"expected_version,string"`
+	DisplayName     string            `json:"display_name"`
+	DisplayNames    map[string]string `json:"display_names"`
 }
 
 type registryAvailabilityInput struct {
@@ -174,20 +191,23 @@ type registryAccessReceipt struct {
 }
 
 type registryCollectionResponse struct {
-	TypeID      string                 `json:"type_id"`
-	TypeKey     string                 `json:"type_key"`
-	Namespace   string                 `json:"route_namespace"`
-	DisplayName string                 `json:"display_name"`
-	IconSVG     string                 `json:"icon_svg"`
-	IconVersion string                 `json:"icon_version"`
-	Enabled     bool                   `json:"enabled"`
-	Version     int64                  `json:"version,string"`
-	SchemaNo    int64                  `json:"schema_no,string"`
-	Fields      []managedRegistryField `json:"fields"`
-	Access      *registryAccessReceipt `json:"applied_access,omitempty"`
+	PublicationFields content.PublicationFields `json:"publication_fields"`
+	TypeID            string                    `json:"type_id"`
+	TypeKey           string                    `json:"type_key"`
+	Namespace         string                    `json:"route_namespace"`
+	DisplayName       string                    `json:"display_name"`
+	DisplayNames      map[string]string         `json:"display_names"`
+	IconSVG           string                    `json:"icon_svg"`
+	IconVersion       string                    `json:"icon_version"`
+	Enabled           bool                      `json:"enabled"`
+	Version           int64                     `json:"version,string"`
+	SchemaNo          int64                     `json:"schema_no,string"`
+	Fields            []managedRegistryField    `json:"fields"`
+	Access            *registryAccessReceipt    `json:"applied_access,omitempty"`
 }
 
 type registryRenderersResponse struct {
+	identity.CollectionAccessOptions
 	Items       []registryRenderer          `json:"items"`
 	Collections []content.CollectionSummary `json:"collections"`
 }
@@ -206,8 +226,8 @@ func collectionResponse(schema content.TypeSchema) registryCollectionResponse {
 		definition := schema.Fields[index]
 		fields = append(fields, managedRegistryField{FieldID: definition.ID, LabelVersion: content.FieldLabelVersion(definition.DisplayLabels), registryField: field})
 	}
-	return registryCollectionResponse{TypeID: schema.TypeID, TypeKey: schema.Key, Namespace: schema.RouteNamespace,
-		DisplayName: schema.DisplayName, IconSVG: schema.IconSVG, IconVersion: content.CollectionIconVersion(schema.IconSVG),
+	return registryCollectionResponse{PublicationFields: schema.PublicationFields, TypeID: schema.TypeID, TypeKey: schema.Key, Namespace: schema.RouteNamespace,
+		DisplayName: schema.DisplayName, DisplayNames: schema.DisplayNames, IconSVG: schema.IconSVG, IconVersion: content.CollectionIconVersion(schema.IconSVG),
 		Enabled: schema.Enabled, Version: schema.Version, SchemaNo: schema.SchemaNo, Fields: fields}
 }
 
@@ -322,7 +342,7 @@ func (h *handler) serveRegistryRead(w http.ResponseWriter, r *http.Request, targ
 			writeRegistryError(w, err)
 			return
 		}
-		out := registryRenderersResponse{Items: make([]registryRenderer, 0, len(catalog.Renderers)), Collections: catalog.Collections}
+		out := registryRenderersResponse{CollectionAccessOptions: catalog.CollectionAccessOptions, Items: make([]registryRenderer, 0, len(catalog.Renderers)), Collections: catalog.Collections}
 		for _, choice := range catalog.Renderers {
 			out.Items = append(out.Items, registryRenderer{
 				TypeKey: choice.Key, Namespace: choice.Namespace, Available: choice.Available, Fields: registryFields(choice.Fields),
@@ -340,6 +360,14 @@ func (h *handler) serveRegistryRead(w http.ResponseWriter, r *http.Request, targ
 }
 
 func runRegistryMutation(ctx context.Context, req identity.AuthRequest, operation, key string, raw []byte, service RegistryEditor) (content.RegistryWriteResult, error) {
+	if operation == registryNamesOperation {
+		var input registryNamesInput
+		if !decodeClosedCommand(raw, registryWriteContracts[operation], &input) {
+			return content.RegistryWriteResult{}, identity.ErrValidation
+		}
+		schema, err := service.SetCollectionNames(ctx, req, key, input.ExpectedVersion, input.DisplayName, input.DisplayNames)
+		return content.RegistryWriteResult{Schema: schema}, err
+	}
 	if operation == registryFieldChangesOperation {
 		return runRegistryFieldChanges(ctx, req, key, raw, service)
 	}
@@ -354,7 +382,7 @@ func runRegistryMutation(ctx context.Context, req identity.AuthRequest, operatio
 			return content.RegistryWriteResult{}, identity.ErrValidation
 		}
 		return service.CreateCollection(ctx, req, content.CollectionCreate{Key: input.TypeKey, Namespace: input.Namespace,
-			DisplayName: input.DisplayName, IconSVG: input.IconSVG, Fields: registryDefinitions(input.Fields), InitialAccess: input.InitialAccess})
+			DisplayName: input.DisplayName, DisplayNames: input.DisplayNames, IconSVG: input.IconSVG, Fields: registryDefinitions(input.Fields), InitialAccess: input.InitialAccess})
 	}
 	if operation == registryAvailabilityOperation {
 		var input registryAvailabilityInput

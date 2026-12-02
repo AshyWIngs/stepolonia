@@ -18,7 +18,9 @@ const pageUi: InjectionKey<ReturnType<typeof createPublicUi>> = Symbol('public-u
 
 export function providePublicUi() {
   // Each page keeps its catalog while Nuxt prepares the next page.
-  provide(pageUi, createPublicUi())
+  const ui = createPublicUi()
+  provide(pageUi, ui)
+  return ui
 }
 
 export function usePublicUi() {

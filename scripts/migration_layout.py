@@ -25,7 +25,10 @@ def main():
     print(f"{'Migration':40} {'Lines':>6} {'Stmts':>6}", *(f"{name:>10}" for name in COUNTS))
     for file in files:
         path = Path(file["filepath"])
-        statements = [node["statement"] for node in file["segments"]["file"] if "statement" in node]
+        segments = file["segments"]["file"]
+        if isinstance(segments, dict):
+            segments = [segments]
+        statements = [node["statement"] for node in segments if "statement" in node]
         kinds = Counter(kind for statement in statements for kind in statement)
         lines = len(path.read_text(encoding="utf-8").splitlines())
         counts = (f"{kinds[kind]:10}" for kind in COUNTS.values())

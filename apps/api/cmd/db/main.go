@@ -21,6 +21,7 @@ import (
 const (
 	commandImportLanguages = "import-languages"
 	commandBootstrapAdmin  = "bootstrap-admin"
+	commandBindPortalHome  = "bind-portal-home"
 )
 
 func main() {
@@ -88,6 +89,12 @@ func run(ctx context.Context, args []string) error {
 		return database.ImportLanguages(ctx, db, rows)
 	case commandInitializeSite:
 		return initializeSite(ctx, db, args[1], args[2])
+	case commandBindPortalHome:
+		err := database.BindPortalHome(ctx, db, args[1])
+		if errors.Is(err, database.ErrInvalidHomeItem) || errors.Is(err, database.ErrHomeAlreadyBound) {
+			return inputError{err.Error()}
+		}
+		return err
 	case "migrate":
 		return runMigration(ctx, db, args[1])
 	}
@@ -96,7 +103,7 @@ func run(ctx context.Context, args []string) error {
 
 func validateCommand(args []string) error {
 	if len(args) == 0 {
-		return inputError{"commands: prepare-roles | migrate up|down|status | import-languages FILE | bootstrap-admin | initialize-site TITLE LANGUAGE"}
+		return inputError{"commands: prepare-roles | migrate up|down|status | import-languages FILE | bootstrap-admin | initialize-site TITLE LANGUAGE | bind-portal-home ITEM_ID"}
 	}
 	switch args[0] {
 	case "prepare-roles", commandBootstrapAdmin:
@@ -107,7 +114,7 @@ func validateCommand(args []string) error {
 		if len(args) == 3 {
 			return nil
 		}
-	case commandImportLanguages:
+	case commandImportLanguages, commandBindPortalHome:
 		if len(args) == 2 {
 			return nil
 		}

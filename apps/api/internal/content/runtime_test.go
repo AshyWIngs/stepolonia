@@ -53,7 +53,38 @@ func populateRuntimeFixture(t *testing.T, db *sql.DB, mode string) {
 	_, err = s.SaveDraft(ctx, Actor{}, state.ItemID, state.Version, DraftPatch{SchemaNo: schema, Locales: map[string]ValuePatch{"ru": fullLocale("stage22-ru-draft")}})
 	must(t, err)
 	createEventRuntimeFixture(t, s)
+	createHomeRuntimeFixture(t, db, s)
 }
+
+func createHomeRuntimeFixture(t *testing.T, db *sql.DB, s *Service) {
+	t.Helper()
+	ctx := context.Background()
+	input := initialType()
+	input.Key = portalHomeTypeKey
+	input.RouteNamespace = fixtureHomeNamespace
+	const orderField = "home_sections_order"
+	input.Fields = append(input.Fields, Definition{
+		Key: orderField, Kind: kindEnum, Scope: scopeLocalized, Visibility: visibilityPublic,
+		Config: json.RawMessage(`{"codes":["articles_first","events_first"]}`),
+	})
+	schema, err := s.CreateType(ctx, Actor{}, input)
+	must(t, err)
+	entry := fullLocale("home-intro-fr")
+	entry.Values[titleFieldKey] = stringValue("Bienvenue à Stepolonia")
+	entry.Values[bodyFieldKey] = FieldValue{kindMarkdown, json.RawMessage(`"Notre **communauté** en France."`)}
+	entry.Values[orderField] = FieldValue{kindEnum, json.RawMessage(`"articles_first"`)}
+	state := createTestDraft(t, s, schema.TypeID, map[string]ValuePatch{"fr": entry})
+	_, err = db.Exec(`INSERT INTO public.portal_home(item_id) VALUES($1)`, state.ItemID)
+	must(t, err)
+	state = readyTestDraft(t, s, state, "fr")
+	state, err = s.Publish(ctx, Actor{}, state.ItemID, state.Version, state.SchemaNo, []string{"fr"})
+	must(t, err)
+	entry.Values[titleFieldKey] = stringValue("Unpublished homepage title")
+	entry.Values[orderField] = FieldValue{kindEnum, json.RawMessage(`"events_first"`)}
+	_, err = s.SaveDraft(ctx, Actor{}, state.ItemID, state.Version, DraftPatch{SchemaNo: state.SchemaNo, Locales: map[string]ValuePatch{"fr": entry}})
+	must(t, err)
+}
+
 func createEventRuntimeFixture(t *testing.T, s *Service) {
 	t.Helper()
 	ctx := context.Background()
@@ -61,6 +92,7 @@ func createEventRuntimeFixture(t *testing.T, s *Service) {
 	input.Key = eventTypeKey
 	input.RouteNamespace = eventsNamespace
 	input.Fields = append(input.Fields,
+		Definition{Key: "starts_at", Kind: kindDatetime, Scope: scopeShared, Visibility: visibilityPublic},
 		Definition{Key: fixtureFeaturedFieldKey, Kind: kindBoolean, Scope: scopeShared, Visibility: visibilityPublic,
 			DisplayLabels: json.RawMessage(`{"fr":{"label":"À la une"},"ru":{"label":"Другой язык"}}`)},
 		Definition{Key: "price", Kind: kindDecimal, Scope: scopeShared, Visibility: visibilityPublic,
@@ -72,7 +104,16 @@ func createEventRuntimeFixture(t *testing.T, s *Service) {
 	must(t, err)
 	state := createTestDraft(t, s, schema.TypeID, map[string]ValuePatch{"fr": fullLocale("stage32-event")})
 	title := ValuePatch{Values: map[string]FieldValue{titleFieldKey: stringValue("Stage 3.2 Event")}}
-	state, err = s.SaveDraft(ctx, Actor{}, state.ItemID, state.Version, DraftPatch{SchemaNo: 1, Shared: map[string]FieldValue{fixtureFeaturedFieldKey: {kindBoolean, json.RawMessage(`true`)}, "price": {kindDecimal, json.RawMessage(`"123456789012.123456"`)}, "secret": stringValue("private-event-secret")}, Locales: map[string]ValuePatch{"fr": title}})
+	state, err = s.SaveDraft(ctx, Actor{}, state.ItemID, state.Version, DraftPatch{
+		SchemaNo: 1,
+		Shared: map[string]FieldValue{
+			"starts_at":             {kindDatetime, json.RawMessage(`"2027-05-03T15:00:00Z"`)},
+			fixtureFeaturedFieldKey: {kindBoolean, json.RawMessage(`true`)},
+			"price":                 {kindDecimal, json.RawMessage(`"123456789012.123456"`)},
+			"secret":                stringValue("private-event-secret"),
+		},
+		Locales: map[string]ValuePatch{"fr": title},
+	})
 	must(t, err)
 	state = readyTestDraft(t, s, state, "fr")
 	_, err = s.Publish(ctx, Actor{}, state.ItemID, state.Version, 1, []string{"fr"})

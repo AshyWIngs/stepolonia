@@ -137,10 +137,17 @@ func addRoleSchemas(schemas map[string]*huma.Schema) {
 		CollectionKeys: map[string]string{exampleUUID: apiexamples.Article().TypeKey},
 		FieldKeys:      map[string]map[string]string{exampleUUID: {exampleRoleFieldID: exampleRoleFieldKey}},
 	}
+	schemas["GrantCollectionName"] = responseDTOSchema("Display names and stable key of a collection in the permitted set.", identity.GrantCollectionName{Key: "article", Name: "Article", Translations: map[string]string{"pl": "Artykuł"}})
 	schema := responseDTOSchema("Safe role policy metadata including explicit grants and latent disabled/archived grants. No credentials, memberships, recipients, content values or field labels are exposed.", example)
 	replaceRoleGrantSchema(schema)
 	schemas[roleSchema] = schema
-	schemas[roleListSchema] = privatePageSchema("Bounded safe policy page in stable stored-name and UUID order. Installation-wide roles.read is independent of the edit envelope; next_offset is null at the end.", roleSchema, identity.MaxRolePageLimit, identity.MaxRolePageOffset, roleListResponse{Items: []roleResponse{example}, NextOffset: nil})
+	actions := identity.RoleDirectoryActions{Roles: map[string][]string{}}
+	const actionsSchemaName = "RoleDirectoryActions"
+	schemas[actionsSchemaName] = responseDTOSchema("Permission-aware actions for the current actor and the policies on this page.", actions)
+	list := privatePageSchema("Bounded safe policy page in stable stored-name and UUID order. Installation-wide roles.read is independent of the edit envelope; next_offset is null at the end.", roleSchema, identity.MaxRolePageLimit, identity.MaxRolePageOffset, roleListResponse{Items: []roleResponse{example}, Actions: actions})
+	list.Properties["available_actions"] = schemaRef(actionsSchemaName)
+	list.Required = append(list.Required, "available_actions")
+	schemas[roleListSchema] = list
 }
 
 func roleGrantContract() *huma.Schema {

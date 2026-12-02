@@ -79,15 +79,17 @@ type Definition struct {
 	DisplayLabels json.RawMessage
 }
 type TypeSchema struct {
-	TypeID         string
-	Key            string
-	RouteNamespace string
-	DisplayName    string
-	IconSVG        string
-	Enabled        bool
-	Version        int64
-	SchemaNo       int64
-	Fields         []Definition
+	PublicationFields PublicationFields
+	TypeID            string
+	Key               string
+	RouteNamespace    string
+	DisplayName       string
+	DisplayNames      map[string]string
+	IconSVG           string
+	Enabled           bool
+	Version           int64
+	SchemaNo          int64
+	Fields            []Definition
 }
 type TypeInput struct {
 	Key            string
@@ -124,13 +126,15 @@ type DraftState struct {
 	PublicationID  string
 }
 type DraftPatch struct {
-	SchemaNo         int64
-	Shared           map[string]FieldValue
-	UnsetShared      []string
-	Locales          map[string]ValuePatch
-	Relations        []Relation
-	ReplaceRelations bool
-	RelationChanges  []RelationChange
+	AnonymousByLocale map[string]bool
+	actorID           string
+	SchemaNo          int64
+	Shared            map[string]FieldValue
+	UnsetShared       []string
+	Locales           map[string]ValuePatch
+	Relations         []Relation
+	ReplaceRelations  bool
+	RelationChanges   []RelationChange
 }
 
 type RelationChange struct {

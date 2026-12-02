@@ -1,6 +1,8 @@
 import { usePublicApi } from './usePublicApi'
 import { usePublicSite } from './usePublicSite'
 import { contentRedirect, contentPath, contentType, contentPageSize, publicError, type ContentNamespace } from '~/utils/public-content'
+import type { HomeSection, HomeSectionName } from '~/utils/portal-home'
+import type { PublicationFilters } from '~/utils/publication-filters'
 
 export function usePublicContent() {
   const { client, request } = usePublicApi()
@@ -22,11 +24,42 @@ export function usePublicContent() {
     return { selected, languages }
   }
 
-  async function list(namespace: ContentNamespace, code: string, offset: number) {
+  async function list(namespace: ContentNamespace, code: string, offset: number, filters: PublicationFilters) {
     const { selected, languages } = await language(code)
-    const { data, response } = await request(() => client.listContent({ path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: contentPageSize, offset } }))
+    const { data, error, response } = await request(() => client.listContent({ path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: contentPageSize, offset, ...filters } }))
+    if (response.status === 400 && error?.code === 'publication_date_unavailable') {
+      return { staleDateFilters: true, items: [], publicationDateEnabled: false, nextOffset: null, language: selected, languages }
+    }
     if (!data) throw publicError(response.status)
-    return { items: data.items, nextOffset: data.next_offset, language: selected, languages }
+    return { staleDateFilters: false, items: data.items, publicationDateEnabled: data.publication_date_enabled, nextOffset: data.next_offset, language: selected, languages }
+  }
+
+  async function authorProfile(profileID: string, code: string, offset: number) {
+    const { selected, languages } = await language(code)
+    const { data, response } = await request(() => client.getAuthorProfile({
+      path: { profile_id: profileID }, query: { language: selected.code, limit: contentPageSize, offset },
+    }))
+    if (!data) throw publicError(response.status)
+    return { ...data, language: selected, languages }
+  }
+
+  async function homeSections(code: string, limits: ReadonlyMap<HomeSectionName, number>): Promise<HomeSection[]> {
+    const sections = await Promise.all([...limits].map(async ([namespace, limit]) => {
+      const { data, response } = await request(() => client.listContent({
+        path: { type_key: contentType(namespace) }, query: { language: code, limit },
+      }))
+      if (response.status === 404) return null
+      if (!data) throw publicError(response.status)
+      return { namespace, items: data.items }
+    }))
+    return sections.filter(section => section !== null)
+  }
+
+  async function home(code: string) {
+    const { selected, languages } = await language(code)
+    const { data, response } = await request(() => client.getHome({ query: { language: selected.code } }))
+    if (!data) throw publicError(response.status)
+    return { language: selected, languages, intro: data.intro, sectionOrder: data.section_order, sections: data.sections }
   }
 
   async function collectionAvailable(namespace: ContentNamespace, language: string) {
@@ -51,5 +84,5 @@ export function usePublicContent() {
     return { kind: 'content' as const, item: result.data, language: selected, languages }
   }
 
-  return { list, detail, listLanguages, collectionAvailable }
+  return { list, detail, authorProfile, home, homeSections, listLanguages, collectionAvailable }
 }

@@ -106,7 +106,7 @@ func allowsReadQuery(r *http.Request) bool {
 		return false
 	}
 	switch r.URL.Path {
-	case usersPath, rolesPath, contentCollectionsPath, accountSessionsPath, auditPath, languageDirectoryPath, languageDefinitionPath, adminCatalogPath:
+	case usersPath, rolesPath, contentCollectionsPath, accountSessionsPath, auditPath, languageDirectoryPath, languageDefinitionPath, adminCatalogPath, portalHomeCandidatesPath:
 		return true
 	}
 	if path, _ := userRoutePath(r.URL.Path); path == targetSessionsPath {

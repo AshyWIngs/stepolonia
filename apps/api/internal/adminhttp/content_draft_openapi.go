@@ -127,8 +127,9 @@ func draftRequestSchema() *huma.Schema {
 		expectedVersionField: contentVersionSchema("Current item version.", "2"),
 		schemaNoField:        contentVersionSchema("Semantic schema pinned to the draft.", "1"),
 		draftSharedField:     shared, "unset_shared": unset,
-		draftLocalesField:  draftValueMap("Localized changes indexed by normalized language code.", locale),
-		"relation_changes": {Type: huma.TypeArray, Items: relation, MaxItems: new(64), Description: "Update distinct field and locale slots. Omit target_item_id to remove the relation in that slot."},
+		draftLocalesField:      draftValueMap("Localized changes indexed by normalized language code.", locale),
+		anonymousByLocaleField: anonymitySchema("The draft creator may save an anonymity choice for a translation before moderation."),
+		"relation_changes":     {Type: huma.TypeArray, Items: relation, MaxItems: new(64), Description: "Update distinct field and locale slots. Omit target_item_id to remove the relation in that slot."},
 	}, []string{expectedVersionField, schemaNoField}, draftRequestExample())
 	// Huma precomputes regular properties but does not traverse map values.
 	field.PrecomputeMessages()
@@ -238,11 +239,15 @@ func draftErrorCodes(rt route) map[int][]string {
 			405: {methodNotAllowedCode}, 503: {securityUnavailableCode},
 		}
 	}
-	return map[int][]string{
+	codes := map[int][]string{
 		400: {validationCode}, 401: {authenticationCode}, 403: {originCode, csrfCode, permissionCode},
 		404: {notFoundCode}, 405: {methodNotAllowedCode}, 409: {versionConflictCode, schemaConflictCode},
 		413: {bodyTooLargeCode}, 429: {rateLimitedCode}, 503: {securityUnavailableCode},
 	}
+	if rt.operationID == saveDraftOperation {
+		codes[http.StatusConflict] = append(codes[http.StatusConflict], relationUnavailableCode, localeUnavailableCode)
+	}
+	return codes
 }
 
 func draftReadSchema() *huma.Schema {
@@ -255,6 +260,10 @@ func draftReadSchema() *huma.Schema {
 
 func draftSuccessDescription(operationID string) string {
 	switch operationID {
+	case readPortalHomeOperation:
+		return "Returns the UUID of the designated homepage item."
+	case portalHomeCandidatesOperation:
+		return "Returns eligible published materials in the requested section and language."
 	case listCollectionsOperation:
 		return "Returns a bounded page of collections within the actor's read grants."
 	case readDraftMetadataOperation:

@@ -1,13 +1,32 @@
 <script setup lang="ts">
-import { useHeadSafe, useResponseHeader, useRoute } from '#imports'
-import { computed, shallowRef, watchEffect } from 'vue'
+import { useState, useHeadSafe, useNuxtApp, useResponseHeader, useRoute, useRouter } from '#imports'
+import { computed, onMounted, shallowRef, watchEffect } from 'vue'
 import { usePortalAcceptLanguage } from '~/composables/usePortalLanguagePreference'
 import { usePublicSite } from '~/composables/usePublicSite'
 import { usePublicTheme } from '~/composables/usePublicTheme'
 import { isAdminPath } from '~/utils/admin-path'
 
+const clockReady = useState('browser-clock-ready', () => false)
+onMounted(() => { clockReady.value = true })
 const route = useRoute()
 const admin = computed(() => isAdminPath(route.path))
+const router = useRouter()
+const nuxt = useNuxtApp()
+if (import.meta.client) {
+  let focusPath: string | undefined
+  router.beforeEach((to) => {
+    const active = document.activeElement
+    const followsPublicLink = active instanceof HTMLAnchorElement &&
+      active.closest('.public-site') && !Object.hasOwn(active.dataset, 'language') &&
+      active.href === new URL(to.fullPath, window.location.origin).href
+    focusPath = followsPublicLink ? to.fullPath : undefined
+  })
+  nuxt.hook('page:finish', () => {
+    if (focusPath !== router.currentRoute.value.fullPath) return
+    focusPath = undefined
+    document.querySelector<HTMLElement>('.public-site h1[tabindex="-1"]')?.focus()
+  })
+}
 const { publication, loadedPath, load } = usePublicSite()
 if (!admin.value) await load(route.fullPath)
 const displayed = shallowRef(publication.value)
@@ -51,11 +70,12 @@ body { margin: 0; }
 .public-site {
   --public-link: color-mix(in srgb, var(--site-accent, #255bc9), var(--public-text) 70%);
   box-sizing: border-box;
-  max-width: 52rem;
+  max-width: 72rem;
   margin: 6vh auto;
   padding: 2rem;
   border-top: .35rem solid var(--site-accent, var(--public-link));
 }
+.public-site :is(article, .article-list) { max-inline-size: 50rem; }
 .eyebrow { font-size: .8rem; letter-spacing: .12em; text-transform: uppercase; color: var(--public-muted); }
 .site-name { color: inherit; font-family: Georgia, serif; font-size: 1.6rem; text-decoration: none; }
 .site-header {

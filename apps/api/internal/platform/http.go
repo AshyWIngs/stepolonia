@@ -92,7 +92,7 @@ func newAPI(db Pinger, reader *content.PublicReader, logger *slog.Logger, site .
 		{Name: healthTag, Description: "Process liveness and database connectivity probes."},
 		{Name: sitePublicationTag, Description: "Atomic published site settings and UI message catalogs."},
 		{Name: contentLanguagesTag, Description: "Active languages available for published content."},
-		{Name: publishedContentTag, Description: "Public collection items and canonical content addresses with private fields excluded."},
+		{Name: publishedContentTag, Description: "Published homepage and section cards, public collection items and canonical content addresses."},
 	}
 	api := humago.New(mux, cfg)
 	huma.Register(api, huma.Operation{
@@ -117,6 +117,8 @@ func newAPI(db Pinger, reader *content.PublicReader, logger *slog.Logger, site .
 		return healthy(), nil
 	})
 	registerContent(api, reader, logger)
+	registerHomeIntro(api, reader, logger)
+	registerHome(api, reader, logger)
 	registerImageContract(api)
 	var siteReader *siteconfig.Reader
 	if len(site) > 0 {

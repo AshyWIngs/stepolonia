@@ -89,11 +89,17 @@ func assertPinnedDraftMetadata(t *testing.T, body string) {
 		Actions       map[string]bool   `json:"actions"`
 		Published     []json.RawMessage `json:"published"`
 		ReadyLocales  []string          `json:"ready_locales"`
+		IsAuthor      bool              `json:"is_author"`
+		AuthorEnabled bool              `json:"public_author_enabled"`
+		Anonymous     []string          `json:"anonymous_locales"`
 		Fields        []fieldResponse   `json:"fields"`
 	}
 	decoder := json.NewDecoder(strings.NewReader(body))
 	decoder.DisallowUnknownFields()
 	requireNoError(t, decoder.Decode(&data))
+	if data.IsAuthor || !data.AuthorEnabled || !reflect.DeepEqual(data.Anonymous, []string{}) {
+		t.Fatal("a draft without a recorded creator must preserve the type's default publication settings")
+	}
 	wantActions := map[string]bool{"adopt": false, "ready": false, "shared_ready": false, "publish": false, "unpublish": false}
 	if data.ItemID != draftEditItem || data.Schema != "1" || data.Version != "1" || data.CurrentSchema != "2" ||
 		!reflect.DeepEqual(data.Actions, wantActions) || data.Published == nil || len(data.Published) != 0 ||

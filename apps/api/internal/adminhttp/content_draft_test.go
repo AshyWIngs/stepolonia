@@ -30,6 +30,18 @@ type fakeDraftEditor struct {
 	err     error
 }
 
+func (f *fakeDraftEditor) ReadPortalHome(_ context.Context, req identity.AuthRequest) (string, error) {
+	f.calls++
+	f.req = req
+	return f.state.ItemID, f.err
+}
+
+func (f *fakeDraftEditor) ReadPortalHomeCandidates(_ context.Context, req identity.AuthRequest, section, language string, _ identity.DraftListQuery) (identity.PublishedCandidatePage, error) {
+	f.calls++
+	f.req, f.target = req, routeTarget{typeKey: section, id: language}
+	return identity.PublishedCandidatePage{Items: []identity.PublishedCandidate{}}, f.err
+}
+
 func (f *fakeDraftEditor) AdoptSchemaForType(_ context.Context, req identity.AuthRequest, key, id string, version, _ int64) (content.DraftState, error) {
 	f.calls++
 	f.req, f.target, f.version = req, routeTarget{typeKey: key, id: id}, version

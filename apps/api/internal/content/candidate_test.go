@@ -110,7 +110,7 @@ func TestContentRelationsIntegration(t *testing.T) {
 		t.Fatal("unpublished target leaked relation")
 	}
 	_, err = s.Publish(ctx, Actor{}, source.ItemID, source.Version, 1, []string{"ru"})
-	errorCode(t, err, "relation_unavailable")
+	errorCode(t, err, fixtureUnavailableRelation)
 	assertRelationProjection(t, s, source, target)
 }
 

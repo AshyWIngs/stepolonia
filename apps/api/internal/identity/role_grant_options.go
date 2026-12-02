@@ -3,6 +3,7 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -20,8 +21,9 @@ const (
 // operations can be narrowed by the role editor.
 type RoleGrantOption struct {
 	RoleGrant
-	TypeKey string
-	Fields  []RoleGrantField
+	TypeKey        string
+	CollectionName GrantCollectionName
+	Fields         []RoleGrantField
 }
 
 // RoleGrantField identifies authorized registry metadata without any field values.
@@ -30,7 +32,8 @@ type RoleGrantField struct {
 }
 
 type eligibleGrantType struct {
-	ID, Key string
+	ID string
+	GrantCollectionName
 }
 
 // ReadRoleGrantOptions describes current delegation authority for role editors.
@@ -117,7 +120,7 @@ func installationGrantOptions(sources []accessGrant, index map[string]RoleGrantO
 }
 
 func grantOptionTypes(ctx context.Context, tx *sql.Tx, typeIDs []string, anyType bool) ([]eligibleGrantType, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT id::text,key FROM public.content_types
+	rows, err := tx.QueryContext(ctx, `SELECT id::text,key,display_name,display_names FROM public.content_types
  WHERE $1 OR id=ANY($2::uuid[]) ORDER BY key,id LIMIT $3`, anyType, typeIDs, maxGrantOptionTypes+1)
 	if err != nil {
 		return nil, err
@@ -126,7 +129,11 @@ func grantOptionTypes(ctx context.Context, tx *sql.Tx, typeIDs []string, anyType
 	out := make([]eligibleGrantType, 0)
 	for rows.Next() {
 		var resource eligibleGrantType
-		if err := rows.Scan(&resource.ID, &resource.Key); err != nil {
+		var names []byte
+		if err := rows.Scan(&resource.ID, &resource.Key, &resource.Name, &names); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(names, &resource.Translations); err != nil {
 			return nil, err
 		}
 		out = append(out, resource)
@@ -242,8 +249,8 @@ func newAuthorityOption(source accessGrant, resource eligibleGrantType, fields [
 			TargetScope: target, ObjectCeiling: source.ceiling, MayDelegateContent: source.mayDelegate,
 			DelegateOperations: slices.Clone(source.operations),
 		},
-		TypeKey: resource.Key,
-		Fields:  fields,
+		CollectionName: resource.GrantCollectionName, TypeKey: resource.Key,
+		Fields: fields,
 	}
 }
 
@@ -259,8 +266,8 @@ func addContentGrantOptions(index map[string]RoleGrantOption, resource eligibleG
 	}
 	for _, scope := range scopes {
 		addGrantOption(index, RoleGrantOption{
-			RoleGrant: RoleGrant{Operation: operation, Scope: grantScopeContent, TypeID: resource.ID, ObjectScope: scope, CanDelegate: delegable},
-			TypeKey:   resource.Key, Fields: fields,
+			RoleGrant:      RoleGrant{Operation: operation, Scope: grantScopeContent, TypeID: resource.ID, ObjectScope: scope, CanDelegate: delegable},
+			CollectionName: resource.GrantCollectionName, TypeKey: resource.Key, Fields: fields,
 		})
 	}
 }

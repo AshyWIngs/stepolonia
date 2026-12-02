@@ -27,7 +27,7 @@ func addRoleGrantOptionSchemas(schemas map[string]*huma.Schema) {
 	schemas[optionSchemaName] = schema
 	schemas[roleGrantOptionsSchema] = closedObjectSchema(
 		"Bounded collection of eligible grant options with no role recipients or content data.",
-		map[string]*huma.Schema{accessEditorOptionsField: accessReadSetOptions(optionSchemaName, identity.MaxRoleGrantOptions)},
+		map[string]*huma.Schema{"collections": {Type: huma.TypeObject, AdditionalProperties: schemaRef("GrantCollectionName")}, accessEditorOptionsField: accessReadSetOptions(optionSchemaName, identity.MaxRoleGrantOptions)},
 		[]string{accessEditorOptionsField}, roleGrantOptionsResponse{Options: []roleGrantOptionDTO{option}},
 	)
 }

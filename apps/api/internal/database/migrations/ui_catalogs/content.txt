@@ -435,3 +435,249 @@ You have read-only access to the draft fields.
 Masz dostęp do pól szkicu tylko do odczytu.
 Поля черновика доступны вам только для чтения.
 Нобай өрістерін тек оқи аласыз.
+
+published_label
+Published
+Opublikowano
+Опубликовано
+Жарияланды
+
+event_date
+Event date
+Data wydarzenia
+Дата события
+Іс-шара күні
+
+publication_sort
+Publication order
+Kolejność publikacji
+Порядок публикации
+Жарияланым реті
+
+publication_newest
+Newest first
+Od najnowszych
+Сначала новые
+Алдымен жаңалары
+
+publication_oldest
+Oldest first
+Od najstarszych
+Сначала старые
+Алдымен ескілері
+
+publication_from
+Published from (UTC)
+Opublikowano od (UTC)
+Опубликовано с (UTC)
+Жарияланған уақыты, бастап (UTC)
+
+publication_before
+Published before (UTC)
+Opublikowano przed (UTC)
+Публикации раньше (UTC)
+Жарияланған уақыты, дейін (UTC)
+
+publication_filter
+Apply filters
+Zastosuj filtry
+Применить фильтры
+Сүзгілерді қолдану
+
+publication_reset
+Reset filters
+Wyczyść filtry
+Сбросить фильтры
+Сүзгілерді тазарту
+
+publication_empty
+No publications match these dates.
+Żadne publikacje nie pasują do podanego zakresu dat.
+За этот период публикаций нет.
+Бұл уақыт аралығында жарияланымдар жоқ.
+
+publication_invalid
+The end must be later than the start.
+Koniec zakresu musi być późniejszy niż początek.
+Конец периода должен быть позже начала.
+Кезеңнің соңы басталған уақыттан кейін болуы керек.
+
+admin.public_publisher_name
+Public publisher name (optional)
+Publiczna nazwa publikującego (opcjonalnie)
+Публичное имя опубликовавшего (необязательно)
+Жариялаушының ашық аты (міндетті емес)
+
+admin.publisher_unknown
+Publisher not recorded
+Nie zapisano publikującego
+Издатель не указан
+Жариялаушы көрсетілмеген
+
+admin.home_section_drag
+Drag the handles to reorder the sections.
+Przeciągnij uchwyty, aby zmienić kolejność sekcji.
+Перетащите секции за ручки, чтобы изменить порядок.
+Бөлімдердің ретін өзгерту үшін тұтқаларынан сүйреңіз.
+
+publication_author
+Author
+Autor
+Автор
+Автор
+
+anonymous_author
+Anonymous
+Anonim
+Аноним
+Аноним
+
+author_publications
+Publications by this author
+Publikacje autora
+Публикации автора
+Автордың жарияланымдары
+
+admin.publish_anonymously
+Publish anonymously
+Opublikuj anonimowo
+Опубликовать анонимно
+Анонимді түрде жариялау
+
+admin.home_pin
+Pin a material
+Przypnij materiał
+Закрепить материал
+Материалды бекіту
+
+admin.home_unpin
+Unpin
+Odepnij
+Открепить
+Бекітуді алып тастау
+
+admin.home_pinned
+Pinned materials
+Przypięte materiały
+Закреплённые материалы
+Бекітілген материалдар
+
+admin.home_pin_help
+Pins appear first in this order, up to the card count. The section feed fills the remaining places.
+Przypięte materiały pojawiają się w tej kolejności, do limitu kart. Pozostałe miejsca zajmują publikacje z tego działu.
+Закреплённые материалы идут в указанном порядке, пока есть места. Остальные карточки берутся из ленты раздела.
+Бекітілген материалдар көрсетілген ретпен карточкалар санына дейін шығады. Қалған орындарға бөлімдегі жарияланымдар шығады.
+
+admin.home_card_count
+Cards to display
+Liczba wyświetlanych kart
+Количество карточек
+Көрсетілетін карточкалар саны
+
+admin.home_curation_automatic
+Automatic
+Automatycznie
+Автоматически
+Автоматты түрде
+
+admin.home_curation_manual
+Manual
+Ręcznie
+Вручную
+Қолмен
+
+admin.home_curation_add
+Add a material
+Dodaj materiał
+Добавить материал
+Материал қосу
+
+admin.home_curation_remove
+Remove from selection
+Usuń z wyboru
+Убрать из подборки
+Таңдаудан алып тастау
+
+admin.home_curation_move_up
+Move up
+Przenieś wyżej
+Переместить выше
+Жоғары жылжыту
+
+admin.home_curation_move_down
+Move down
+Przenieś niżej
+Переместить ниже
+Төмен жылжыту
+
+admin.home_curation_unavailable
+Material is unavailable
+Materiał jest niedostępny
+Материал недоступен
+Материал қолжетімсіз
+
+admin.home_curation_empty
+The selection has no materials yet.
+W wyborze nie ma jeszcze materiałów.
+В подборке пока нет материалов.
+Таңдауда әзірге материал жоқ.
+
+admin.home_curation_mode
+Selection mode
+Sposób wyboru
+Режим подборки
+Таңдау режимі
+
+admin.home_curation_no_matches
+No matching published materials.
+Nie znaleziono pasujących opublikowanych materiałów.
+Подходящих опубликованных материалов нет.
+Сәйкес жарияланған материалдар табылмады.
+
+admin.home_curation_more
+Show more
+Pokaż więcej
+Показать ещё
+Тағы көрсету
+
+admin.home_curation_search
+Search published materials
+Szukaj opublikowanych materiałów
+Найти опубликованные материалы
+Жарияланған материалдарды іздеу
+
+admin.home_intro
+Homepage introduction
+Wprowadzenie na stronie głównej
+Введение на главной странице
+Басты бетке кіріспе
+
+admin.home_preview
+Draft preview
+Podgląd wersji roboczej
+Предпросмотр черновика
+Нобайды алдын ала қарау
+
+admin.home_preview_save
+Save the draft to preview your changes.
+Zapisz wersję roboczą, aby zobaczyć podgląd zmian.
+Сохраните черновик, чтобы увидеть изменения в предпросмотре.
+Өзгерістерді алдын ала қарау үшін нобайды сақтаңыз.
+
+admin.home_preview_incomplete
+Save a title and introduction to preview this language.
+Zapisz tytuł i wprowadzenie, aby otworzyć podgląd w tym języku.
+Сохраните заголовок и введение, чтобы открыть предпросмотр на этом языке.
+Осы тілде алдын ала қарау үшін тақырып пен кіріспені сақтаңыз.
+
+admin.home_open_published
+Open the published homepage
+Otwórz opublikowaną stronę główną
+Открыть опубликованную главную страницу
+Жарияланған басты бетті ашу
+
+admin.translation_anonymity_conflict
+Choose the same author visibility for all published translations, then publish them together.
+Ustaw jednakową widoczność autora we wszystkich opublikowanych tłumaczeniach i opublikuj je razem.
+Выберите одинаковую видимость автора для всех опубликованных переводов и опубликуйте их вместе.
+Барлық жарияланған аудармаларда автордың көріну параметрін бірдей етіп, оларды бірге жариялаңыз.

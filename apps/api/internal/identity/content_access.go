@@ -20,7 +20,7 @@ const (
 
 // WithDraftCreate authorizes a new draft on the requested collection and commits
 // the creator assignment and success audit with the draft.
-func (s *AuthService) WithDraftCreate(ctx context.Context, req AuthRequest, typeKey string, expectedSchemaNo int64, create func(ctx context.Context, tx *sql.Tx, typeID, itemID string) error) error {
+func (s *AuthService) WithDraftCreate(ctx context.Context, req AuthRequest, typeKey string, expectedSchemaNo int64, create func(ctx context.Context, tx *sql.Tx, typeID, itemID, authorID string) error) error {
 	if create == nil {
 		return ErrSecurityUnavailable
 	}
@@ -36,7 +36,7 @@ func (s *AuthService) WithDraftCreate(ctx context.Context, req AuthRequest, type
 		if err != nil {
 			return err
 		}
-		if err := create(ctx, tx, typeID, itemID); err != nil {
+		if err := create(ctx, tx, typeID, itemID, session.user); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_item_assignments(item_id,user_id) VALUES($1,$2)`, itemID, session.user); err != nil {

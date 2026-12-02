@@ -88,6 +88,8 @@ def main():
     initializer.add_argument("language")
     importer = commands.add_parser("import-languages")
     importer.add_argument("file")
+    binder = commands.add_parser("bind-portal-home", help="designate an existing portal_home draft once")
+    binder.add_argument("item_id", help="UUID of the installation's homepage material")
     args = parser.parse_args()
     if args.command == "migrate":
         if args.action == "up":
@@ -97,6 +99,8 @@ def main():
         run_tool(args.site, ["import-languages", "/input/languages.csv"], input_file=args.file)
     elif args.command == "initialize-site":
         run_tool(args.site, ["initialize-site", args.title, args.language])
+    elif args.command == "bind-portal-home":
+        run_tool(args.site, [args.command, args.item_id])
     else:
         run_tool(args.site, [args.command])
 

@@ -11,18 +11,21 @@ import (
 )
 
 const (
-	expectedSchemaField = "expected_schema_no"
-	fieldLabelsField    = "display_labels"
-	addFieldsField      = "add"
-	editLabelsField     = "labels"
-	contentKeyPattern   = `^[a-z][a-z0-9_]{0,63}$`
+	publicationFieldsProperty = "publication_fields"
+	expectedSchemaField       = "expected_schema_no"
+	fieldLabelsField          = "display_labels"
+	addFieldsField            = "add"
+	editLabelsField           = "labels"
+	contentKeyPattern         = `^[a-z][a-z0-9_]{0,63}$`
 )
 
 type registryFieldChangesInput struct {
-	ExpectedSchema int64                 `json:"expected_schema_no,string,omitempty"`
-	Add            []registryField       `json:"add,omitempty"`
-	Labels         []registryLabelChange `json:"labels,omitempty"`
-	Initialize     bool                  `json:"initialize_new_field_access,omitempty"`
+	PublicationFields *content.PublicationFields `json:"publication_fields,omitempty"`
+	ExpectedVersion   int64                      `json:"expected_version,string,omitempty"`
+	ExpectedSchema    int64                      `json:"expected_schema_no,string,omitempty"`
+	Add               []registryField            `json:"add,omitempty"`
+	Labels            []registryLabelChange      `json:"labels,omitempty"`
+	Initialize        bool                       `json:"initialize_new_field_access,omitempty"`
 }
 
 type registryLabelChange struct {
@@ -41,7 +44,7 @@ func runRegistryFieldChanges(ctx context.Context, req identity.AuthRequest, key 
 		labels[i] = content.FieldLabelChange{Key: label.Key, ExpectedVersion: label.ExpectedVersion, DisplayLabels: label.DisplayLabels}
 	}
 	return service.ChangeCollectionFields(ctx, req, content.CollectionFieldChanges{
-		TypeKey: key, ExpectedSchema: input.ExpectedSchema, Add: registryDefinitions(input.Add), Labels: labels, Initialize: input.Initialize,
+		PublicationFields: input.PublicationFields, ExpectedVersion: input.ExpectedVersion, TypeKey: key, ExpectedSchema: input.ExpectedSchema, Add: registryDefinitions(input.Add), Labels: labels, Initialize: input.Initialize,
 	})
 }
 
@@ -63,7 +66,7 @@ func decodeRegistryFieldChanges(raw []byte, input *registryFieldChangesInput) bo
 	if len(input.Add) > 0 {
 		return input.ExpectedSchema > 0
 	}
-	return len(input.Labels) > 0 && !input.Initialize
+	return (len(input.Labels) > 0 || input.PublicationFields != nil) && !input.Initialize
 }
 
 func closedRegistryItems(object map[string]any, schema *huma.Schema, field string) bool {
@@ -88,6 +91,8 @@ func registryFieldChangesSchema() *huma.Schema {
 		fieldLabelsField:     {Type: huma.TypeObject, Description: "Locale-keyed plain-text labels and help. An empty object removes overrides."},
 	}, []string{fieldKey, expectedVersionField, fieldLabelsField}, nil)
 	schema := closedObjectSchema("Add optional fields or replace one or more field label sets.", map[string]*huma.Schema{
+		publicationFieldsProperty:     publicationFieldsSchema(),
+		expectedVersionField:          contentVersionSchema("Current collection version, required to edit publication fields.", "1"),
 		expectedSchemaField:           contentVersionSchema("Current schema number, required when adding fields.", "1"),
 		addFieldsField:                registryFieldsSchema(),
 		editLabelsField:               {Type: huma.TypeArray, Items: label, MinItems: new(1), MaxItems: new(64)},
@@ -101,9 +106,10 @@ func registryFieldChangesSchema() *huma.Schema {
 		Properties: map[string]*huma.Schema{addFieldsField: schema.Properties[addFieldsField], expectedSchemaField: schema.Properties[expectedSchemaField]}}
 	labels := &huma.Schema{Type: huma.TypeObject, Required: []string{editLabelsField},
 		Properties: map[string]*huma.Schema{editLabelsField: schema.Properties[editLabelsField]}}
-	schema.AnyOf = []*huma.Schema{add, labels}
+	settings := &huma.Schema{Type: huma.TypeObject, Required: []string{publicationFieldsProperty, expectedVersionField}, Properties: map[string]*huma.Schema{publicationFieldsProperty: schema.Properties[publicationFieldsProperty], expectedVersionField: schema.Properties[expectedVersionField]}}
+	schema.AnyOf = []*huma.Schema{add, labels, settings}
 	schema.MinProperties = new(1)
-	schema.DependentRequired = map[string][]string{addFieldsField: {expectedSchemaField}}
+	schema.DependentRequired = map[string][]string{addFieldsField: {expectedSchemaField}, publicationFieldsProperty: {expectedVersionField}, expectedVersionField: {publicationFieldsProperty}}
 	schema.PrecomputeMessages()
 	return schema
 }

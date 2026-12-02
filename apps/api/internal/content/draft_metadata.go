@@ -42,14 +42,24 @@ func (DraftFieldMetadata) TransformSchema(_ huma.Registry, schema *huma.Schema) 
 }
 
 type DraftMetadata struct {
-	ItemID          string               `json:"item_id"`
-	SchemaNo        int64                `json:"schema_no,string"`
-	Version         int64                `json:"version,string"`
-	CurrentSchemaNo int64                `json:"current_schema_no,string"`
-	Fields          []DraftFieldMetadata `json:"fields"`
-	Actions         DraftActions         `json:"actions"`
-	Published       []PublicTranslation  `json:"published"`
-	ReadyLocales    []string             `json:"ready_locales"`
+	IsAuthor            bool                        `json:"is_author"`
+	AuthorLogin         string                      `json:"author_login,omitempty"`
+	PublicAuthorEnabled bool                        `json:"public_author_enabled"`
+	AnonymousLocales    []string                    `json:"anonymous_locales" nullable:"false"`
+	ItemID              string                      `json:"item_id"`
+	SchemaNo            int64                       `json:"schema_no,string"`
+	Version             int64                       `json:"version,string"`
+	CurrentSchemaNo     int64                       `json:"current_schema_no,string"`
+	Fields              []DraftFieldMetadata        `json:"fields"`
+	Actions             DraftActions                `json:"actions"`
+	Published           []DraftPublishedTranslation `json:"published"`
+	ReadyLocales        []string                    `json:"ready_locales"`
+	HomeCurationLocks   map[string][]string         `json:"home_curation_locks,omitempty" doc:"Homepage sections that cannot be edited in a content language. Values use the articles or events namespace."`
+}
+
+type DraftPublishedTranslation struct {
+	PublicTranslation
+	identity.DraftPublication
 }
 
 type DraftActions struct {
@@ -88,30 +98,43 @@ func (e *DraftEditor) ReadDraftMetadata(ctx context.Context, req identity.AuthRe
 			return identity.ErrNotFound
 		}
 		out.ItemID = itemID
-		err = tx.QueryRowContext(ctx, `SELECT d.schema_no,t.current_schema_no,i.version FROM public.content_drafts d
+		var anonymousLocales []byte
+		err = tx.QueryRowContext(ctx, `SELECT d.schema_no,t.current_schema_no,i.version,coalesce(author.login_key,''),coalesce(i.author_id::text=$3,false),t.public_author_enabled,
+ to_json(ARRAY(SELECT locale_code FROM public.content_draft_locales WHERE item_id=d.item_id AND publish_anonymously ORDER BY locale_code)) FROM public.content_drafts d
  JOIN public.content_types t ON t.id=d.type_id
  JOIN public.content_items i ON i.id=d.item_id AND i.type_id=d.type_id
+ LEFT JOIN public.users author ON author.id=i.author_id
  JOIN public.content_schemas s ON s.type_id=d.type_id AND s.schema_no=d.schema_no AND s.sealed
- WHERE d.item_id=$1 AND d.type_id=$2`, itemID, access.TypeID).Scan(&out.SchemaNo, &out.CurrentSchemaNo, &out.Version)
+ WHERE d.item_id=$1 AND d.type_id=$2`, itemID, access.TypeID, session.UserID()).Scan(&out.SchemaNo, &out.CurrentSchemaNo, &out.Version, &out.AuthorLogin, &out.IsAuthor, &out.PublicAuthorEnabled, &anonymousLocales)
 		if errors.Is(err, sql.ErrNoRows) {
 			return identity.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
+		if err := json.Unmarshal(anonymousLocales, &out.AnonymousLocales); err != nil {
+			return err
+		}
 		out.Fields, err = readGrantedDraftFields(ctx, tx, session.UserID(), access, out.SchemaNo)
 		if err != nil {
 			return err
 		}
-		if err := loadDraftActionHints(ctx, tx, session, &out); err != nil {
-			return err
-		}
-		return loadDraftLanguageStatus(ctx, tx, &out)
+		return loadDraftMetadataStatus(ctx, tx, session, access, &out)
 	})
 	if err != nil {
 		return DraftMetadata{}, err
 	}
 	return out, nil
+}
+
+func loadDraftMetadataStatus(ctx context.Context, tx *sql.Tx, session identity.Session, access identity.ContentItemAccess, out *DraftMetadata) error {
+	if err := loadDraftActionHints(ctx, tx, session, out); err != nil {
+		return err
+	}
+	if err := loadHomeCurationLocks(ctx, tx, session, access, out); err != nil {
+		return err
+	}
+	return loadDraftLanguageStatus(ctx, tx, out)
 }
 
 func loadDraftLanguageStatus(ctx context.Context, tx *sql.Tx, out *DraftMetadata) error {
@@ -202,24 +225,27 @@ func optionalItemAccess(ctx context.Context, tx *sql.Tx, session identity.Sessio
 	return access, err
 }
 
-func readDraftPublicationLinks(ctx context.Context, tx *sql.Tx, itemID string) ([]PublicTranslation, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT l.locale_code,l.slug,t.route_namespace
+func readDraftPublicationLinks(ctx context.Context, tx *sql.Tx, itemID string) ([]DraftPublishedTranslation, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT l.locale_code,l.slug,t.route_namespace,
+ coalesce(l.published_at,p.published_at),coalesce(u.login_key,'')
  FROM public.content_items i JOIN public.content_types t ON t.id=i.type_id
  JOIN public.content_publications p ON p.id=i.published_id AND p.item_id=i.id AND p.sealed
  JOIN public.content_publication_locales l ON l.publication_id=p.id
  JOIN public.languages lang ON lang.code=l.locale_code AND lang.is_enabled AND lang.generation=l.locale_generation
+ LEFT JOIN public.users u ON u.id=l.publisher_id
  WHERE i.id=$1 ORDER BY l.locale_code`, itemID)
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	out := []PublicTranslation{}
+	out := []DraftPublishedTranslation{}
 	for rows.Next() {
-		var translation PublicTranslation
+		var translation DraftPublishedTranslation
 		var namespace string
-		if err := rows.Scan(&translation.Language, &translation.Slug, &namespace); err != nil {
+		if err := rows.Scan(&translation.Language, &translation.Slug, &namespace, &translation.PublishedAt, &translation.PublisherLogin); err != nil {
 			return nil, err
 		}
+		translation.PublishedAt = translation.PublishedAt.UTC()
 		translation.CanonicalURL = publicPath(translation.Language, namespace, translation.Slug)
 		out = append(out, translation)
 	}

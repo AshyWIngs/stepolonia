@@ -89,18 +89,14 @@ func TestAdminDraftUnpublishHTTPSIntegration(t *testing.T) {
 	f.command(t, f.author, item, localeReadyCommand, localeReadyBody, http.StatusOK)
 	f.command(t, f.publisher, item, publishCommand, publishBody, http.StatusOK)
 	f.public(t, http.StatusOK)
-	const command = "unpublish"
 	const request = `{"expected_version":"5","schema_no":"1"}`
 	before := observePublication(t, f.owner, item)
-	f.command(t, f.publisher, item, command, request, http.StatusNotFound)
+	f.command(t, f.publisher, item, unpublishCommand, request, http.StatusNotFound)
 	assertPublicationUnchanged(t, f.owner, item, before)
-	_, err := f.owner.Exec(`INSERT INTO public.role_grants(id,role_id,operation,scope,type_id,object_scope)
- SELECT gen_random_uuid(),role_id,'content.items.unpublish','content',type_id,'any'
- FROM public.role_grants WHERE id=$1`, f.publisherGrant)
-	requireNoError(t, err)
+	grantFixtureUnpublish(t, f)
 	expireSessionStepUp(t, f.owner, f.publisher.Token)
-	f.command(t, f.publisher, item, command, publishBody, http.StatusBadRequest)
-	f.command(t, f.publisher, item, command, request, http.StatusOK)
+	f.command(t, f.publisher, item, unpublishCommand, publishBody, http.StatusBadRequest)
+	f.command(t, f.publisher, item, unpublishCommand, request, http.StatusOK)
 	f.public(t, http.StatusNotFound)
 	after := observePublication(t, f.owner, item)
 	if after.pointer != "" || after.version != before.version+1 || after.snapshots != before.snapshots || after.routes != before.routes {
@@ -111,4 +107,12 @@ func TestAdminDraftUnpublishHTTPSIntegration(t *testing.T) {
 	if count != 0 {
 		t.Fatal("unpublish did not clear locale readiness")
 	}
+}
+
+func grantFixtureUnpublish(t *testing.T, f publicationFixture) {
+	t.Helper()
+	_, err := f.owner.Exec(`INSERT INTO public.role_grants(id,role_id,operation,scope,type_id,object_scope)
+ SELECT gen_random_uuid(),role_id,'content.items.unpublish','content',type_id,'any'
+ FROM public.role_grants WHERE id=$1`, f.publisherGrant)
+	requireNoError(t, err)
 }

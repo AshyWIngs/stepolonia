@@ -4,7 +4,7 @@ import { usePublicUi } from '~/composables/usePublicUi'
 import { contentFields, formatContentValue, readableContentKey, relationPath, type PublicContent } from '~/utils/content-fields'
 
 const props = defineProps<{ item: PublicContent }>()
-const { t } = usePublicUi()
+const { publication, t } = usePublicUi()
 const fields = computed(() => contentFields(props.item))
 const labels = computed(() => new Map(Object.entries(props.item.field_labels ?? {})))
 const narratives = computed(() => fields.value.filter(entry => entry.field.kind === 'markdown'))
@@ -26,7 +26,7 @@ const related = computed(() => props.item.relations.flatMap(relation => relation
       <div v-for="{ key, field } in details" :key="key">
         <dt>{{ labels.get(key) ?? readableContentKey(key) }}</dt>
         <dd :data-field="key">
-          <time v-if="field.kind === 'datetime'" :datetime="field.value">{{ formatContentValue(field, item.language) }}</time>
+          <ContentTime v-if="field.kind === 'datetime'" :datetime="field.value" :language="publication?.language.code ?? item.language" with-time />
           <template v-else-if="field.kind === 'boolean'">{{ t(field.value ? 'common.yes' : 'common.no') }}</template>
           <template v-else>{{ formatContentValue(field, item.language) }}</template>
         </dd>

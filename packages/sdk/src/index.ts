@@ -13,6 +13,15 @@ export function createPublicClient(options: { baseUrl: string; fetch?: typeof gl
     listLanguages() {
       return client.GET('/api/v1/languages')
     },
+    getHomeIntro(params: operations['getHomeIntro']['parameters']) {
+      return client.GET('/api/v1/home-intro', { params })
+    },
+    getHome(params: operations['getHome']['parameters']) {
+      return client.GET('/api/v1/home', { params })
+    },
+    getAuthorProfile(params: operations['getAuthorProfile']['parameters']) {
+      return client.GET('/api/v1/authors/{profile_id}', { params })
+    },
     listContent(params: operations['listContent']['parameters']) {
       return client.GET('/api/v1/content/{type_key}', { params })
     },
