@@ -48,7 +48,7 @@ func run() error {
 		return errors.New("expected launcher-owned loopback disposable PostgreSQL")
 	}
 	owner := stdlib.OpenDB(*cfg)
-	if err = bootstrap(ctx, owner); err != nil {
+	if err = bootstrap(ctx, owner, token); err != nil {
 		_ = owner.Close()
 		return fmt.Errorf("bootstrap: %w", err)
 	}
@@ -92,7 +92,7 @@ func run() error {
 	}
 }
 
-func bootstrap(ctx context.Context, db *sql.DB) error {
+func bootstrap(ctx context.Context, db *sql.DB, token string) error {
 	var empty bool
 	if err := db.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT 1 FROM pg_catalog.pg_class WHERE relnamespace='public'::regnamespace) AND COALESCE(pg_catalog.shobj_description(oid,'pg_database'),'')='' FROM pg_catalog.pg_database WHERE datname=current_database()`).Scan(&empty); err != nil {
 		return err
@@ -117,31 +117,5 @@ func bootstrap(ctx context.Context, db *sql.DB) error {
 	if err := database.Up(ctx, db, runtimeRole); err != nil {
 		return err
 	}
-	return initializeSite(ctx, db)
-}
-
-func initializeSite(ctx context.Context, db *sql.DB) error {
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = tx.Rollback() }()
-	draft, err := siteconfig.ReadInitialDraft(ctx, tx)
-	if err != nil {
-		return err
-	}
-	draft.Settings.Title = "Stepolonia"
-	draft.Settings.DefaultLanguage = "pl"
-	draft.Settings.FallbackLanguage = draft.Settings.DefaultLanguage
-	if _, err = tx.ExecContext(ctx, `UPDATE public.languages SET is_enabled=true WHERE code IN (SELECT language_code FROM public.initial_ui_messages)`); err != nil {
-		return err
-	}
-	version, err := siteconfig.SaveDraftTx(ctx, tx, 1, draft)
-	if err != nil {
-		return err
-	}
-	if _, _, err = siteconfig.PublishTx(ctx, tx, version); err != nil {
-		return err
-	}
-	return tx.Commit()
+	return publishExamples(ctx, db, token)
 }
