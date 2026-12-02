@@ -573,7 +573,8 @@ onBeforeUnmount(() => { active = false })
     </header>
     <PortalHomeDraftPreview v-if="homePreview" v-bind="homePreview" :translate="translate" @close="closeHomePreview" />
     <p v-if="failure && !confirmation" ref="errorNotice" tabindex="-1" role="alert" class="draft-error">{{ translate(failure) }}</p>
-    <button v-if="conflict || (!draft && failure)" type="button" class="admin-secondary draft-reload" :disabled="busy || confirmation !== null" @click="draftDirty ? ask('reload') : run(refresh)">
+    <button v-if="conflict || publishedChecksMissing || (!draft && failure)" type="button" class="admin-secondary draft-reload" :disabled="busy || confirmation !== null"
+      @click="draftDirty ? ask('reload') : run(publishedChecksMissing ? () => preservePublicationChoices(refresh) : refresh)">
       {{ translate('admin.content_reload') }}
     </button>
     <AdminConfirmationDialog
