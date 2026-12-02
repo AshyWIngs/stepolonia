@@ -54,7 +54,7 @@ func TestAuthRolesHTTPAtomicEditorIntegration(t *testing.T) {
 	path := rolesHTTPPath + "/" + id
 	f.roleHTTP(t, http.MethodGet, path, "", full, 200)
 	list, _ := f.roleHTTP(t, http.MethodGet, rolesHTTPPath+"?limit=1&offset=0", "", full, 200)
-	if len(list) != 2 || len(list["items"].([]any)) != 1 || list["next_offset"] != float64(1) {
+	if len(list) != 3 || len(list["items"].([]any)) != 1 || list["next_offset"] != float64(1) {
 		t.Fatal("roles bounded pagination drifted")
 	}
 	edited, _ := f.roleHTTP(t, http.MethodPatch, path, `{"name":"http-policy-edited","grants":[],"expected_version":1}`, full, 200)
