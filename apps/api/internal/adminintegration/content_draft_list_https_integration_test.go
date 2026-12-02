@@ -141,6 +141,7 @@ func assertDraftTitleLookup(t *testing.T, read func(string) []draftPresentationR
 }
 
 type draftPresentationResponse struct {
+	AuthorLogin           string                               `json:"author_login"`
 	ItemID                string                               `json:"item_id"`
 	TypeID                string                               `json:"type_id"`
 	Schema                string                               `json:"schema_no"`
@@ -154,6 +155,9 @@ func assertDraftPresentation(t *testing.T, items map[string]draftPresentationRes
 	t.Helper()
 	shown, hasAssigned := items[assigned]
 	hidden, hasUnassigned := items[unassigned]
+	if shown.AuthorLogin != fixtureDraftCreatorLogin || hidden.AuthorLogin != fixtureDraftCreatorLogin {
+		t.Fatal("visible drafts must identify their creator regardless of their assignment")
+	}
 	wantTitles := map[string]string{"pl": editorialTitle, "en": strings.Repeat("ą", 256)}
 	if !hasAssigned || !hasUnassigned || !reflect.DeepEqual(shown.Titles, wantTitles) ||
 		!reflect.DeepEqual(shown.PublishedLocales, published) || hidden.Titles != nil || hidden.PublishedLocales != nil ||
