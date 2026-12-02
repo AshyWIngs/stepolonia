@@ -103,9 +103,14 @@ func readPublicHomeSections(ctx context.Context, tx *sql.Tx, language string, or
 }
 
 func readHomeSectionItems(ctx context.Context, tx *sql.Tx, language string, option homeSectionOption) ([]PublicItem, error) {
-	return readPublicFeedPage(ctx, tx, `SELECT m.*,pins.card_position FROM public.public_content_feed m
- LEFT JOIN (SELECT target_item_id,card_position FROM public.public_home_curation
- WHERE target_type_key=$1 AND language_code=$2 AND target_item_id IS NOT NULL OFFSET 0) pins
- ON pins.target_item_id=m.item_id WHERE m.language_code=$2 AND m.type_key=$1`,
-		"card_position ASC NULLS LAST, m.published_at DESC, m.item_id DESC", option.typeKey, language, option.cardLimit, 0)
+	var pins string
+	// Fetch the bounded pin list once before ranking this section.
+	err := tx.QueryRowContext(ctx, `SELECT coalesce(array_agg(target_item_id ORDER BY card_position)::text, '{}')
+ FROM public.public_home_curation WHERE target_type_key=$1 AND language_code=$2 AND target_item_id IS NOT NULL`, option.typeKey, language).Scan(&pins)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	return readPublicFeedPage(ctx, tx, `SELECT m.*,array_position($5::uuid[],m.item_id) AS card_position
+ FROM public.public_content_feed m WHERE m.language_code=$2 AND m.type_key=$1`,
+		"card_position ASC NULLS LAST, m.published_at DESC, m.item_id DESC", option.typeKey, language, option.cardLimit, 0, pins)
 }
