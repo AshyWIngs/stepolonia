@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { contentTitle } from '~/utils/content-fields'
-import { computed } from 'vue'
-import { navigateTo, useAsyncData, useHead, useRoute, useRuntimeConfig } from '#imports'
+import { computed, onMounted, useTemplateRef } from 'vue'
+import { useAsyncData, useHead, useRoute, useRouter, useRuntimeConfig, useState } from '#imports'
 import { usePublicContent } from '~/composables/usePublicContent'
 import { usePublicUi } from '~/composables/usePublicUi'
 import { contentCollectionTitle, contentPageSize, contentListPage, contentPath, contentSeoLinks, contentNamespace, publicError, routeSegment } from '~/utils/public-content'
@@ -10,6 +10,15 @@ import type { PublicationFilters } from '~/utils/publication-filters'
 defineOptions({ name: 'PublishedContentList' })
 
 const route = useRoute()
+const router = useRouter()
+const pathAtLoad = route.fullPath
+const heading = useTemplateRef('heading')
+const focusAfterFilter = useState<string | null>('publication-filter-focus', () => null)
+onMounted(() => {
+  if (focusAfterFilter.value !== pathAtLoad) return
+  focusAfterFilter.value = null
+  heading.value?.focus()
+})
 const namespace = contentNamespace(route.params.namespace)
 const language = routeSegment(route.params.lang).toLowerCase()
 const page = contentListPage(route.query.page)
@@ -39,8 +48,21 @@ const collectionPath = contentPath(namespace, language)
 function pageLink(number: number) {
   return { path: collectionPath, query: { ...filters, page: number > 1 ? number : undefined } }
 }
-function applyFilters(value: PublicationFilters) {
-  return navigateTo({ path: collectionPath, query: { ...value } })
+async function applyFilters(value: PublicationFilters) {
+  const target = router.resolve({ path: collectionPath, query: { ...value } }).fullPath
+  if (target === pathAtLoad) {
+    heading.value?.focus()
+    return
+  }
+  focusAfterFilter.value = target
+  try {
+    await router.push(target)
+  }
+  finally {
+    if (focusAfterFilter.value === target && router.currentRoute.value.fullPath !== target) {
+      focusAfterFilter.value = null
+    }
+  }
 }
 const seoLinks = computed(() => {
   if (!data.value) return []
@@ -58,7 +80,7 @@ useHead(() => ({
   <section v-if="data" :lang="publication?.language.code" :dir="publication?.language.direction">
     <PublicSiteHeader :namespace="namespace" :languages="data.languages" :current="data.language" :current-path="listPath" />
     <ContentCollectionNav :namespace="namespace" :language="data.language.code" />
-    <h1 tabindex="-1">{{ t(contentCollectionTitle(namespace)) }}</h1>
+    <h1 ref="heading" tabindex="-1">{{ t(contentCollectionTitle(namespace)) }}</h1>
     <PublicationFilterForm :value="filters" :translate="t" @apply="applyFilters" />
     <ul v-if="data.items.length" class="article-list" :lang="data.language.code" :dir="data.language.direction">
       <li v-for="article in data.items" :key="article.item_id">

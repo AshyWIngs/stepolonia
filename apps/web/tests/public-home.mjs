@@ -22,3 +22,16 @@ export async function checkPublicHome(base, documentResponse) {
   assert.match(home.html, /<time\b[^>]*\bdatetime="2027-05-03T15:00:00Z"/u)
   assert.ok(!home.html.includes('private-event-secret'))
 }
+
+export async function checkPublicationFilterFocus(page, base) {
+  const path = `${base}/fr/articles`
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.goto(path)
+  await page.getByRole('combobox', { name: 'Fixture ru publication_sort', exact: true }).selectOption('oldest')
+  await page.getByRole('button', { name: 'Fixture ru publication_filter', exact: true }).press('Enter')
+  await page.waitForURL(`${path}?publication_order=oldest`)
+  await page.waitForFunction(() => document.activeElement?.matches('h1[tabindex="-1"]'))
+  await page.getByRole('button', { name: 'Fixture ru publication_reset', exact: true }).press('Enter')
+  await page.waitForURL(path)
+  await page.waitForFunction(() => document.activeElement?.matches('h1[tabindex="-1"]'))
+}

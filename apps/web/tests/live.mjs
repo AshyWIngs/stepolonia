@@ -3,7 +3,7 @@ import { get } from 'node:http'
 import process from 'node:process'
 import { chromium } from 'playwright'
 import { assertStablePreferences, chooseTheme, headerGeometry } from './header-preferences.mjs'
-import { checkPublicHome } from './public-home.mjs'
+import { checkPublicationFilterFocus, checkPublicHome } from './public-home.mjs'
 
 const mode = process.argv[2] ?? '--published'
 const endpoint = new URL(process.env.STAGE14_API_URL)
@@ -146,6 +146,7 @@ async function checkBrowser() {
     const discoveryPage = await context.newPage()
     discoveryPage.on('pageerror', error => errors.push(error.message))
     await checkCollectionNavigation(discoveryPage)
+    await checkPublicationFilterFocus(discoveryPage, base)
     assert.deepEqual(errors, [])
   }
   finally {

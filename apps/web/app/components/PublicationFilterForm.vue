@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { ref, useId, watch } from 'vue'
 import type { PublicationFilters } from '~/utils/publication-filters'
 
 const props = defineProps<{ value: PublicationFilters, translate: (key: string) => string, disabled?: boolean }>()
@@ -8,6 +8,7 @@ const from = ref('')
 const before = ref('')
 const order = ref<PublicationFilters['publication_order']>('newest')
 const invalidRange = ref(false)
+const orderID = useId()
 
 function utcMinute(value?: string) {
   const timestamp = value ? new Date(value) : undefined
@@ -56,12 +57,13 @@ function reset() {
     <fieldset :disabled="disabled">
       <label>{{ translate('publication_from') }} <input v-model="from" type="datetime-local"></label>
       <label>{{ translate('publication_before') }} <input v-model="before" type="datetime-local"></label>
-      <label>{{ translate('publication_sort') }}
-        <select v-model="order">
+      <div class="publication-order-field">
+        <label :for="orderID">{{ translate('publication_sort') }}</label>
+        <select :id="orderID" v-model="order">
           <option value="newest">{{ translate('publication_newest') }}</option>
           <option value="oldest">{{ translate('publication_oldest') }}</option>
         </select>
-      </label>
+      </div>
       <div class="publication-filter-actions">
         <button type="submit">{{ translate('publication_filter') }}</button>
         <button type="button" @click="reset">{{ translate('publication_reset') }}</button>
@@ -74,7 +76,7 @@ function reset() {
 <style scoped>
 .publication-filter { margin-block: .8rem; }
 .publication-filter fieldset { display: flex; flex-wrap: wrap; gap: .6rem; align-items: end; }
-.publication-filter label { display: grid; gap: .2rem; max-inline-size: 100%; }
+.publication-filter label, .publication-order-field { display: grid; gap: .2rem; max-inline-size: 100%; }
 .publication-filter :is(input, select) { max-inline-size: 100%; min-block-size: 44px; }
 .publication-filter-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 .publication-filter-actions button { min-block-size: 44px; }
