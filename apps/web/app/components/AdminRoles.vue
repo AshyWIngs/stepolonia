@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { accessRoleChanges, applyRoleChanges, changeAccessRole, copyAccessRole, createAccessRole, listAccessRoles, readAccessRole, roleDisplayName, roleGrantOptions, rolePolicyGrantKey, updateRoleState } from '~/utils/admin-access'
-import type { AccessRole, RoleAction, RoleGrant, RoleGrantOption } from '~/utils/admin-access'
+import type { AccessRole, RoleAction, RoleDirectoryActions, RoleGrant, RoleGrantOption } from '~/utils/admin-access'
 import { useAccessActions } from '~/utils/admin-access-feedback'
 import { ownValue } from '~/utils/draft-edit-buffer'
 import { AdminContentError } from '~/utils/admin-request'
@@ -114,21 +114,31 @@ const comparedGrants = computed(() => {
     return identity ? [{ key, current, draft, identity }] : []
   })
 })
-const actions = computed<RoleAction[]>(() => {
-  switch (selected.value?.state) {
-    case 'active': return ['disable']
-    case 'disabled': return ['enable', 'archive']
-    case 'archived': return ['restore', 'delete']
-    default: return []
-  }
+const directoryActions = ref<RoleDirectoryActions>()
+const policyCommands = computed(() => {
+  return selected.value ? ownValue(directoryActions.value?.roles, selected.value.id) ?? [] : []
 })
+const actions = computed(() => policyCommands.value.filter((command): command is RoleAction => command !== 'edit' && command !== 'copy'))
+const canEdit = computed(() => policyCommands.value.includes('edit'))
+const canCopy = computed(() => policyCommands.value.includes('copy'))
+const hasOtherActions = computed(() => canEdit.value || canCopy.value || actions.value.some(action => action !== 'enable'))
 
 async function load(page = 0) {
+  directoryActions.value = undefined
   const result = await listAccessRoles(page)
   if (!active.value) return
   offset.value = page
   roles.value = result.items
+  directoryActions.value = result.available_actions
   next.value = result.next_offset
+}
+
+async function loadSavedRole(id: string, page = 0) {
+  await load(page)
+  const nextPage = next.value
+  if (active.value && nextPage !== null && nextPage > page && !roles.value.some(role => role.id === id)) {
+    await loadSavedRole(id, nextPage)
+  }
 }
 
 async function select(role: AccessRole) {
@@ -150,7 +160,7 @@ async function backToDirectory() {
   feedback.value = ''
   await nextTick()
   const record = id ? document.getElementById(`access-role-${id}`) : undefined
-  const target = record ?? createButton.value
+  const target = record ?? reloadButton.value
   target?.focus()
 }
 
@@ -167,6 +177,8 @@ async function closeNames() {
 }
 
 function startEdit(value: RoleEditorMode) {
+  const allowed = { create: directoryActions.value?.create, edit: canEdit.value, copy: canCopy.value }
+  if (!ownValue(allowed, value)) return
   return run(async () => {
     const available = value === 'copy' ? undefined : await roleGrantOptions()
     if (!active.value) return
@@ -226,7 +238,7 @@ async function save() {
     await nextTick()
     heading.value?.focus()
     try {
-      await load()
+      await loadSavedRole(saved.id)
     } catch {
       if (active.value) error.value = 'admin.unavailable'
     }
@@ -282,11 +294,12 @@ async function cancelEdit() {
   clearConflict()
   error.value = ''
   await nextTick()
-  const target = heading.value ?? createButton.value
+  const target = heading.value ?? createButton.value ?? reloadButton.value
   target?.focus()
 }
 
 function startTransition(action: RoleAction, event: MouseEvent) {
+  if (!actions.value.includes(action)) return
   confirmationOpener = event.currentTarget instanceof HTMLButtonElement ? event.currentTarget : undefined
   error.value = ''
   confirmCommand.value = action
@@ -322,10 +335,11 @@ async function transition() {
     confirmationOpener = undefined
     feedback.value = 'admin.access_saved'
     await load(offset.value)
+    if (!roles.value.length && offset.value) await load()
   })
   if (active.value && !confirmCommand.value) {
     await nextTick()
-    const target = heading.value ?? createButton.value
+    const target = heading.value ?? reloadButton.value
     target?.focus()
   }
 }
@@ -354,9 +368,9 @@ onMounted(() => { void run(() => load()) })
     <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
     <template v-if="!selected && !mode">
       <div class="admin-actions">
-        <button ref="createButton" type="button" class="access-primary" :disabled="controlsLocked" @click="startEdit('create')">{{ translate('admin.roles_create') }}</button>
+        <button v-if="directoryActions?.create" ref="createButton" type="button" class="access-primary" :disabled="controlsLocked" @click="startEdit('create')">{{ translate('admin.roles_create') }}</button>
         <button ref="reloadButton" type="button" class="access-quiet" :disabled="busy" @click="reload">{{ translate('admin.access_reload') }}</button>
-        <button type="button" class="access-quiet" :disabled="busy" @click="emit('permission-texts')">{{ translate('admin.role_permission_texts') }}</button>
+        <button v-if="directoryActions?.permission_texts" type="button" class="access-quiet" :disabled="busy" @click="emit('permission-texts')">{{ translate('admin.role_permission_texts') }}</button>
       </div>
       <section v-for="[domain, entries] in groupedRoles" :key="domain" class="role-directory">
         <h2>{{ translate(`admin.role_rule_group_${domain}`) }}</h2>
@@ -385,18 +399,18 @@ onMounted(() => { void run(() => load()) })
         <h2 id="access-role-title" ref="heading" tabindex="-1"><bdi>{{ displayRole(selected) }}</bdi></h2>
         <span class="admin-state">{{ translate(`admin.access_state_${selected.state}`) }}</span>
       </header>
-      <div v-show="!namesOpen" class="role-commands">
+      <div v-if="policyCommands.length" v-show="!namesOpen" class="role-commands">
         <div class="admin-actions">
-          <button v-if="!selected.collection_bound" type="button" class="access-primary" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('edit')">{{ translate('admin.roles_edit') }}</button>
+          <button v-if="canEdit" type="button" class="access-primary" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('edit')">{{ translate('admin.roles_edit') }}</button>
           <button v-if="actions.includes('enable')" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition('enable', $event)">{{ translate('admin.access_enable') }}</button>
           <button
-            type="button" class="admin-disclosure-trigger" :aria-expanded="commandsOpen" aria-controls="role-other-commands"
+            v-if="hasOtherActions" type="button" class="admin-disclosure-trigger" :aria-expanded="commandsOpen" aria-controls="role-other-commands"
             :disabled="busy || Boolean(confirmCommand)" @click="commandsOpen = !commandsOpen"
           >{{ translate('admin.roles_actions') }}</button>
         </div>
-        <div v-show="commandsOpen" id="role-other-commands" class="admin-actions role-other-commands">
-          <button v-if="!selected.collection_bound" ref="namesButton" type="button" :disabled="busy || Boolean(confirmCommand)" @click="namesOpen = true">{{ translate('admin.role_names_title') }}</button>
-          <button v-if="!selected.collection_bound" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('copy')">{{ translate('admin.roles_copy') }}</button>
+        <div v-if="hasOtherActions" v-show="commandsOpen" id="role-other-commands" class="admin-actions role-other-commands">
+          <button v-if="canEdit" ref="namesButton" type="button" :disabled="busy || Boolean(confirmCommand)" @click="namesOpen = true">{{ translate('admin.role_names_title') }}</button>
+          <button v-if="canCopy" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('copy')">{{ translate('admin.roles_copy') }}</button>
           <template v-for="action in actions" :key="action">
             <button v-if="action !== 'enable'" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition(action, $event)">{{ translate(`admin.access_${action}`) }}</button>
           </template>

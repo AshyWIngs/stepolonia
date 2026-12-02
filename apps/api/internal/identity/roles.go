@@ -128,6 +128,7 @@ type RolePage struct{ Limit, Offset int }
 type RoleList struct {
 	Items      []Role
 	NextOffset *int
+	Actions    RoleDirectoryActions
 }
 
 func (p RolePage) normalize() (RolePage, error) {
@@ -156,6 +157,10 @@ func (s *AuthService) ListRoles(ctx context.Context, req AuthRequest, page RoleP
 			return err
 		}
 		out, err = queryRolePage(ctx, tx, page)
+		if err != nil {
+			return err
+		}
+		out.Actions, err = roleDirectoryActions(ctx, tx, x.user, out.Items)
 		return err
 	})
 	if err != nil {
@@ -361,15 +366,9 @@ func prepareRoleMutation(ctx context.Context, tx *sql.Tx, x Session, id string, 
 		return plan, err
 	}
 	actor := plan.before[x.user].active
-	if !withinEnvelope(actor, plan.policies[plan.role.ID]) {
-		return plan, ErrNotFound
-	}
-	plan.recipients, err = roleRecipients(ctx, tx, id)
+	plan.recipients, err = roleMutationRecipients(ctx, tx, plan.before, actor, plan.policies[plan.role.ID], id)
 	if err != nil {
 		return plan, err
-	}
-	if !recipientsWithinEnvelope(actor, plan.before, plan.recipients) {
-		return plan, ErrNotFound
 	}
 	if version < 1 {
 		return plan, ErrValidation
@@ -378,6 +377,20 @@ func prepareRoleMutation(ctx context.Context, tx *sql.Tx, x Session, id string, 
 		return plan, ErrVersionConflict
 	}
 	return plan, nil
+}
+
+func roleMutationRecipients(ctx context.Context, tx *sql.Tx, snapshot accessSnapshot, actor, policy []accessGrant, id string) ([]string, error) {
+	if !withinEnvelope(actor, policy) {
+		return nil, ErrNotFound
+	}
+	recipients, err := roleRecipients(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !recipientsWithinEnvelope(actor, snapshot, recipients) {
+		return nil, ErrNotFound
+	}
+	return recipients, nil
 }
 
 type roleGrantWriter func(context.Context, *sql.Tx, string, []RoleGrant) error

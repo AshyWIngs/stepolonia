@@ -78,6 +78,13 @@ export interface AssigneeSet {
 interface Page<T> { items: T[], next_offset: number | null }
 
 export type RoleAction = 'enable' | 'disable' | 'archive' | 'restore' | 'delete'
+export type RolePolicyCommand = RoleAction | 'edit' | 'copy'
+
+export interface RoleDirectoryActions {
+  create: boolean
+  permission_texts: boolean
+  roles: Record<string, RolePolicyCommand[]>
+}
 
 function recordPath(path: string, id: string) {
   return `${path}/${encodeURIComponent(id)}`
@@ -104,7 +111,7 @@ export function replaceMembership(set: MembershipSet, role_ids: string[], csrf: 
 }
 
 export function listAccessRoles(offset = 0) {
-  return administrationRequest<Page<AccessRole>>(`${rolesPath}?offset=${offset}`)
+  return administrationRequest<Page<AccessRole> & { available_actions: RoleDirectoryActions }>(`${rolesPath}?offset=${offset}`)
 }
 
 export function readAccessRole(role: AccessRole) {

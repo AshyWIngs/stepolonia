@@ -124,8 +124,9 @@ type roleResponse struct {
 }
 
 type roleListResponse struct {
-	Items      []roleResponse `json:"items"`
-	NextOffset *int           `json:"next_offset"`
+	Items      []roleResponse                `json:"items"`
+	NextOffset *int                          `json:"next_offset"`
+	Actions    identity.RoleDirectoryActions `json:"available_actions"`
 }
 
 func isRoleRoute(path string) bool { _, ok := roleRoutes[path]; return ok }
@@ -307,7 +308,7 @@ func (h *handler) listRoles(w http.ResponseWriter, r *http.Request, service Role
 		writeError(w, err)
 		return
 	}
-	out := roleListResponse{Items: make([]roleResponse, len(list.Items)), NextOffset: list.NextOffset}
+	out := roleListResponse{Items: make([]roleResponse, len(list.Items)), NextOffset: list.NextOffset, Actions: list.Actions}
 	for i, role := range list.Items {
 		out.Items[i] = safeRole(role)
 	}
