@@ -137,12 +137,23 @@ const publicItemMetadataJoin = ` JOIN public.public_content_publication_metadata
 
 func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language string, limit, offset int, window publication.Window) ([]PublicItem, error) {
 	from, before := window.SQLBounds()
-	rows, err := tx.QueryContext(ctx, `SELECT `+publicItemColumns+`
- FROM public.public_content_items i`+publicItemMetadataJoin+` WHERE i.type_key=$1 AND i.language_code=$2
+	order := "m.published_at DESC, m.item_id DESC"
+	if window.Sort == publication.Oldest {
+		order = "m.published_at ASC, m.item_id DESC"
+	}
+	return readPublicFeedPage(ctx, tx, `SELECT m.* FROM public.public_content_feed m
+ WHERE m.type_key=$1 AND m.language_code=$2
  AND ($5::timestamptz IS NULL OR m.published_at >= $5)
- AND ($6::timestamptz IS NULL OR m.published_at < $6)
- ORDER BY CASE WHEN $7 THEN m.published_at END ASC, m.published_at DESC, i.item_id DESC LIMIT $3 OFFSET $4`,
-		typeKey, language, limit, offset, from, before, window.Sort == publication.Oldest)
+ AND ($6::timestamptz IS NULL OR m.published_at < $6)`, order, typeKey, language, limit, offset, from, before)
+}
+
+// Read heavy field projections only for the selected page. An explicit, bounded
+// key array lets PostgreSQL push an index condition through the public view.
+func readPublicFeedPage(ctx context.Context, tx *sql.Tx, projection, order string, args ...any) ([]PublicItem, error) {
+	rows, err := tx.QueryContext(ctx, `WITH page AS MATERIALIZED (`+projection+` ORDER BY `+order+` LIMIT $3 OFFSET $4),
+ cards AS MATERIALIZED (SELECT i.* FROM public.public_content_items i
+ WHERE i.language_code=$2 AND i.item_id=ANY((SELECT array_agg(item_id) FROM page)::uuid[]))
+ SELECT `+publicItemColumns+` FROM page m JOIN cards i USING(item_id,publication_id,language_code) ORDER BY `+order, args...)
 	if err != nil {
 		return nil, databaseError(err)
 	}

@@ -103,15 +103,9 @@ func readPublicHomeSections(ctx context.Context, tx *sql.Tx, language string, or
 }
 
 func readHomeSectionItems(ctx context.Context, tx *sql.Tx, language string, option homeSectionOption) ([]PublicItem, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT `+publicItemColumns+`
- FROM public.public_content_items i`+publicItemMetadataJoin+`
- LEFT JOIN public.public_home_curation c ON c.target_item_id=i.item_id
- AND c.language_code=i.language_code AND c.target_type_key=i.type_key
- WHERE i.language_code=$1 AND i.type_key=$2
- ORDER BY c.card_position ASC NULLS LAST, m.published_at DESC, i.item_id DESC
- LIMIT $3`, language, option.typeKey, option.cardLimit)
-	if err != nil {
-		return nil, databaseError(err)
-	}
-	return scanPublicItems(rows)
+	return readPublicFeedPage(ctx, tx, `SELECT m.*,pins.card_position FROM public.public_content_feed m
+ LEFT JOIN (SELECT target_item_id,card_position FROM public.public_home_curation
+ WHERE target_type_key=$1 AND language_code=$2 AND target_item_id IS NOT NULL OFFSET 0) pins
+ ON pins.target_item_id=m.item_id WHERE m.language_code=$2 AND m.type_key=$1`,
+		"card_position ASC NULLS LAST, m.published_at DESC, m.item_id DESC", option.typeKey, language, option.cardLimit, 0)
 }

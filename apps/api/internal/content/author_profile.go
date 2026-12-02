@@ -47,13 +47,8 @@ func (r *PublicReader) AuthorProfile(ctx context.Context, profileID, language st
 	if err != nil {
 		return AuthorProfile{}, databaseError(err)
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT `+publicItemColumns+`
- FROM public.public_content_items i`+publicItemMetadataJoin+` WHERE m.profile_id=$1 AND i.language_code=$2
- ORDER BY m.published_at DESC NULLS LAST,i.item_id DESC LIMIT $3 OFFSET $4`, profileID, code, limit+1, offset)
-	if err != nil {
-		return AuthorProfile{}, databaseError(err)
-	}
-	items, err := scanPublicItems(rows)
+	items, err := readPublicFeedPage(ctx, tx, `SELECT m.* FROM public.public_content_feed m WHERE m.profile_id=$1 AND m.language_code=$2`,
+		"m.published_at DESC NULLS LAST, m.item_id DESC", profileID, code, limit+1, offset)
 	if err != nil {
 		return AuthorProfile{}, err
 	}

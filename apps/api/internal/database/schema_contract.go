@@ -97,7 +97,7 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 
 // Walk back in migration order so older installations are checked against their own definitions.
 func (contract schemaContract) restorePredecessor(definitions map[string]map[string]string, version int64) {
-	for migration := translationAnonymityVersion; migration > version; migration-- {
+	for migration := publicFeedVersion; migration > version; migration-- {
 		for category, entries := range contract.Predecessors[migration] {
 			for name, old := range entries {
 				if old == nil {
