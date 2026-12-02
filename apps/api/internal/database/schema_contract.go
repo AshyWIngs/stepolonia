@@ -70,14 +70,7 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 	}
 	definitions := contract.definitions()
 	if version < publicationMetadataVersion {
-		excludeSchemaObjects(definitions, "public_content_publication_metadata")
-		for _, category := range definitions {
-			for _, suffix := range []string{"published_at", "publisher_id", "public_publisher_name",
-				"content_publication_locales_publisher_id_fkey", "content_publication_locales_public_publisher_name_check",
-				"content_publication_locales_publisher_idx"} {
-				delete(category, "content_publication_locales."+suffix)
-			}
-		}
+		excludeTranslationMetadata(definitions)
 	}
 	if version < homeCurationVersion {
 		excludeSchemaObjects(definitions, "public_home_curation")
@@ -95,6 +88,17 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 		constants[audit] = strings.Replace(constants[audit], ", 'content.image_uploaded'::text", "", 1)
 	}
 	return checkSchemaDefinitions(ctx, tx, definitions)
+}
+
+func excludeTranslationMetadata(definitions map[string]map[string]string) {
+	excludeSchemaObjects(definitions, "public_content_publication_metadata")
+	for _, category := range definitions {
+		for _, suffix := range []string{"published_at", "publisher_id", "public_publisher_name",
+			"content_publication_locales_publisher_id_fkey", "content_publication_locales_public_publisher_name_check",
+			"content_publication_locales_publisher_idx"} {
+			delete(category, "content_publication_locales."+suffix)
+		}
+	}
 }
 
 func excludeSchemaObjects(definitions map[string]map[string]string, objects ...string) {

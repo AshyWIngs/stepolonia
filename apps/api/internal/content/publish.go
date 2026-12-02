@@ -74,6 +74,10 @@ func publicationPlan(ctx context.Context, tx *sql.Tx, state DraftState, schema T
 	if err := validateValues(schema, scopeShared, state.Shared, true); err != nil {
 		return candidate, err
 	}
+	options.PublicPublisherName, err = validatePublicPublisherName(options.PublicPublisherName, options.publisherID)
+	if err != nil {
+		return candidate, err
+	}
 	if err := mergeIntendedLocales(ctx, tx, state, schema, options, &candidate); err != nil {
 		return candidate, err
 	}
@@ -216,12 +220,16 @@ func storePublicationRelations(ctx context.Context, tx *sql.Tx, state DraftState
 	return nil
 }
 
-func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, schema TypeSchema, options PublicationOptions, candidate *publicationCandidate) error {
-	name := strings.TrimSpace(options.PublicPublisherName)
+func validatePublicPublisherName(value, publisherID string) (string, error) {
+	name := strings.TrimSpace(value)
 	if !utf8.ValidString(name) || utf8.RuneCountInString(name) > MaxPublicPublisherName || strings.ContainsFunc(name, unicode.IsControl) ||
-		(name != "" && options.publisherID == "") {
-		return problem(Validation, "invalid_public_publisher_name")
+		(name != "" && publisherID == "") {
+		return "", problem(Validation, "invalid_public_publisher_name")
 	}
+	return name, nil
+}
+
+func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, schema TypeSchema, options PublicationOptions, candidate *publicationCandidate) error {
 	seen := map[string]bool{}
 	for _, locale := range options.Locales {
 		if seen[locale] {
@@ -238,7 +246,7 @@ func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, sch
 			}
 		}
 		local.PublisherID = sql.NullString{String: options.publisherID, Valid: options.publisherID != ""}
-		local.PublicPublisherName = sql.NullString{String: name, Valid: name != ""}
+		local.PublicPublisherName = sql.NullString{String: options.PublicPublisherName, Valid: options.PublicPublisherName != ""}
 		candidate.Locales[locale] = local
 	}
 	for locale := range candidate.Locales {

@@ -15,23 +15,23 @@ import (
 
 func TestAdminPublicationMetadataHTTPSIntegration(t *testing.T) {
 	f := newPublicationFixture(t, publicationArticleType, publicationArticlesNamespace)
-	_, err := f.owner.Exec("UPDATE public.languages SET is_enabled=true WHERE code='en'")
+	_, err := f.owner.Exec("UPDATE public.languages SET is_enabled=true WHERE code=$1", "en")
 	requireNoError(t, err)
 	first := f.prepareDraft(t)
 	path := draftHTTPPrefix + f.typeKey + "/" + first
-	const englishPatch = `{"expected_version":"2","schema_no":"1","locales":{"en":{"values":{
+	const englishPatch = `{"expected_version":"5","schema_no":"1","locales":{"en":{"values":{
 		"title":{"kind":"string","value":"Community workshop"},
 		"slug":{"kind":"string","value":"community-workshop"},
 		"body":{"kind":"markdown","value":"Join the community workshop."}}}}}`
-	sendDraftPatch(t, f.server, f.author.Token, draftHTTPRequest{path, englishPatch, f.author.CSRF, http.StatusOK})
-	f.command(t, f.author, first, sharedReadyCommand, `{"expected_version":"3","schema_no":"1"}`, http.StatusOK)
-	f.command(t, f.author, first, localeReadyCommand, `{"expected_version":"4","schema_no":"1","locale":"pl"}`, http.StatusOK)
-	f.command(t, f.publisher, first, publishCommand, `{"expected_version":"5","schema_no":"1","intended_locales":["pl"],"public_publisher_name":"Dyżur redakcji"}`, http.StatusOK)
+	f.command(t, f.author, first, sharedReadyCommand, sharedReadyBody, http.StatusOK)
+	f.command(t, f.author, first, localeReadyCommand, localeReadyBody, http.StatusOK)
+	f.command(t, f.publisher, first, publishCommand, `{"expected_version":"4","schema_no":"1","intended_locales":["pl"],"public_publisher_name":"Dyżur redakcji"}`, http.StatusOK)
 	polish := readPolishPublicationMetadata(t, f)
 	if polish.PublicPublisherName != "Dyżur redakcji" || polish.PublishedAt.IsZero() {
 		t.Fatalf("incorrect public credit: %#v", polish)
 	}
 
+	sendDraftPatch(t, f.server, f.author.Token, draftHTTPRequest{path, englishPatch, f.author.CSRF, http.StatusOK})
 	f.command(t, f.author, first, localeReadyCommand, `{"expected_version":"6","schema_no":"1","locale":"en"}`, http.StatusOK)
 	var roleID string
 	requireNoError(t, f.owner.QueryRow(`SELECT m.role_id::text FROM public.user_roles m JOIN public.users u ON u.id=m.user_id
@@ -60,6 +60,12 @@ WHERE u.login_key='writer@example.test'`).Scan(&roleID))
 		t.Fatalf("incorrect private publication metadata: %s", body)
 	}
 	assertDraftListPage(t, read("?published_before="+url.QueryEscape(polish.PublishedAt.Format(time.RFC3339Nano)), http.StatusOK), nil)
+	body = read("?"+publicationWindowQuery(polish.PublishedAt, polish.PublishedAt.Add(time.Nanosecond)), http.StatusOK)
+	requireNoError(t, json.Unmarshal([]byte(body), &drafts))
+	if len(drafts.Items) != 1 || drafts.Items[0].ItemID != first {
+		t.Fatalf("fractional upper bound excluded the matching draft: %s", body)
+	}
+	assertDraftListPage(t, read("?"+publicationWindowQuery(polish.PublishedAt.Add(time.Nanosecond), polish.PublishedAt.Add(time.Microsecond)), http.StatusOK), nil)
 	read("?published_from=invalid", http.StatusBadRequest)
 	verifyPublicPublicationOrder(t, f, first, polish.PublishedAt)
 }
@@ -95,13 +101,20 @@ func verifyPublicPublicationOrder(t *testing.T, f publicationFixture, first stri
 	if len(next.Items) != 1 || next.Items[0].ItemID != second || len(newest.Items) != 1 || newest.Items[0].ItemID != second {
 		t.Fatal("timestamp sort and pagination disagree")
 	}
-	window := "published_from=" + url.QueryEscape(publishedAt.Format(time.RFC3339Nano)) +
-		"&published_before=" + url.QueryEscape(next.Items[0].PublishedAt.Format(time.RFC3339Nano))
-	bounded := read(window, http.StatusOK)
+	bounded := read(publicationWindowQuery(publishedAt, next.Items[0].PublishedAt), http.StatusOK)
 	if len(bounded.Items) != 1 || bounded.Items[0].ItemID != first {
 		t.Fatal("publication window did not apply its exact bounds")
 	}
 	read("published_from=2026-12-01T10%3A00%3A00%2C5Z", http.StatusBadRequest)
+	exclusive := read(publicationWindowQuery(publishedAt, publishedAt.Add(time.Nanosecond)), http.StatusOK)
+	empty := read(publicationWindowQuery(publishedAt.Add(time.Nanosecond), publishedAt.Add(time.Microsecond)), http.StatusOK)
+	if len(exclusive.Items) != 1 || exclusive.Items[0].ItemID != first || len(empty.Items) != 0 {
+		t.Fatal("sub-microsecond publication bounds changed the filter membership")
+	}
+}
+
+func publicationWindowQuery(from, before time.Time) string {
+	return url.Values{"published_from": {from.Format(time.RFC3339Nano)}, "published_before": {before.Format(time.RFC3339Nano)}}.Encode()
 }
 
 func readPolishPublicationMetadata(t *testing.T, f publicationFixture) content.PublicItem {

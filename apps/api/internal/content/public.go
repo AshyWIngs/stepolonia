@@ -123,12 +123,13 @@ const publicItemMetadataJoin = ` JOIN public.public_content_publication_metadata
  ON m.publication_id=i.publication_id AND m.language_code=i.language_code`
 
 func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language string, limit, offset int, window publication.Window) ([]PublicItem, error) {
+	from, before := window.SQLBounds()
 	rows, err := tx.QueryContext(ctx, `SELECT `+publicItemColumns+`
  FROM public.public_content_items i`+publicItemMetadataJoin+` WHERE i.type_key=$1 AND i.language_code=$2
  AND ($5::timestamptz IS NULL OR m.published_at >= $5)
  AND ($6::timestamptz IS NULL OR m.published_at < $6)
  ORDER BY CASE WHEN $7 THEN m.published_at END ASC, m.published_at DESC, i.item_id DESC LIMIT $3 OFFSET $4`,
-		typeKey, language, limit, offset, window.From, window.Before, window.Sort == publication.Oldest)
+		typeKey, language, limit, offset, from, before, window.Sort == publication.Oldest)
 	if err != nil {
 		return nil, databaseError(err)
 	}

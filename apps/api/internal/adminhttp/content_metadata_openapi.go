@@ -43,7 +43,7 @@ func addContentMetadataSchemas(schemas map[string]*huma.Schema) {
 			"actions":             responseDTOSchema("Permissions for the draft controls. Write commands always recheck authorization.", content.DraftActions{Ready: true}),
 			"published": {Type: huma.TypeArray, Items: responseDTOSchema("A language, link, timestamp and optional private account for a current publication.", content.DraftPublishedTranslation{
 				PublicTranslation: content.PublicTranslation{Language: "pl", Slug: "warsztaty", CanonicalURL: "/pl/articles/warsztaty"},
-				DraftPublication:  identity.DraftPublication{PublishedAt: time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC), PublisherLogin: "editor"},
+				DraftPublication:  identity.DraftPublication{PublishedAt: time.Date(2026, 12, 2, 12, 0, 0, 0, time.UTC), PublisherLogin: "wydawca"},
 			})},
 			"ready_locales": {Type: huma.TypeArray, Items: stringSchema("Language code with current readiness."), Description: "Enabled locales approved for the draft's current sequences, schema and language generation."},
 			"home_curation_locks": {

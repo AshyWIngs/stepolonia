@@ -73,22 +73,28 @@ func parseDraftListQuery(raw string) (identity.DraftListQuery, error) {
 		}
 		query.ItemID = ids[0]
 	}
-	for _, key := range []string{publication.FromQuery, publication.BeforeQuery, publication.SortQuery} {
-		if entries, ok := values[key]; ok && (query.ItemID != "" || len(entries) != 1 || entries[0] == "") {
-			return query, identity.ErrValidation
-		}
-	}
-	query.Publication, err = publication.ParseWindow(values.Get(publication.FromQuery), values.Get(publication.BeforeQuery), values.Get(publication.SortQuery))
+	query.Publication, err = extractDraftPublicationWindow(values, query.ItemID != "")
 	if err != nil {
 		return query, identity.ErrValidation
 	}
 	values.Del(draftTitleQuery)
 	values.Del(itemIDField)
-	values.Del(publication.FromQuery)
-	values.Del(publication.BeforeQuery)
-	values.Del(publication.SortQuery)
 	query.Limit, query.Offset, err = boundedPage(values.Encode(), identity.DefaultDraftPageLimit, identity.MaxDraftPageLimit, identity.MaxDraftPageOffset)
 	return query, err
+}
+
+func extractDraftPublicationWindow(values url.Values, lookup bool) (publication.Window, error) {
+	keys := []string{publication.FromQuery, publication.BeforeQuery, publication.SortQuery}
+	for _, key := range keys {
+		if entries, ok := values[key]; ok && (lookup || len(entries) != 1 || entries[0] == "") {
+			return publication.Window{}, identity.ErrValidation
+		}
+	}
+	result, err := publication.ParseWindow(values.Get(publication.FromQuery), values.Get(publication.BeforeQuery), values.Get(publication.SortQuery))
+	for _, key := range keys {
+		values.Del(key)
+	}
+	return result, err
 }
 
 func draftListSchemas() map[string]*huma.Schema {
@@ -112,7 +118,7 @@ func draftListSchemas() map[string]*huma.Schema {
 			Type: huma.TypeObject, MaxProperties: intPointer(content.MaxDraftLocales),
 			Description: "Current published translations keyed by language. Only the private drafting API includes the publisher account.",
 			AdditionalProperties: closedObjectSchema("Publication time and known publisher account of one visible translation.", map[string]*huma.Schema{
-				"published_at":    {Type: huma.TypeString, Format: "date-time", Description: "Timestamp of the translation or its legacy snapshot."},
+				"published_at":    {Type: huma.TypeString, Format: dateTimeFormat, Description: "Timestamp of the translation or its legacy snapshot."},
 				"publisher_login": {Type: huma.TypeString, Description: "Installation account that published this translation. Omitted for older releases without publisher metadata."},
 			}, []string{"published_at"}, nil),
 		},

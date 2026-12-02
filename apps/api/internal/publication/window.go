@@ -28,6 +28,23 @@ func (w Window) Valid() bool {
 		(w.From == nil || w.Before == nil || w.From.Before(*w.Before))
 }
 
+// SQLBounds preserves both comparisons against PostgreSQL microsecond timestamps.
+// Rounding either inclusive lower bound or exclusive upper bound down changes membership.
+func (w Window) SQLBounds() (from, before *time.Time) {
+	return ceilMicrosecond(w.From), ceilMicrosecond(w.Before)
+}
+
+func ceilMicrosecond(value *time.Time) *time.Time {
+	if value == nil {
+		return nil
+	}
+	rounded := value.Truncate(time.Microsecond)
+	if rounded.Before(*value) {
+		rounded = rounded.Add(time.Microsecond)
+	}
+	return &rounded
+}
+
 func ParseWindow(from, before, order string) (Window, error) {
 	result := Window{Sort: order}
 	for _, bound := range []struct {

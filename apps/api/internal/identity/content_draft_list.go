@@ -172,9 +172,10 @@ const draftPageQuery = `WITH page AS NOT MATERIALIZED (
  OFFSET CASE WHEN $17 THEN $5::integer ELSE 0 END`
 
 func readDraftPage(ctx context.Context, tx *sql.Tx, userID string, scope draftPageScope, query DraftListQuery, presentation DraftListPresentation) (DraftPage, error) {
+	from, before := query.Publication.SQLBounds()
 	rows, err := tx.QueryContext(ctx, draftPageQuery, scope.typeID, scope.anyItem, userID, query.Limit+1, query.Offset, OpContentRead,
 		presentation.RendererNamespaces, presentation.TitleKey, presentation.MaxLocales, MaxDraftSummaryTitleChars, query.Title, query.ItemID,
-		query.Publication.From, query.Publication.Before, query.Publication.Sort == publication.Newest, query.Publication.Sort == publication.Oldest,
+		from, before, query.Publication.Sort == publication.Newest, query.Publication.Sort == publication.Oldest,
 		query.Title != "" || query.Publication != (publication.Window{}))
 	if err != nil {
 		return DraftPage{}, err
