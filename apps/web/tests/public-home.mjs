@@ -25,20 +25,23 @@ export async function checkPublicHome(base, documentResponse) {
 
 export async function checkPublicationFilterFocus(page, base) {
   const path = `${base}/fr/articles`
+  const waitForResults = () => page.waitForFunction(() => document.activeElement?.matches('h1[tabindex="-1"]'))
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(path)
   const start = page.locator('input[type="datetime-local"]').first()
   await start.fill('2026-07-01T00:15')
   await page.getByRole('button', { name: 'Fixture ru publication_filter', exact: true }).press('Enter')
   await page.waitForURL(url => url.searchParams.get('published_from') === '2026-06-30T22:15:00.000Z')
+  await waitForResults()
   await page.waitForFunction(() => document.querySelector('input[type="datetime-local"]')?.value === '2026-07-01T00:15')
   await page.getByRole('button', { name: 'Fixture ru publication_reset', exact: true }).press('Enter')
   await page.waitForURL(path)
+  await waitForResults()
   await page.getByRole('combobox', { name: 'Fixture ru publication_sort', exact: true }).selectOption('oldest')
   await page.getByRole('button', { name: 'Fixture ru publication_filter', exact: true }).press('Enter')
   await page.waitForURL(`${path}?publication_order=oldest`)
-  await page.waitForFunction(() => document.activeElement?.matches('h1[tabindex="-1"]'))
+  await waitForResults()
   await page.getByRole('button', { name: 'Fixture ru publication_reset', exact: true }).press('Enter')
   await page.waitForURL(path)
-  await page.waitForFunction(() => document.activeElement?.matches('h1[tabindex="-1"]'))
+  await waitForResults()
 }

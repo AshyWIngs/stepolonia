@@ -81,7 +81,7 @@ useHead(() => ({
     <PublicSiteHeader :namespace="namespace" :languages="data.languages" :current="data.language" :current-path="listPath" />
     <ContentCollectionNav :namespace="namespace" :language="data.language.code" />
     <h1 ref="heading" tabindex="-1">{{ t(contentCollectionTitle(namespace)) }}</h1>
-    <PublicationFilterForm v-if="data.publicationDateEnabled" :value="filters" :translate="t" @apply="applyFilters" />
+    <PublicationFilterForm v-if="data.publicationDateEnabled" :value="filters" :translate="t" :disabled="focusAfterFilter !== null" @apply="applyFilters" />
     <p v-if="data.staleDateFilters"><NuxtLink :to="collectionPath">{{ t('publication_reset') }}</NuxtLink></p>
     <ul v-else-if="data.items.length" class="article-list" :lang="data.language.code" :dir="data.language.direction">
       <li v-for="article in data.items" :key="article.item_id">
