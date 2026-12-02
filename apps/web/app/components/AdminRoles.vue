@@ -30,7 +30,7 @@ const listedCollectionNames = computed(() => collectionChoiceNames(
 ))
 const selected = ref<AccessRole>()
 
-function displayRole(role: AccessRole) {
+function preferredRoleName(role: AccessRole) {
   const collection = role.generated_collection_role && ownValue(role.collections, role.generated_collection_role)
   if (!collection || ownValue(role.display_names, props.uiLanguage)) {
     return roleDisplayName(role, props.uiLanguage, roles.value)
@@ -38,6 +38,20 @@ function displayRole(role: AccessRole) {
   const fragment = role.id.slice(0, 8)
   const duplicate = roles.value.some(peer => peer.id !== role.id && peer.id.startsWith(fragment))
   return `${listedCollectionNames.value.get(collection.type_key) ?? collectionDisplayName(collection, props.uiLanguage, props.translate)} · ${duplicate ? role.id : fragment}`
+}
+
+const listedRoleNames = computed(() => {
+  const names = new Map(roles.value.map(role => [role.id, preferredRoleName(role)]))
+  const counts = new Map<string, number>()
+  for (const name of names.values()) counts.set(name, (counts.get(name) ?? 0) + 1)
+  for (const [id, name] of names) {
+    if ((counts.get(name) ?? 0) > 1) names.set(id, `${name} · ${id}`)
+  }
+  return names
+})
+
+function displayRole(role: AccessRole) {
+  return listedRoleNames.value.get(role.id) ?? preferredRoleName(role)
 }
 
 const next = ref<number | null>(null)
