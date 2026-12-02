@@ -9,8 +9,8 @@ SQL_MIGRATIONS = apps/api/internal/database/migrations
 .PHONY: help swagger-assets-check setup up down config build docker-check test smoke lifecycle isolation e2e migrate import-languages db-test publishing-test auth-test browser-dependencies resource-test sdk sdk-check lint lint-go lint-python lint-web duplicates image-audit verify check-go check-python check-web check-db api-checks web-checks python-tests lint-sql ci-config ci-build ci-service-checks ci-db-test ci-publishing-test ci-image-audit python-version-check
 
 help:
-	@printf '%s\n' 'make up SITE=example.test   Start the selected installation' \
-	  'make verify                Run the full local checks and image audit' \
+	@printf '%s\n' 'make up SITE=example.test   Prepare, build and start the selected installation' \
+	  'make verify                Run the project verification gate and image audit' \
 	  'See the command table in README.md for setup, shutdown and individual checks.'
 
 setup:

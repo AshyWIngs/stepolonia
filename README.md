@@ -132,7 +132,8 @@ The bootstrap container initializes the Alpine/musl PostgreSQL 18.7 cluster. The
 | Command | Checks |
 |---|---|
 | `make setup` / `make config` | Create missing local configuration and secrets / run setup and silently validate Compose |
-| `make up` / `make down` | Start / stop the installation and preserve its volume |
+| `make up` | Prepare missing local configuration, build images and start the selected installation |
+| `make down` | Stop and remove its containers and network. Keep its database volume |
 | `make build` | Build images |
 | `make lint` / `make duplicates` | Static checks / duplication scan |
 | `make sdk` / `make sdk-check` | Regenerate / verify OpenAPI and TypeScript |
@@ -145,7 +146,7 @@ The bootstrap container initializes the Alpine/musl PostgreSQL 18.7 cluster. The
 | `make isolation` | Separate installation and PostgreSQL dump/restore |
 | `make resource-test` | Single-installation resource measurements |
 | `make image-audit` | Run lint, build the images, then scan them with Grype for High or Critical findings |
-| `make verify` | Full local verification |
+| `make verify` | Run lint, config, tests, builds, database and browser checks, and the image audit. Smoke, lifecycle, isolation and resource checks run separately |
 
 Pass `SITE=...` to select an installation. `make lifecycle` temporarily stops the selected stack. `make isolation` cleans up the resources it creates. Docker Compose `down --volumes` deletes managed volumes and their data.
 
