@@ -244,9 +244,16 @@ func roleRecipients(ctx context.Context, tx *sql.Tx, role string) ([]string, err
 	return out, rows.Err()
 }
 
-func recipientsWithinEnvelope(actor []accessGrant, snapshot accessSnapshot, recipients []string) bool {
+func recipientsWithinEnvelope(actor []accessGrant, snapshot accessSnapshot, recipients []string, known map[string]bool) bool {
 	for _, user := range recipients {
-		if !withinEnvelope(actor, snapshot[user].latent) {
+		allowed, checked := known[user]
+		if !checked {
+			allowed = withinEnvelope(actor, snapshot[user].latent)
+			if known != nil {
+				known[user] = allowed
+			}
+		}
+		if !allowed {
 			return false
 		}
 	}

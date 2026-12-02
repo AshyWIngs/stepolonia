@@ -27,7 +27,8 @@ func roleDirectoryActions(ctx context.Context, tx *sql.Tx, user string, roles []
 		return out, nil
 	}
 
-	policies, err := boundedRolePolicies(ctx, tx)
+	// ListRoles checked the access caps before loading the page.
+	policies, err := loadRolePolicies(ctx, tx)
 	if err != nil {
 		return out, err
 	}
@@ -36,8 +37,9 @@ func roleDirectoryActions(ctx context.Context, tx *sql.Tx, user string, roles []
 		return out, err
 	}
 	actor := snapshot[user].active
+	knownRecipients := make(map[string]bool)
 	for _, role := range roles {
-		recipients, err := roleMutationRecipients(ctx, tx, snapshot, actor, policies[role.ID], role.ID)
+		recipients, err := roleMutationRecipients(ctx, tx, snapshot, actor, policies[role.ID], role.ID, knownRecipients)
 		if errors.Is(err, ErrNotFound) {
 			continue
 		}
@@ -89,9 +91,13 @@ func roleCommands(role Role, permissions map[string]bool, canEnable bool) []stri
 		}
 	}
 	for _, command := range roleStateCommands {
-		if command.state == role.State && permissions[command.permission] && (command.permission != opRolesEnable || canEnable) {
-			commands = append(commands, command.name)
+		if command.state != role.State || !permissions[command.permission] {
+			continue
 		}
+		if command.permission == opRolesEnable && !canEnable || command.permission == opRolesDelete && len(role.Grants) != 0 {
+			continue
+		}
+		commands = append(commands, command.name)
 	}
 	return commands
 }

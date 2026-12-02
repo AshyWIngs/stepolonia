@@ -366,7 +366,7 @@ func prepareRoleMutation(ctx context.Context, tx *sql.Tx, x Session, id string, 
 		return plan, err
 	}
 	actor := plan.before[x.user].active
-	plan.recipients, err = roleMutationRecipients(ctx, tx, plan.before, actor, plan.policies[plan.role.ID], id)
+	plan.recipients, err = roleMutationRecipients(ctx, tx, plan.before, actor, plan.policies[plan.role.ID], id, nil)
 	if err != nil {
 		return plan, err
 	}
@@ -379,7 +379,7 @@ func prepareRoleMutation(ctx context.Context, tx *sql.Tx, x Session, id string, 
 	return plan, nil
 }
 
-func roleMutationRecipients(ctx context.Context, tx *sql.Tx, snapshot accessSnapshot, actor, policy []accessGrant, id string) ([]string, error) {
+func roleMutationRecipients(ctx context.Context, tx *sql.Tx, snapshot accessSnapshot, actor, policy []accessGrant, id string, knownRecipients map[string]bool) ([]string, error) {
 	if !withinEnvelope(actor, policy) {
 		return nil, ErrNotFound
 	}
@@ -387,7 +387,7 @@ func roleMutationRecipients(ctx context.Context, tx *sql.Tx, snapshot accessSnap
 	if err != nil {
 		return nil, err
 	}
-	if !recipientsWithinEnvelope(actor, snapshot, recipients) {
+	if !recipientsWithinEnvelope(actor, snapshot, recipients, knownRecipients) {
 		return nil, ErrNotFound
 	}
 	return recipients, nil
@@ -418,7 +418,7 @@ func (s *AuthService) applyRoleEdit(ctx context.Context, tx *sql.Tx, x Session, 
 	if err != nil {
 		return Role{}, err
 	}
-	if !recipientsWithinEnvelope(plan.before[x.user].active, after, plan.recipients) || !ownAccessDoesNotGrow(plan.before[x.user], after[x.user]) {
+	if !recipientsWithinEnvelope(plan.before[x.user].active, after, plan.recipients, nil) || !ownAccessDoesNotGrow(plan.before[x.user], after[x.user]) {
 		return Role{}, ErrPermissionDenied
 	}
 	if err = s.requireAccessAdmin(ctx, tx, after); err != nil {
