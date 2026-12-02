@@ -37,6 +37,7 @@ func SecondArticle() content.PublicItem {
 		TypeKey: article.TypeKey, SchemaNo: article.SchemaNo,
 		PublicationID: "99999999-9999-4999-8999-999999999999",
 		PublishedAt:   time.Date(2026, 11, 30, 15, 0, 0, 0, time.UTC),
+		Author:        &content.PublicAuthor{},
 		Language:      article.Language, Slug: "community-news",
 		Shared: map[string]content.PublicFieldValue{}, Relations: []content.PublicRelation{},
 	}, articleRouteNamespace, "Aktualności społeczności", "Przeczytaj najnowsze wiadomości z naszej społeczności.")
@@ -50,6 +51,7 @@ func Event() content.PublicItem {
 		TypeKey: "event", SchemaNo: article.SchemaNo,
 		PublicationID: "55555555-5555-4555-8555-555555555555",
 		PublishedAt:   time.Date(2026, 12, 1, 13, 0, 0, 0, time.UTC),
+		Author:        &content.PublicAuthor{},
 		Language:      article.Language, Slug: "community-meetup",
 		Shared: map[string]content.PublicFieldValue{
 			eventFeaturedField: {Kind: "boolean", Value: json.RawMessage(`true`)},

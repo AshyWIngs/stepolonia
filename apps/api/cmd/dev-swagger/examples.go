@@ -33,7 +33,7 @@ func publishExamples(ctx context.Context, db *sql.DB, token string) error {
 	if !empty {
 		return errors.New("the collection already contains content")
 	}
-	if _, err = tx.ExecContext(ctx, `UPDATE public.languages SET is_enabled=true WHERE code IN (SELECT language_code FROM public.initial_ui_messages)`); err != nil {
+	if err = seedSite(ctx, tx); err != nil {
 		return err
 	}
 	article, event := apiexamples.Article(), apiexamples.Event()
@@ -65,9 +65,6 @@ func publishExamples(ctx context.Context, db *sql.DB, token string) error {
 		return err
 	}
 	if _, err = tx.ExecContext(ctx, `INSERT INTO public.content_routes(namespace,locale_code,slug,type_id,item_id) VALUES($1,$2,'welcome-old',$3,$4)`, articleNamespace, article.Language, articleType, article.ItemID); err != nil {
-		return err
-	}
-	if err = seedSite(ctx, tx); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -134,7 +131,7 @@ func insertPublication(ctx context.Context, tx *sql.Tx, fixture publicationFixtu
 	}
 
 	var authorID *string
-	if item.Author != nil {
+	if item.Author != nil && item.Author.ProfileID != "" {
 		var id string
 		if err = tx.QueryRowContext(ctx, `INSERT INTO public.users (id,profile_id,login_key)
  VALUES (gen_random_uuid(),$1,$2) RETURNING id::text`, item.Author.ProfileID, item.Author.Login).Scan(&id); err != nil {
@@ -151,7 +148,7 @@ func insertPublication(ctx context.Context, tx *sql.Tx, fixture publicationFixtu
 	if _, err = tx.ExecContext(ctx, `INSERT INTO public.content_routes(namespace,locale_code,slug,type_id,item_id) VALUES($1,$2,$3,$4,$5)`, fixture.namespace, item.Language, item.Slug, fixture.typeID, item.ItemID); err != nil {
 		return err
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO public.content_publication_locales(publication_id,item_id,locale_code,scalar_values,locale_generation,slug,published_at,show_author) SELECT $1,$2,$3,$4,generation,$5,$6,$7 FROM public.languages WHERE code=$3`, item.PublicationID, item.ItemID, item.Language, localized, item.Slug, item.PublishedAt, item.Author != nil)
+	_, err = tx.ExecContext(ctx, `INSERT INTO public.content_publication_locales(publication_id,item_id,locale_code,scalar_values,locale_generation,slug,published_at,show_author) SELECT $1,$2,$3,$4,generation,$5,$6,$7 FROM public.languages WHERE code=$3`, item.PublicationID, item.ItemID, item.Language, localized, item.Slug, item.PublishedAt, authorID != nil)
 	return err
 }
 
@@ -164,7 +161,9 @@ func scalarJSON(values map[string]content.PublicFieldValue) ([]byte, error) {
 }
 
 func seedSite(ctx context.Context, tx *sql.Tx) error {
-	// The site service enforces the actual atomic publication and complete catalog rules.
+	if _, err := tx.ExecContext(ctx, `UPDATE public.languages SET is_enabled=true WHERE code IN (SELECT language_code FROM public.initial_ui_messages)`); err != nil {
+		return err
+	}
 	var version int64
 	if err := tx.QueryRowContext(ctx, `SELECT version FROM public.site_state WHERE singleton`).Scan(&version); err != nil {
 		return err
@@ -173,9 +172,7 @@ func seedSite(ctx context.Context, tx *sql.Tx) error {
 	if err != nil {
 		return err
 	}
-	settings := apiexamples.PortalSettings()
-	settings.Accent = draft.Settings.Accent
-	draft.Settings = settings
+	draft.Settings = apiexamples.PortalSettings()
 	version, err = siteconfig.SaveDraftTx(ctx, tx, version, draft)
 	if err != nil {
 		return err

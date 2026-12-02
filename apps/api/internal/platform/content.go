@@ -37,13 +37,13 @@ type contentListInput struct {
 	Language         string `query:"language" required:"true" doc:"Required BCP 47 content language, normalized by the server. No content fallback is performed." example:"pl"`
 	Limit            int    `query:"limit" default:"20" minimum:"1" maximum:"100" doc:"Maximum number of items returned. Defaults to 20." example:"20"`
 	Offset           int    `query:"offset" default:"0" minimum:"0" maximum:"10000" doc:"Number of ordered items to skip. Follow next_offset for subsequent pages. Defaults to zero." example:"0"`
-	PublishedFrom    string `query:"published_from" doc:"Inclusive publication timestamp in RFC 3339 with a UTC offset." example:"2026-12-01T00:00:00Z"`
+	PublishedFrom    string `query:"published_from" doc:"Inclusive publication timestamp in RFC 3339 with a UTC offset." example:"2026-11-30T00:00:00Z"`
 	PublishedBefore  string `query:"published_before" doc:"Exclusive publication timestamp in RFC 3339 with a UTC offset." example:"2026-12-03T00:00:00Z"`
 	PublicationOrder string `query:"publication_order" doc:"newest (the default) or oldest." example:"newest"`
 }
 type contentInput struct {
 	TypeKey  string `path:"type_key" doc:"Public Registry collection key. Unknown or non-public collections return 404." example:"article"`
-	Slug     string `path:"slug" doc:"Current or historical slug in the requested language, at most 200 characters. Historical slugs return a canonical redirect."`
+	Slug     string `path:"slug" doc:"Current or historical slug in the requested language, at most 200 characters. Historical slugs return a canonical redirect." example:"welcome-to-stepolonia"`
 	Language string `query:"language" required:"true" doc:"Required BCP 47 content language. The exact published translation is resolved, with no fallback." example:"pl"`
 }
 type languagesOutput struct {
@@ -228,8 +228,8 @@ func contentResponses(api huma.API, list bool) map[string]*huma.Response {
 		event.FieldLabels = nil
 		next := 1
 		examples = map[string]*huma.Example{
-			"page":           {Summary: "First page with limit=1 and another item available", Value: content.PublicPage{PublicationDateEnabled: true, Items: []content.PublicItem{apiexamples.SecondArticle()}, NextOffset: &next}},
-			"last":           {Summary: "Final page with next_offset null", Value: content.PublicPage{PublicationDateEnabled: true, Items: []content.PublicItem{article}}},
+			"page":           {Summary: "First page with limit=1 and another item available", Value: content.PublicPage{PublicationDateEnabled: true, Items: []content.PublicItem{article}, NextOffset: &next}},
+			"last":           {Summary: "Final page with next_offset null", Value: content.PublicPage{PublicationDateEnabled: true, Items: []content.PublicItem{apiexamples.SecondArticle()}}},
 			emptyExampleName: {Summary: "Empty published collection", Value: content.PublicPage{PublicationDateEnabled: true, Items: []content.PublicItem{}}},
 			"events":         {Summary: "Event collection with a public relation to an Article", Value: content.PublicPage{PublicationDateEnabled: true, Items: []content.PublicItem{event}}},
 		}
