@@ -35,9 +35,7 @@ func hasBoundRoleCapacity(ctx context.Context, tx *sql.Tx, user string) (bool, e
 }
 
 func readCollectionAccessOptions(ctx context.Context, tx *sql.Tx, user string) (CollectionAccessOptions, error) {
-	const activeUserGrants = roleGrantProjection + ` JOIN public.roles r ON r.id=g.role_id AND r.state='active'
- JOIN public.user_roles m ON m.role_id=r.id WHERE m.user_id=$1`
-	grants, err := readRoleGrants(tx.QueryContext(ctx, activeUserGrants, user))
+	grants, err := queryActiveUserGrants(ctx, tx, user)
 	if err != nil {
 		return CollectionAccessOptions{}, err
 	}

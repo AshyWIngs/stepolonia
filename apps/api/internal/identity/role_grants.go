@@ -138,18 +138,28 @@ func validateGrantReferences(ctx context.Context, tx *sql.Tx, g RoleGrant) error
 	return nil
 }
 
-const roleGrantProjection = `SELECT g.operation,g.scope,COALESCE(g.type_id::text,''),COALESCE(t.key,''),COALESCE(t.display_name,''),COALESCE(t.display_names,'{}'),
+const roleGrantsQuery = `WITH selected_roles(role_id) AS (
+ SELECT $1::uuid WHERE $1::uuid IS NOT NULL AND $2::uuid IS NULL
+ UNION ALL
+ SELECT m.role_id FROM public.user_roles m JOIN public.roles r ON r.id=m.role_id AND r.state='active'
+ WHERE $1::uuid IS NULL AND m.user_id=$2::uuid
+)
+ SELECT g.operation,g.scope,COALESCE(g.type_id::text,''),COALESCE(t.key,''),COALESCE(t.display_name,''),COALESCE(t.display_names,'{}'),
  COALESCE(g.object_scope,''),g.can_delegate,COALESCE(g.target_scope,''),COALESCE(g.object_ceiling,''),
  g.may_delegate_content,array_to_json(g.delegate_operations)::text,
  COALESCE((SELECT json_object_agg(f.field_id::text,cf.key)::text
  FROM public.grant_fields f JOIN public.content_fields cf ON cf.type_id=f.type_id AND cf.field_id=f.field_id
  WHERE f.grant_id=g.id),'{}')
- FROM public.role_grants g LEFT JOIN public.content_types t ON t.id=g.type_id
-`
+ FROM selected_roles s JOIN public.role_grants g ON g.role_id=s.role_id
+ LEFT JOIN public.content_types t ON t.id=g.type_id
+ ORDER BY g.operation,g.type_id,g.object_scope,g.id`
 
-func queryRoleGrants(ctx context.Context, tx *sql.Tx, role string) ([]RoleGrant, error) {
-	const grantsByRole = roleGrantProjection + ` WHERE g.role_id=$1 ORDER BY g.operation,g.type_id,g.object_scope,g.id`
-	return readRoleGrants(tx.QueryContext(ctx, grantsByRole, role))
+func queryRoleGrants(ctx context.Context, tx *sql.Tx, roleID string) ([]RoleGrant, error) {
+	return readRoleGrants(tx.QueryContext(ctx, roleGrantsQuery, roleID, nil))
+}
+
+func queryActiveUserGrants(ctx context.Context, tx *sql.Tx, userID string) ([]RoleGrant, error) {
+	return readRoleGrants(tx.QueryContext(ctx, roleGrantsQuery, nil, userID))
 }
 
 func readRoleGrants(rows *sql.Rows, err error) ([]RoleGrant, error) {
