@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { components } from '@stepolonia/sdk'
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import '~/features/content-registry/registry-editor.css'
 import RegistryCollectionAvailability from '~/features/content-registry/RegistryCollectionAvailability.vue'
 import RegistryCollectionNames from '~/features/content-registry/RegistryCollectionNames.vue'
-import { changedLocales } from '~/features/content-registry/registry-localized-text'
+import { changedLocales, collectionNameError } from '~/features/content-registry/registry-localized-text'
 import { useRegistryNames } from '~/features/content-registry/useRegistryNames'
 import RegistryPublicationFields from '~/features/content-registry/RegistryPublicationFields.vue'
 import RegistryFieldEditor from '~/features/content-registry/RegistryFieldEditor.vue'
@@ -58,6 +58,8 @@ let creationSuffix: string | undefined
 const collection = ref<ManagedCollection>()
 const collectionChooser = ref<HTMLSelectElement>()
 const collectionNameInput = ref<HTMLInputElement>()
+const newNameError = computed(() => collectionNameError(newName.value))
+watchEffect(() => collectionNameInput.value?.setCustomValidity(newNameError.value ? props.translate(newNameError.value) : ''))
 const form = ref<HTMLFormElement>()
 const addButton = ref<HTMLButtonElement>()
 const publicationFields = ref<PublicationFieldSettings>()
@@ -94,6 +96,7 @@ const {
 const available = computed(() => props.renderers.filter(item => item.available))
 const renderer = computed(() => available.value.find(item => item.type_key === selected.value))
 const isCustom = computed(() => !props.collectionKey && !renderer.value?.type_key)
+const invalidNewName = computed(() => isCustom.value && (!newName.value.trim() || Boolean(newNameError.value)))
 const canEdit = computed(() => rows.value.length > 0 && (collection.value
   ? collection.value.enabled
   : !props.collectionKey && Boolean(renderer.value)))
@@ -157,9 +160,9 @@ function showError(error: unknown, domain: Domain) {
   else if (error.status === 409) {
     const state = { icon: iconConflict, names: namesConflict, fields: conflict }[domain]
     state.value = isRegistryConflict(error.code)
-    message.value = registryConflictMessage(state.value)
+    message.value = registryConflictMessage(state.value, domain)
   }
-  else if (error.status === 400) message.value = 'admin.registry_invalid'
+  else if (error.status === 400) message.value = invalidRequestMessage(domain)
   else message.value = unavailable
 }
 
@@ -167,8 +170,12 @@ function isRegistryConflict(code?: string) {
   return code === 'version_conflict' || code === 'collection_exists'
 }
 
-function registryConflictMessage(conflicted: boolean) {
-  return conflicted ? 'admin.registry_conflict' : 'admin.registry_invalid'
+function registryConflictMessage(conflicted: boolean, domain: Domain) {
+  return conflicted ? 'admin.registry_conflict' : invalidRequestMessage(domain)
+}
+
+function invalidRequestMessage(domain: Domain) {
+  return domain === 'names' ? 'admin.registry_names_invalid' : 'admin.registry_invalid'
 }
 
 async function run(work: () => Promise<void>, { write = false, domain = 'fields' }: { write?: boolean, domain?: Domain } = {}) {
@@ -367,7 +374,7 @@ function removeField(id: number) {
 async function save() {
   const wasPresent = collection.value
   if (!canEdit.value || conflict.value || limited.value || (wasPresent ? !fieldsDirty.value && !publicationDirty.value : iconInvalid.value)) return
-  if (!wasPresent && isCustom.value && !newName.value.trim()) {
+  if (!wasPresent && invalidNewName.value) {
     await returnToFields()
     await nextTick(() => collectionNameInput.value?.reportValidity())
     return
@@ -514,7 +521,10 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="isCustom" class="builder-control">
           <label for="registry-collection-name">{{ translate('admin.registry_collection_name') }}</label>
-          <input id="registry-collection-name" ref="collectionNameInput" v-model.trim="newName" required form="registry-fields" maxlength="120" dir="auto" :readonly="busy">
+          <input
+            id="registry-collection-name" ref="collectionNameInput" v-model.trim="newName" required form="registry-fields" dir="auto" :readonly="busy"
+            :aria-invalid="Boolean(newNameError) || undefined" :aria-errormessage="newNameError ? 'registry-create-name-error' : undefined">
+          <p v-if="newNameError" id="registry-create-name-error" role="alert">{{ translate(newNameError) }}</p>
         </div>
       </div>
       <p v-if="!collection && !selectedField" class="builder-hint">{{ translate('admin.registry_create_help') }}</p>

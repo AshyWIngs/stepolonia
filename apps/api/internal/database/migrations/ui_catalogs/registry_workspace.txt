@@ -153,3 +153,21 @@ Granting access to a relation also requires permission to read its target collec
 Nadanie dostępu do relacji wymaga też uprawnienia do odczytu kolekcji docelowej. Odznacz tę opcję, aby zapisać definicję bez nadawania dostępu.
 Чтобы выдать доступ к связи, требуется право чтения целевой коллекции. Снимите флажок, чтобы сохранить определение без выдачи прав.
 Байланысқа рұқсат беру үшін мақсатты жинақты оқу құқығы да қажет. Рұқсат бермей анықтаманы сақтау үшін құсбелгіні алып тастаңыз.
+
+admin.registry_name_controls
+Remove tabs and other control characters from the name.
+Usuń z nazwy tabulatory i inne znaki sterujące.
+Уберите из названия табуляцию и другие управляющие символы.
+Атаудан табуляция мен басқа басқару таңбаларын алып тастаңыз.
+
+admin.registry_name_length
+Use a name of up to 120 characters.
+Nazwa może zawierać do 120 znaków.
+Название может содержать до 120 символов.
+Атау 120 таңбадан аспауы керек.
+
+admin.registry_names_invalid
+Check the default collection name and its translations, then save again.
+Sprawdź domyślną nazwę kolekcji i jej tłumaczenia, a następnie zapisz ponownie.
+Проверьте основное название коллекции и его переводы, затем повторите сохранение.
+Жинақтың негізгі атауы мен аудармаларын тексеріп, қайта сақтаңыз.

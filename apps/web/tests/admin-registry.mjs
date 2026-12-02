@@ -207,6 +207,9 @@ export async function verifyCustomCollection(page, context) {
   const name = 'Community notices'
   const svg = '<svg xmlns="http://w3.org" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>'
   const created = await createNamedCollection(page, name, async () => {
+    const nameInput = page.getByLabel('Collection name', { exact: true })
+    await verifyNameCharacters(nameInput)
+    await nameInput.fill(name)
     await openIcon(page)
     await page.getByLabel('Collection icon (SVG)', { exact: true }).fill(svg)
     await backFromSetting(page)
@@ -261,6 +264,15 @@ export async function verifyCustomCollection(page, context) {
   await verifyCollectionIconReset(page, name, created, mask)
 }
 
+async function verifyNameCharacters(input) {
+  await input.fill('Dział\twydarzeń')
+  assert.match(await input.evaluate(element => element.validationMessage), /control characters/u)
+  await input.fill('🗞'.repeat(120))
+  assert.equal(await input.evaluate(element => element.validity.valid), true)
+  await input.fill('🗞'.repeat(121))
+  assert.match(await input.evaluate(element => element.validationMessage), /120 characters/u)
+}
+
 async function verifyPopulatedCollectionNames(page, created, name) {
   await openSection(page, 'Structure')
   await collectionButton(page, 'registry', name).click()
@@ -268,13 +280,28 @@ async function verifyPopulatedCollectionNames(page, created, name) {
   const base = page.getByLabel('Default collection name', { exact: true })
   const language = page.getByRole('combobox', { name: 'Name translation language', exact: true })
   const translation = page.getByLabel('Translated collection name', { exact: true })
+  await verifyNameCharacters(base)
   await base.fill('Ogłoszenia lokalne')
+  const save = page.getByRole('button', { name: 'Save names', exact: true })
+  await language.selectOption('pl')
+  await translation.fill('Dział\twydarzeń')
+  await language.selectOption('ru')
+  await save.click()
+  assert.equal(await language.inputValue(), 'pl')
+  assert.equal(await translation.evaluate(element => element === document.activeElement), true)
+  await page.getByRole('alert').filter({ hasText: /Polski.*control characters/u }).waitFor()
+  await translation.fill('')
   await language.selectOption('en')
   await translation.fill(name)
   await language.selectOption('ru')
   await translation.fill('Местные объявления')
-  const saved = waitForContentMutation(page, `/api/v1/admin/content-types/${created.type_key}/names`, 'POST', 200)
-  await page.getByRole('button', { name: 'Save names', exact: true }).click()
+  const path = `/api/v1/admin/content-types/${created.type_key}/names`
+  await page.route(`**${path}`, route => route.fulfill({ status: 400, json: { code: 'validation_failed' } }), { times: 1 })
+  await save.click()
+  await page.getByRole('alert').filter({ hasText: 'Check the default collection name and its translations' }).waitFor()
+  assert.equal(await translation.inputValue(), 'Местные объявления')
+  const saved = waitForContentMutation(page, path, 'POST', 200)
+  await save.click()
   const current = await (await saved).json()
   assert.equal(current.type_id, created.type_id)
   assert.equal(current.route_namespace, created.route_namespace)
