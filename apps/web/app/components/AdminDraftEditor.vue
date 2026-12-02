@@ -384,7 +384,7 @@ async function applyCandidate(locales: string[], publish: boolean) {
     if (publish) return publishCandidate(latest, locales)
     if (!active) return
     confirmation.value = null
-    await refreshAfterCommand('admin.content_ready_saved')
+    await preservePublicationChoices(() => refreshAfterCommand('admin.content_ready_saved'))
   }, true)
 }
 
@@ -474,7 +474,6 @@ function ask(question: NonNullable<typeof confirmation.value>) {
   const opener = document.activeElement
   confirmationOpener = opener instanceof HTMLElement ? opener : undefined
   if (question === 'publish') {
-    resetPublicationChoices()
     selectedPublications.value = publishLanguages.value.filter(({ code }) => code === selectedLanguage.value).map(({ code }) => code)
   }
   confirmation.value = question

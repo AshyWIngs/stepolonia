@@ -22,7 +22,8 @@ export function useDraftAnonymity(metadata: Ref<EditorMetadata | undefined>) {
   })
   function resetPublicationChoices() { overrides.value = {} }
   function publicationChoices(locales: string[]) {
-    return Object.fromEntries(Object.entries(overrides.value).filter(([code]) => locales.includes(code)))
+    return Object.fromEntries(Object.entries(overrides.value).filter(([code, anonymous]) =>
+      locales.includes(code) && (anonymous || !cannotReveal(code))))
   }
   watch(metadata, (value) => {
     editing.value = [...(value?.anonymous_locales ?? [])]
