@@ -44,8 +44,17 @@ const listedRoleNames = computed(() => {
   const names = new Map(roles.value.map(role => [role.id, preferredRoleName(role)]))
   const counts = new Map<string, number>()
   for (const name of names.values()) counts.set(name, (counts.get(name) ?? 0) + 1)
+  const reserved = new Set(counts.keys())
   for (const [id, name] of names) {
-    if ((counts.get(name) ?? 0) > 1) names.set(id, `${name} · ${id}`)
+    if ((counts.get(name) ?? 0) < 2) continue
+    let label = `${name} · ${id}`
+    let suffix = 2
+    while (reserved.has(label)) {
+      label = `${name} · ${id} · ${suffix}`
+      suffix++
+    }
+    reserved.add(label)
+    names.set(id, label)
   }
   return names
 })

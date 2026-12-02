@@ -36,10 +36,7 @@ func TestPrivateRolesContract(t *testing.T) {
 	if !slices.Equal(slices.Sorted(maps.Keys(role.Properties)), allowed) || *role.Properties["grants"].MaxItems != 64 {
 		t.Fatal("safe role projection or policy cap drifted")
 	}
-	if role.Properties["collection_bound"].Type != huma.TypeBoolean || role.Properties["generated_collection_role"].Format != "uuid" ||
-		slices.Contains(role.Required, "collection_bound") || slices.Contains(role.Required, "generated_collection_role") {
-		t.Fatal("collection role metadata must be optional and type-safe")
-	}
+	assertCollectionRoleContract(t, role)
 	for _, name := range []string{roleSchema, "RoleMembershipOption"} {
 		schema := doc.Components.Schemas[name]
 		labels := schema.Properties["display_names"]
@@ -52,6 +49,14 @@ func TestPrivateRolesContract(t *testing.T) {
 		t.Fatal("role display name command drifted")
 	}
 	assertRoleMetadataContract(t, doc)
+}
+
+func assertCollectionRoleContract(t *testing.T, role *huma.Schema) {
+	t.Helper()
+	if role.Properties["collection_bound"].Type != huma.TypeBoolean || role.Properties["generated_collection_role"].Format != "uuid" ||
+		slices.Contains(role.Required, "collection_bound") || slices.Contains(role.Required, "generated_collection_role") {
+		t.Fatal("collection role metadata must be optional and type-safe")
+	}
 }
 
 func assertRoleMetadataContract(t *testing.T, doc privateDocument) {
