@@ -43,21 +43,38 @@ type RoleGrant struct {
 	TargetScope, ObjectCeiling            string
 	MayDelegateContent                    bool
 	DelegateOperations, FieldIDs          []string
-	collectionKey                         string
+	collectionName                        GrantCollectionName
 	fieldKeys                             map[string]string
+}
+
+// GrantCollectionName describes a collection already visible through a policy or grant option.
+type GrantCollectionName struct {
+	Key          string            `json:"type_key"`
+	Name         string            `json:"display_name,omitempty"`
+	Translations map[string]string `json:"display_names,omitempty"`
+}
+
+func (r Role) CollectionNames() map[string]GrantCollectionName {
+	names := make(map[string]GrantCollectionName)
+	for _, grant := range r.Grants {
+		if grant.collectionName.Key != "" {
+			names[grant.TypeID] = grant.collectionName
+		}
+	}
+	return names
 }
 
 // CollectionKeys identifies only the collections referenced by the role's grants.
 func (r Role) CollectionKeys() map[string]string {
 	var keys map[string]string
 	for _, grant := range r.Grants {
-		if grant.collectionKey == "" {
+		if grant.collectionName.Key == "" {
 			continue
 		}
 		if keys == nil {
 			keys = make(map[string]string)
 		}
-		keys[grant.TypeID] = grant.collectionKey
+		keys[grant.TypeID] = grant.collectionName.Key
 	}
 	return keys
 }

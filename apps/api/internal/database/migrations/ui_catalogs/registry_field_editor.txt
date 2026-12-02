@@ -1,0 +1,95 @@
+admin.registry_key_format
+Start with a lowercase Latin letter. Use up to 64 lowercase Latin letters, digits or underscores, for example meeting_place.
+Zacznij od małej litery łacińskiej. Użyj do 64 małych liter łacińskich, cyfr lub znaków podkreślenia, np. miejsce_spotkania.
+Начните со строчной латинской буквы. Допустимо до 64 строчных латинских букв, цифр и знаков подчёркивания, например meeting_place.
+Кіші латын әрпінен бастаңыз. Кіші латын әріптерін, цифрларды және астын сызу белгілерін қолданыңыз, барлығы 64 таңбаға дейін. Мысалы, kezdesu_orny.
+
+admin.registry_key_duplicate
+Another field in this collection already uses this key. Choose a unique key.
+Inne pole w tej kolekcji ma już ten klucz. Wybierz inny klucz.
+В этой коллекции уже есть поле с таким ключом. Укажите другой ключ.
+Осы жинақта мұндай кілті бар өріс бар. Басқа кілтті көрсетіңіз.
+
+admin.registry_codes_format
+Separate option codes with commas, for example red, blue.
+Oddziel kody opcji przecinkami, np. red, blue.
+Разделяйте коды вариантов запятыми, например red, blue.
+Нұсқа кодтарын үтірмен бөліңіз, мысалы red, blue.
+
+admin.registry_codes_empty
+Enter a code for each option, separated by commas.
+Wpisz kod każdej opcji i oddziel je przecinkami.
+Укажите код каждого варианта и разделите варианты запятыми.
+Әр нұсқаның кодын енгізіп, оларды үтірмен бөліңіз.
+
+admin.registry_codes_limit
+Use up to 128 options in a field.
+Jedno pole może zawierać do 128 opcji.
+У одного поля может быть до 128 вариантов.
+Бір өрісте 128 нұсқаға дейін болуы мүмкін.
+
+admin.registry_codes_bytes
+The option list exceeds 8192 UTF-8 bytes. Shorten the codes or remove some options.
+Lista opcji przekracza 8192 bajty UTF-8. Skróć kody lub usuń część opcji.
+Список вариантов превышает 8192 байта в UTF-8. Сократите коды или удалите часть вариантов.
+Нұсқалар тізімі UTF-8 пішімінде 8192 байттан асады. Кодтарды қысқартыңыз немесе кейбір нұсқаларды алып тастаңыз.
+
+admin.registry_code_invalid
+Invalid code “{code}”. Start with a lowercase Latin letter and use up to 64 lowercase Latin letters, digits or underscores.
+Kod „{code}” jest nieprawidłowy. Zacznij od małej litery łacińskiej i użyj do 64 małych liter łacińskich, cyfr lub znaków podkreślenia.
+Недопустимый код «{code}». Начните со строчной латинской буквы и используйте до 64 строчных латинских букв, цифр и знаков подчёркивания.
+«{code}» коды жарамсыз. Кіші латын әрпінен бастап, кіші латын әріптерін, цифрларды және астын сызу белгілерін қолданыңыз, барлығы 64 таңбаға дейін.
+
+admin.registry_code_duplicate
+The code “{code}” appears more than once. Give each option a unique code.
+Kod „{code}” się powtarza. Nadaj każdej opcji odrębny kod.
+Код «{code}» повторяется. Укажите уникальный код для каждого варианта.
+«{code}» коды қайталанады. Әр нұсқаға бірегей код беріңіз.
+
+admin.registry_translation_bytes
+This text exceeds 4096 UTF-8 bytes. Shorten it to continue.
+Ten tekst przekracza 4096 bajtów UTF-8. Skróć go, aby kontynuować.
+Текст превышает 4096 байт в UTF-8. Сократите его.
+Мәтін UTF-8 пішімінде 4096 байттан асады. Жалғастыру үшін оны қысқартыңыз.
+
+admin.registry_translations_bytes
+The translations for this field exceed 8192 UTF-8 bytes in total. Shorten a label or help text.
+Łączny rozmiar tłumaczeń tego pola przekracza 8192 bajty UTF-8. Skróć etykietę lub tekst pomocy.
+Общий размер переводов этого поля превышает 8192 байта в UTF-8. Сократите подпись или подсказку.
+Осы өріс аудармаларының жалпы көлемі UTF-8 пішімінде 8192 байттан асады. Атауын немесе анықтамасын қысқартыңыз.
+
+admin.registry_plain_text
+Use plain text without angle brackets or null characters.
+Użyj zwykłego tekstu bez nawiasów ostrych i znaków NUL.
+Введите обычный текст без угловых скобок и нулевых символов.
+Бұрыштық жақшалар мен нөлдік таңбалары жоқ жай мәтінді енгізіңіз.
+
+admin.registry_edit_translation
+Open this translation
+Otwórz to tłumaczenie
+Открыть этот перевод
+Осы аударманы ашу
+
+admin.registry_find_target
+Search target collections
+Szukaj kolekcji docelowych
+Найти целевую коллекцию
+Мақсатты жинақты іздеу
+
+admin.registry_choose_target
+Choose a collection
+Wybierz kolekcję
+Выберите коллекцию
+Жинақты таңдаңыз
+
+admin.registry_no_targets
+No matching collections
+Brak pasujących kolekcji
+Подходящих коллекций нет
+Сәйкес жинақтар жоқ
+
+admin.registry_target_unavailable
+Target collection unavailable
+Kolekcja docelowa jest niedostępna
+Целевая коллекция недоступна
+Мақсатты жинақ қолжетімсіз

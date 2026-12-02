@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue'
 import type { RoleGrant, RoleGrantOption } from '~/utils/admin-access'
-import { collectionName, coversGrant, fieldName, grantDetails, grantFromCover, groupRules, operationName, ruleDomain, ruleKey, ruleScope } from '~/utils/admin-role-rules'
+import { coversGrant, fieldName, grantDetails, grantFromCover, groupRules, operationName, ruleDomain, ruleKey, ruleScope } from '~/utils/admin-role-rules'
 
 const props = defineProps<{
   options: RoleGrantOption[]
   original: RoleGrant[]
+  collectionName: (key: string) => string
   collectionKeys?: Record<string, string>
   busy: boolean
   translate: (key: string) => string
@@ -110,7 +111,7 @@ function coverLabel(cover: RoleGrantOption) {
 
 function ruleCollection(grant: RoleGrant) {
   const type = grant.type_id && collections.value.get(grant.type_id)
-  return type ? collectionName(type, props.translate) : grant.type_id
+  return type ? props.collectionName(type) : grant.type_id
 }
 
 function details(grant: RoleGrant) {
@@ -133,7 +134,7 @@ function details(grant: RoleGrant) {
         <select id="role-rule-collection" v-model="collectionFilter" :disabled="busy">
           <option value="">{{ translate('admin.role_rule_all_scopes') }}</option>
           <option :value="installationFilter">{{ translate('admin.role_rule_scope_installation') }}</option>
-          <option v-for="[id, key] in collections" :key="id" :value="id">{{ collectionName(key, translate) }}</option>
+          <option v-for="[id, key] in collections" :key="id" :value="id">{{ collectionName(key) }}</option>
         </select>
       </div>
     </div>

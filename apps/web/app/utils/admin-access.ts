@@ -1,3 +1,4 @@
+import type { CollectionIdentity } from './collection-label'
 import { administrationCommand, administrationRequest } from './admin-request'
 import { ownValue } from './draft-edit-buffer'
 
@@ -17,6 +18,7 @@ export interface AccessRole {
   state: 'disabled' | 'active' | 'archived'
   version: number
   grants: RoleGrant[]
+  collections?: Record<string, CollectionIdentity>
   collection_keys?: Record<string, string>
   field_keys?: Record<string, Record<string, string>>
   display_names?: Record<string, string>
@@ -122,7 +124,7 @@ export function saveRoleDisplayName(role: AccessRole, language: string, label: s
 }
 
 export function roleGrantOptions() {
-  return administrationRequest<{ options: RoleGrantOption[] }>(`${rolesPath}/grant-options`)
+  return administrationRequest<{ options: RoleGrantOption[], collections?: Record<string, CollectionIdentity> }>(`${rolesPath}/grant-options`)
 }
 
 export function createAccessRole(name: string, grants: RoleGrant[], csrf: string) {

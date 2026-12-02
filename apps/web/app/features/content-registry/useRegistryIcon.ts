@@ -13,8 +13,7 @@ export function useRegistryIcon(collection: Readonly<Ref<ManagedCollection | und
   const { svg: preview, unavailable: previewUnavailable } = useSvgImagePreview(draft, currentSvg)
 
   function discard() {
-    draft.value = currentSvg.value
-    invalid.value = false
+    reset(currentSvg.value)
   }
 
   function clearFeedback() {

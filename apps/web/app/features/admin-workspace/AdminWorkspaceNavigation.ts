@@ -42,8 +42,11 @@ export class AdminWorkspaceNavigation {
   readonly registrySelection = ref('')
   readonly registryCreating = ref(false)
   readonly registryForm = ref(0)
-  readonly enabledCollections = computed(() => this.registry.value?.collections.filter(entry => entry.enabled) ?? [])
-  readonly disabledCollections = computed(() => this.registry.value?.collections.filter(entry => !entry.enabled) ?? [])
+  readonly registryShortcuts = computed(() => {
+    const entries = this.registry.value?.collections.filter(entry => entry.enabled) ?? []
+    if (entries.length <= 8) return entries
+    return entries.filter(entry => entry.type_key === this.registrySelection.value)
+  })
   readonly collectionNavigationLoading = ref(false)
   readonly collectionNavigationError = ref('')
   readonly collectionPageError = ref('')
@@ -426,17 +429,28 @@ export class AdminWorkspaceNavigation {
     })
   }
 
-  collectionSaved = (entry: RegistryCollection) => {
+  refreshCollectionSummary = (entry: RegistryCollection) => {
     if (!this.registry.value) return
+    const previous = this.registry.value.collections.find(item => item.type_key === entry.type_key)
+    const { type_id, type_key, display_name, display_names, icon_svg, enabled } = entry
+    const summary = { type_id, type_key, display_name, display_names, icon_svg, enabled, can_extend_field_access: previous?.can_extend_field_access ?? false }
     this.registry.value = {
+      ...this.registry.value,
       items: this.registry.value.items.map(item => item.type_key === entry.type_key ? { ...item, available: false } : item),
-      collections: [...this.registry.value.collections.filter(item => item.type_key !== entry.type_key), entry]
+      collections: [...this.registry.value.collections.filter(item => item.type_key !== entry.type_key), summary]
         .sort((first, second) => first.type_key.localeCompare(second.type_key)),
     }
+    if (!previous || previous.enabled !== entry.enabled) void this.loadCollectionNavigation('registry')
+  }
+
+  collectionSaved = (entry: RegistryCollection) => {
+    const previous = this.registry.value?.collections.find(item => item.type_key === entry.type_key)
+    const disabledNow = !entry.enabled && previous?.enabled
+    this.refreshCollectionSummary(entry)
     this.registryCreating.value = false
-    this.registrySelection.value = entry.enabled ? entry.type_key : ''
+    this.registrySelection.value = disabledNow ? '' : entry.type_key
     this.rememberWorkspace('replace')
-    if (!entry.enabled) {
+    if (disabledNow) {
       this.editingState.value = { dirty: false, busy: false }
       this.notifyRegistryDisabled()
       void this.focusHeading()

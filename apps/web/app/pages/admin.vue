@@ -12,6 +12,7 @@ import { publicError } from '~/utils/public-content'
 import { AdminCatalogs } from '~/features/admin-workspace/AdminCatalogs'
 import { AdminWorkspaceNavigation, isPortalTool } from '~/features/admin-workspace/AdminWorkspaceNavigation'
 import AdminWorkspaceSidebar from '~/features/admin-workspace/AdminWorkspaceSidebar.vue'
+import { collectionChoiceNames, collectionDisplayName, type CollectionIdentity } from '~/utils/collection-label'
 import { compileUiMessage } from '~/utils/ui-message'
 
 defineOptions({ name: 'AdminSignInPage' })
@@ -328,10 +329,31 @@ async function signOut() {
   }
 }
 
-function collectionLabel(entry: { type_key: string, display_name?: string }) {
-  const key = `admin.registry_${entry.type_key}`
-  return entry.display_name || (Object.hasOwn(catalog.value.messages, key) ? t(key) : t('collection'))
+function collectionLabel(entry: CollectionIdentity) {
+  return collectionDisplayName(entry, locale.value, key => Object.hasOwn(catalog.value.messages, key) ? t(key) : key)
 }
+
+const registryNames = computed(() => collectionChoiceNames(registry.value?.collections ?? [], collectionLabel))
+const contentNames = computed(() => collectionChoiceNames(navigation.contentCollections.value, collectionLabel))
+function collectionChoiceLabel(entry: CollectionIdentity) {
+  const names = activeTool.value === 'registry' ? registryNames.value : contentNames.value
+  return names.get(entry.type_key) ?? collectionLabel(entry)
+}
+
+const canExtendSelectedFields = computed(() => registry.value?.collections
+  .some(entry => entry.type_key === registrySelection.value && entry.can_extend_field_access) ?? false)
+
+const inventorySearch = ref('')
+const inventoryPageSize = 20
+const inventoryLimit = ref(inventoryPageSize)
+watch(inventorySearch, () => { inventoryLimit.value = inventoryPageSize })
+const inventory = computed(() => {
+  const language = locale.value
+  const term = inventorySearch.value.trim().toLocaleLowerCase(language)
+  return (registry.value?.collections ?? [])
+    .filter(entry => collectionChoiceLabel(entry).toLocaleLowerCase(language).includes(term))
+    .sort((a, b) => collectionChoiceLabel(a).localeCompare(collectionChoiceLabel(b), language))
+})
 
 function rememberWorkspaceFocus(event: FocusEvent | MouseEvent | KeyboardEvent) {
   if (!(event.target instanceof Element)) return
@@ -492,7 +514,7 @@ onBeforeUnmount(() => {
     <div :class="{ 'admin-workspace': workspaceOpen }">
       <AdminWorkspaceSidebar
         v-if="workspaceOpen" v-model:show-labels="showNavigationLabels"
-        :navigation="navigation" :locked="navigationLocked" :translate="t" :collection-label="collectionLabel"
+        :navigation="navigation" :locked="navigationLocked" :translate="t" :collection-label="collectionChoiceLabel"
       />
       <main
         ref="workingArea" class="admin-card" :class="{ 'admin-card--workspace': workspaceOpen }" :aria-labelledby="editorOwnsHeading ? 'draft-editor-heading' : 'admin-heading'"
@@ -543,23 +565,31 @@ onBeforeUnmount(() => {
                 v-if="registryCreating || registrySelection" :key="registryForm"
                 :collection-key="registrySelection" :renderers="registry.items" :csrf="csrf" :ui-language="locale" :translate="t"
                 :languages="catalog.languages" :slug-rules="workspaceCatalog.slug_rules" :collection-label="collectionLabel"
-                @saved="navigation.collectionSaved" @close="returnToCollections" @step-up="confirmActionIdentity" @session-changed="refresh(true)" @editing-state="editingState = $event"
+                :collections="registry.collections" :can-initialize-collection="registry.can_initialize_access" :can-initialize-fields="canExtendSelectedFields"
+                @refreshed="navigation.refreshCollectionSummary" @saved="navigation.collectionSaved" @close="returnToCollections" @step-up="confirmActionIdentity" @session-changed="refresh(true)" @editing-state="editingState = $event"
               />
               <div v-else ref="collectionOverview" class="admin-collection-overview">
                 <button type="button" class="admin-collection-action" @click="navigation.selectRegistry('', true)">
                   <AdminIcon name="add" />
                   {{ t('admin.registry_create') }}
                 </button>
-                <ul v-if="registry.collections.length" :aria-label="t('admin.content_collections')">
-                  <li v-for="entry in registry.collections" :key="entry.type_id">
+                <label v-if="registry.collections.length" class="builder-control">
+                  {{ t('admin.registry_search_collections') }}
+                  <input v-model="inventorySearch" type="search">
+                </label>
+                <ul v-if="inventory.length" :aria-label="t('admin.content_collections')">
+                  <li v-for="entry in inventory.slice(0, inventoryLimit)" :key="entry.type_id">
                     <button type="button" class="admin-record admin-collection-action" :data-collection-key="entry.type_key" @click="navigation.selectRegistry(entry.type_key)">
                       <AdminIcon name="collection" :icon-svg="entry.icon_svg" />
-                      <span class="admin-record-name" dir="auto">{{ collectionLabel(entry) }}</span>
+                      <span class="admin-record-name" dir="auto">{{ collectionChoiceLabel(entry) }}</span>
                       <small class="admin-state">{{ t(entry.enabled ? 'admin.registry_enabled_notice' : 'admin.registry_disabled_notice') }}</small>
                     </button>
                   </li>
                 </ul>
-                <p v-else>{{ t('admin.content_no_collections') }}</p>
+                <p v-else>{{ t(inventorySearch ? 'admin.registry_no_matches' : 'admin.content_no_collections') }}</p>
+                <button v-if="inventoryLimit < inventory.length" type="button" class="admin-secondary" @click="inventoryLimit += inventoryPageSize">
+                  {{ t('admin.content_more_collections') }}
+                </button>
               </div>
             </template>
           </template>

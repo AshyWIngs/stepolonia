@@ -101,7 +101,7 @@ const assert = require('node:assert/strict');
   const contentMetadataPaths=[contentTypes+'/renderers',contentDraft+'/schema',portalHome,portalHome+'/candidates'];
   const managedCollection=contentTypes+'/{type_key}';
   const collectionAvailability=managedCollection+'/availability';
-  const collectionCommands=['fields','icon'].map(action=>managedCollection+'/'+action);
+  const collectionCommands=['fields','icon','names'].map(action=>managedCollection+'/'+action);
   const settingsPath='/api/v1/admin/settings';
   const languageDirectoryPath=settingsPath+'/languages';
   const languageDefinitionPath=languageDirectoryPath+'/definition';

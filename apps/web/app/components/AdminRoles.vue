@@ -4,12 +4,24 @@ import { accessRoleChanges, applyRoleChanges, changeAccessRole, copyAccessRole, 
 import type { AccessRole, RoleAction, RoleGrant, RoleGrantOption } from '~/utils/admin-access'
 import { useAccessActions } from '~/utils/admin-access-feedback'
 import { AdminContentError } from '~/utils/admin-request'
-import { collectionName, fieldName, grantDetails, groupRules, operationName, ruleDomain, ruleKey, ruleScope } from '~/utils/admin-role-rules'
+import { collectionChoiceNames, collectionDisplayName, type CollectionIdentity } from '~/utils/collection-label'
+import { fieldName, grantDetails, groupRules, operationName, ruleDomain, ruleKey, ruleScope } from '~/utils/admin-role-rules'
 
 type RoleEditorMode = 'edit' | 'create' | 'copy'
 
 const props = defineProps<{ csrf: string, uiLanguage: string, translate: (key: string) => string }>()
 const emit = defineEmits<{ 'step-up': [], 'session-changed': [], 'permission-texts': [], 'editing-state': [state: { dirty: boolean, busy: boolean }] }>()
+const optionCollections = ref<Record<string, CollectionIdentity>>({})
+const collectionNames = computed(() => collectionChoiceNames([
+  ...Object.values(optionCollections.value),
+  ...Object.values(selected.value?.collections ?? {}),
+  ...Object.values(latest.value?.collections ?? {}),
+], entry => collectionDisplayName(entry, props.uiLanguage, props.translate)))
+
+function nameForCollection(key: string) {
+  return collectionNames.value.get(key) ?? collectionDisplayName({ type_key: key }, props.uiLanguage, props.translate)
+}
+
 const roles = ref<AccessRole[]>([])
 const selected = ref<AccessRole>()
 const next = ref<number | null>(null)
@@ -120,6 +132,7 @@ function startEdit(value: RoleEditorMode) {
     const available = value === 'copy' ? undefined : await roleGrantOptions()
     if (!active.value) return
     options.value = available?.options ?? []
+    optionCollections.value = available?.collections ?? {}
     if (value === 'create') selected.value = undefined
     staged.value = value === 'edit' ? selected.value?.grants.slice() ?? [] : []
     name.value = value === 'edit' ? selected.value?.name ?? '' : ''
@@ -137,7 +150,7 @@ function startEdit(value: RoleEditorMode) {
 function label(grant: RoleGrant) {
   const key = grant.type_id && (latest.value?.collection_keys?.[grant.type_id] ??
     selected.value?.collection_keys?.[grant.type_id] ?? options.value.find(option => option.type_id === grant.type_id)?.type_key)
-  const collection = key ? collectionName(key, props.translate) : grant.type_id
+  const collection = key ? nameForCollection(key) : grant.type_id
   return `${operationName(grant.operation, props.translate)} · ${ruleScope(grant, collection, props.translate)}`
 }
 
@@ -199,6 +212,7 @@ async function reviewRole() {
     const available = await roleGrantOptions()
     if (!active.value) return
     options.value = available.options
+    optionCollections.value = available.collections ?? {}
     latest.value = role
   })
   await nextTick()
@@ -446,7 +460,7 @@ onMounted(() => { void run(() => load()) })
       <template v-if="mode !== 'copy'">
         <h4>{{ translate('admin.roles_grants') }}</h4>
         <AdminRoleRules
-          v-model="staged" :options="options" :collection-keys="mode === 'edit' ? selected?.collection_keys : undefined"
+          v-model="staged" :options="options" :collection-name="nameForCollection" :collection-keys="mode === 'edit' ? selected?.collection_keys : undefined"
           :original="mode === 'edit' ? selected?.grants ?? [] : []" :busy="busy" :translate="translate"
         />
       </template>

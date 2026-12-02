@@ -14,7 +14,7 @@ const mobileMenuOpen = defineModel<boolean>('showLabels', { required: true })
 const mobileToggle = ref<HTMLButtonElement>()
 const {
   activeTool, expandedTool, portalPage, contentCollections, contentOffset, contentSelection, collectionPageError,
-  collectionNavigationLoading, registryCreating, registrySelection, enabledCollections, accessSection,
+  collectionNavigationLoading, registryCreating, registrySelection, registryShortcuts, accessSection,
 } = props.navigation
 
 function navigationName(tool: AdminTool) {
@@ -111,7 +111,7 @@ function closeNavigation(event: KeyboardEvent) {
                 <span class="admin-nav-text">{{ translate('admin.content_collections') }}</span>
               </button>
             </li>
-            <li v-for="entry in enabledCollections" :key="entry.type_id">
+            <li v-for="entry in registryShortcuts" :key="entry.type_id">
               <button
                 type="button" dir="auto" :aria-current="activeTool === tool && registrySelection === entry.type_key ? 'page' : undefined"
                 :aria-disabled="locked || undefined" @click="selectDestination(() => navigation.selectRegistry(entry.type_key))"

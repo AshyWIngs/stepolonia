@@ -255,8 +255,9 @@ func TestAuthRolesHTTPReadOnlySessionIntegration(t *testing.T) {
 func assertRoleMetadataHTTP(t *testing.T, f authHTTPFixture, reader identity.SessionTokens, roleID string) {
 	t.Helper()
 	_, err := f.state.db.Exec(`WITH new_types AS (
- INSERT INTO public.content_types(id,key,route_namespace)
- VALUES ($1,'editorial_article','editorial-article'),($2,'other_collection','other-collection') RETURNING id
+ INSERT INTO public.content_types(id,key,route_namespace,display_name,display_names)
+ VALUES ($1,'editorial_article','editorial-article','Wydarzenia','{"en":"Events"}'),
+ ($2,'other_collection','other-collection','Restricted','{}') RETURNING id
 ) INSERT INTO public.content_schemas(type_id,schema_no,sealed) SELECT id,1,true FROM new_types`, lifecycleType, lifecycleOtherType)
 	requireNoError(t, err)
 	_, err = f.state.db.Exec(`INSERT INTO public.content_fields(type_id,field_id,key)
@@ -269,9 +270,10 @@ func assertRoleMetadataHTTP(t *testing.T, f authHTTPFixture, reader identity.Ses
  SELECT id,type_id,$3 FROM policy_grant`, roleID, lifecycleType, lifecycleField)
 	requireNoError(t, err)
 	wantKeys := map[string]any{lifecycleType: "editorial_article"}
+	wantNames := map[string]any{lifecycleType: map[string]any{"type_key": "editorial_article", "display_name": "Wydarzenia", "display_names": map[string]any{"en": "Events"}}}
 	wantFields := map[string]any{lifecycleType: map[string]any{lifecycleField: "title"}}
 	out, _ := f.roleHTTP(t, http.MethodGet, rolesHTTPPath+"/"+roleID, "", reader, 200)
-	if !reflect.DeepEqual(out["collection_keys"], wantKeys) || !reflect.DeepEqual(out["field_keys"], wantFields) {
+	if !reflect.DeepEqual(out["collections"], wantNames) || !reflect.DeepEqual(out["collection_keys"], wantKeys) || !reflect.DeepEqual(out["field_keys"], wantFields) {
 		t.Fatalf("role projection has unexpected policy metadata: %v, %v", out["collection_keys"], out["field_keys"])
 	}
 	page, _ := f.roleHTTP(t, http.MethodGet, rolesHTTPPath, "", reader, 200)
@@ -282,7 +284,7 @@ func assertRoleMetadataHTTP(t *testing.T, f authHTTPFixture, reader identity.Ses
 			listed = entry
 		}
 	}
-	if !reflect.DeepEqual(listed["collection_keys"], wantKeys) || !reflect.DeepEqual(listed["field_keys"], wantFields) {
+	if !reflect.DeepEqual(listed["collections"], wantNames) || !reflect.DeepEqual(listed["collection_keys"], wantKeys) || !reflect.DeepEqual(listed["field_keys"], wantFields) {
 		t.Fatalf("listed role has unexpected policy metadata: %v, %v", listed["collection_keys"], listed["field_keys"])
 	}
 }

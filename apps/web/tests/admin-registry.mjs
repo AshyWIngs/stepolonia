@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
+import { verifyRegistryFieldInput } from './admin-registry-field-input.mjs'
 import { assertEditorMutationBlocksNavigation, waitForContentMutation } from './admin-access.mjs'
-import { assertFit, collectionButton, openSection, origin, verifyScopedSaveButton } from './admin-browser-helpers.mjs'
+import { assertFit, collectionButton, openSection, origin, selectInterfaceLanguage, verifyScopedSaveButton } from './admin-browser-helpers.mjs'
 import { createContentDraftWithKeyboard, verifyContentWorkflow } from './admin-editorial.mjs'
 
 async function openIdentityChallenge(page, path, button) {
@@ -46,9 +47,29 @@ async function confirmIdentityInBrowser(page, dialog, csrf) {
   await page.getByRole('status').getByText('Password confirmed. Repeat the action to continue.').waitFor()
 }
 
-async function openCollectionSettings(page) {
-  const toggle = page.getByText('Collection settings', { exact: true })
-  if (!await toggle.evaluate(summary => summary.parentElement.open)) await toggle.click()
+async function openSetting(page, name) {
+  await page.getByRole('button', { name: 'Collection settings', exact: true }).click()
+  await page.getByRole('button', { name, exact: true }).click()
+}
+
+async function openIcon(page) {
+  await openSetting(page, 'Appearance')
+  const toggle = page.getByRole('button', { name: 'Edit icon', exact: true })
+  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click()
+}
+
+async function backFromSetting(page) {
+  await page.getByRole('button', { name: 'Collection settings', exact: true }).click()
+  await page.getByRole('button', { name: 'Back to fields', exact: true }).click()
+}
+
+function currentField(page) {
+  return page.locator('fieldset[aria-labelledby="registry-selected-field-heading"]')
+}
+
+async function keepCurrentField(page) {
+  await page.getByRole('button', { name: 'Back to fields', exact: true }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Keep in collection draft', exact: true }).click()
 }
 
 async function verifyTranslatedTitleHint(page, field) {
@@ -65,7 +86,7 @@ async function verifyCollectionNavigation(page) {
   await titleRow.waitFor()
   assert.equal(await page.getByRole('button', { name: 'URL slug', exact: true }).count(), 0)
   await titleRow.click()
-  const titleField = page.getByRole('group', { name: 'Title', exact: true })
+  const titleField = currentField(page)
   await titleField.waitFor()
   await verifyTranslatedTitleHint(page, titleField)
   await page.getByRole('button', { name: 'Back to collections', exact: true }).click()
@@ -107,7 +128,8 @@ export async function verifyTypeBuilder(page) {
   assert.equal(await collectionButton(page, 'registry', 'Event').getAttribute('aria-current'), 'page')
   await page.getByRole('button', { name: 'Add optional field', exact: true }).click()
   const key = page.getByLabel('Field key', { exact: true })
-  assert.ok(await key.evaluate(element => element === document.activeElement))
+  assert.ok(await page.getByLabel('Field label', { exact: true }).evaluate(element => element === document.activeElement))
+  await verifyRegistryFieldInput(currentField(page))
   await key.fill('subtitle')
   await page.getByRole('checkbox', { name: 'Extend my existing access to the new fields', exact: true }).check()
   const save = page.getByRole('button', { name: 'Save collection changes', exact: true })
@@ -117,6 +139,7 @@ export async function verifyTypeBuilder(page) {
   await page.getByRole('group', { name: 'subtitle', exact: true }).waitFor()
   await page.getByRole('button', { name: 'Back to fields', exact: true }).click()
   await verifyFieldTranslations(page, save)
+  await verifyConflictReload(page, save)
   const articleSchema = '**/api/v1/admin/content-types/article'
   await page.route(articleSchema, route => route.fulfill({ status: 503, json: { code: 'security_unavailable' } }))
   await collectionButton(page, 'registry', 'Article').click()
@@ -165,7 +188,7 @@ async function verifyMobileFieldDraft(page) {
     assert.ok(await row.evaluate(element => element === document.activeElement))
     await row.press('Enter')
     await page.getByRole('heading', { name: 'priority', exact: true }).waitFor()
-    assert.equal(await options.inputValue(), 'red, blue')
+    assert.equal(await options.inputValue(), 'red,blue')
     await back.click()
     await assertFit(page)
   } finally {
@@ -184,8 +207,9 @@ export async function verifyCustomCollection(page, context) {
   const name = 'Community notices'
   const svg = '<svg xmlns="http://w3.org" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/></svg>'
   const created = await createNamedCollection(page, name, async () => {
-    await openCollectionSettings(page)
+    await openIcon(page)
     await page.getByLabel('Collection icon (SVG)', { exact: true }).fill(svg)
+    await backFromSetting(page)
     await page.getByRole('button', { name: 'Add optional field', exact: true }).click()
     await page.getByLabel('Field key', { exact: true }).fill('priority')
     await page.getByLabel('Field type', { exact: true }).selectOption('enum')
@@ -204,6 +228,7 @@ export async function verifyCustomCollection(page, context) {
   const mask = await structureIcon.evaluate(icon => getComputedStyle(icon).maskImage)
   assert.match(mask, /^url\("data:image\/svg\+xml/iu)
   assert.match(decodeURIComponent(mask), /xmlns="http:\/\/www\.w3\.org\/2000\/svg"/u)
+  await openIcon(page)
   assert.equal(await page.getByTestId('collection-icon-preview').locator('.admin-icon--custom').count(), 1)
   const available = await page.evaluate(async () => {
     const response = await fetch('/api/v1/admin/content-types?offset=0', { cache: 'no-store' })
@@ -222,7 +247,9 @@ export async function verifyCustomCollection(page, context) {
     type: created.type_key, namespace: created.route_namespace, label: name, slugBase: 'community-notice',
     title: 'Community notice', keepPublished: true, customRichField: true,
   })
-  await verifyRelatedCollectionSSR(page, context, name, target, available.items)
+  await verifyPopulatedCollectionNames(page, created, name)
+  await verifyPublicationFields(page, context, created, target)
+  await verifyRelatedCollectionSSR(page, context, name, target)
   await verifyCollectionAvailability(page, context, name, target)
   await collectionButton(page, 'content', name).click()
   await page.getByRole('button', { name: /Community notice.*English/u }).click()
@@ -234,10 +261,65 @@ export async function verifyCustomCollection(page, context) {
   await verifyCollectionIconReset(page, name, created, mask)
 }
 
+async function verifyPopulatedCollectionNames(page, created, name) {
+  await openSection(page, 'Structure')
+  await collectionButton(page, 'registry', name).click()
+  await openSetting(page, 'Name and translations')
+  const base = page.getByLabel('Default collection name', { exact: true })
+  const language = page.getByRole('combobox', { name: 'Name translation language', exact: true })
+  const translation = page.getByLabel('Translated collection name', { exact: true })
+  await base.fill('Ogłoszenia lokalne')
+  await language.selectOption('en')
+  await translation.fill(name)
+  await language.selectOption('ru')
+  await translation.fill('Местные объявления')
+  const saved = waitForContentMutation(page, `/api/v1/admin/content-types/${created.type_key}/names`, 'POST', 200)
+  await page.getByRole('button', { name: 'Save names', exact: true }).click()
+  const current = await (await saved).json()
+  assert.equal(current.type_id, created.type_id)
+  assert.equal(current.route_namespace, created.route_namespace)
+  assert.equal(current.schema_no, created.schema_no)
+  assert.deepEqual(current.display_names, { en: name, ru: 'Местные объявления' })
+  await page.getByText('Collection names saved.', { exact: true }).waitFor()
+  await selectInterfaceLanguage(page, 'ru')
+  await collectionButton(page, 'registry', 'Местные объявления').waitFor()
+  await selectInterfaceLanguage(page, 'pl')
+  await collectionButton(page, 'registry', 'Ogłoszenia lokalne').waitFor()
+  await selectInterfaceLanguage(page, 'en')
+  await collectionButton(page, 'registry', 'Collections').click()
+  await collectionButton(page, 'registry', name).click()
+}
+
+async function verifyPublicationFields(page, context, collection, item) {
+  await page.getByRole('button', { name: 'Published', exact: true }).click()
+  const visibility = page.getByLabel('Show on the portal in all languages', { exact: true })
+  const language = page.getByRole('combobox', { name: 'Field translation language', exact: true })
+  const label = page.getByLabel('Field label', { exact: true })
+  await language.selectOption('en')
+  await visibility.uncheck()
+  await language.selectOption('pl')
+  assert.equal(await visibility.isChecked(), false)
+  await language.selectOption('en')
+  await visibility.check()
+  await label.fill('Notice posted')
+  await page.getByRole('button', { name: 'Back to fields', exact: true }).click()
+  await page.getByRole('button', { name: 'Title', exact: true }).click()
+  assert.equal(await page.getByLabel('Collection icon (SVG)', { exact: true }).count(), 0)
+  await page.getByText('Published · English', { exact: true }).waitFor()
+  const path = `/api/v1/admin/content-types/${collection.type_key}/fields`
+  const mutation = waitForContentMutation(page, path, 'POST', 200)
+  await page.getByRole('button', { name: 'Save collection changes', exact: true }).click()
+  const saved = await (await mutation).json()
+  assert.equal(saved.publication_fields.date.labels.en, 'Notice posted')
+  const published = await context.request.get(new URL(item.path, origin).href)
+  assert.equal(published.status(), 200)
+  assert.ok((await published.text()).includes('Notice posted'))
+}
+
 async function verifyCollectionAvailability(page, context, name, target) {
   await openSection(page, 'Structure')
   await collectionButton(page, 'registry', name).click()
-  await openCollectionSettings(page)
+  await openSetting(page, 'Availability')
   const disable = page.getByRole('button', { name: 'Disable collection', exact: true })
   await disable.click()
   let dialog = page.getByRole('dialog', { name: 'Disable collection', exact: true })
@@ -255,7 +337,7 @@ async function verifyCollectionAvailability(page, context, name, target) {
   await openSection(page, 'Structure')
   await collectionButton(page, 'registry', 'Collections').click()
   await page.getByRole('list', { name: 'Collections', exact: true }).getByRole('button', { name: /^Community notices/u }).click()
-  await openCollectionSettings(page)
+  await openSetting(page, 'Availability')
   await page.getByRole('button', { name: 'Enable collection', exact: true }).click()
   dialog = page.getByRole('dialog', { name: 'Enable collection', exact: true })
   await dialog.getByRole('button', { name: 'Enable collection', exact: true }).click()
@@ -266,7 +348,7 @@ async function verifyCollectionAvailability(page, context, name, target) {
 async function verifyCollectionIconReset(page, name, collection, previousMask) {
   await openSection(page, 'Structure')
   await collectionButton(page, 'registry', name).click()
-  await openCollectionSettings(page)
+  await openIcon(page)
   const input = page.getByLabel('Collection icon (SVG)', { exact: true })
   assert.match(await page.locator('#registry-icon-help').textContent(), /viewBox="0 0 24 24"/u)
   const save = page.getByRole('button', { name: 'Save icon', exact: true })
@@ -307,9 +389,13 @@ async function verifyCollectionIconReset(page, name, collection, previousMask) {
 }
 
 async function verifyParallelIconConflict(page, path, currentLabel) {
+  await page.getByRole('button', { name: 'Back to fields', exact: true }).click()
+  await openIcon(page)
   const svg = page.getByLabel('Collection icon (SVG)', { exact: true })
   const local = '<svg viewBox="0 0 24 24"><circle r="5"/></svg>'
   await svg.fill(local)
+  await backFromSetting(page)
+  await page.getByRole('button', { name: currentLabel, exact: true }).click()
   const label = page.getByRole('group', { name: currentLabel, exact: true }).getByRole('textbox', { name: 'Field label', exact: true })
   await label.fill('Community title')
   await page.route(`**${path}`, async (route) => {
@@ -325,6 +411,8 @@ async function verifyParallelIconConflict(page, path, currentLabel) {
     })
   }, { times: 1 })
   await page.getByRole('button', { name: 'Save collection changes', exact: true }).click()
+  await page.getByRole('button', { name: 'Back to fields', exact: true }).click()
+  await openIcon(page)
   const reload = page.getByRole('button', { name: 'Load saved version and keep my edits', exact: true })
   await reload.waitFor()
   assert.equal(await svg.inputValue(), local)
@@ -336,11 +424,14 @@ async function verifyParallelIconConflict(page, path, currentLabel) {
 }
 
 async function verifyCollectionIconSaveWithPendingField(page, path, save, schemaNo) {
+  await backFromSetting(page)
   await page.getByRole('button', { name: 'Title', exact: true }).click()
   const title = page.getByRole('group', { name: 'Title', exact: true })
   const label = title.getByRole('textbox', { name: 'Field label', exact: true })
   const newLabel = 'Notice title'
   await label.fill(newLabel)
+  await keepCurrentField(page)
+  await openIcon(page)
   await page.getByRole('button', { name: 'Use default icon', exact: true }).click()
   await page.route(`**${path}`, route => route.fulfill({
     status: 429, headers: { 'Retry-After': '2' }, json: { code: 'rate_limited' },
@@ -355,6 +446,8 @@ async function verifyCollectionIconSaveWithPendingField(page, path, save, schema
   assert.equal(result.icon_svg, '')
   assert.match(result.icon_version, /^[0-9a-f]{64}$/u)
   await page.getByText(`Current schema ${schemaNo}`, { exact: true }).waitFor()
+  await backFromSetting(page)
+  await page.getByRole('button', { name: newLabel, exact: true }).click()
   assert.equal(await page.getByRole('group', { name: newLabel, exact: true }).getByRole('textbox', { name: 'Field label', exact: true }).inputValue(), newLabel)
   const fieldsPath = path.replace(/\/icon$/u, '/fields')
   const fields = waitForContentMutation(page, fieldsPath, 'POST', 200)
@@ -368,24 +461,9 @@ async function verifyCollectionIconSaveWithPendingField(page, path, save, schema
   await verifyParallelIconConflict(page, fieldsPath, newLabel)
 }
 
-async function verifyRelatedCollectionSSR(page, context, targetName, target, items) {
+async function verifyRelatedCollectionSSR(page, context, targetName, target) {
   const sourceName = 'Notice directory'
-  const collections = '**/api/v1/admin/content-types?offset=*'
-  const wantedCollection = items.find(item => item.display_name === targetName)
-  assert.ok(wantedCollection)
-  const paginatedTargets = route => route.fulfill({
-    status: 200,
-    json: new URL(route.request().url()).searchParams.get('offset') === '0'
-      ? { items: items.filter(item => item !== wantedCollection), next_offset: 20 }
-      : { items: [wantedCollection], next_offset: null },
-  })
-  await page.route(collections, paginatedTargets)
-  let source
-  try {
-    source = await createNamedCollection(page, sourceName, () => setRelationField(page, targetName))
-  } finally {
-    await page.unroute(collections, paginatedTargets)
-  }
+  const source = await createNamedCollection(page, sourceName, () => setRelationField(page, targetName))
   await verifyRelationMaterial(page, context, source, sourceName, target)
 }
 
@@ -394,7 +472,7 @@ async function setRelationField(page, targetName) {
   await page.getByLabel('Field key', { exact: true }).fill('related_notice')
   await page.getByLabel('Field type', { exact: true }).selectOption('relation')
   await page.getByLabel('Visibility', { exact: true }).selectOption('public')
-  await page.getByRole('button', { name: 'Load more collections', exact: true }).click()
+  await page.getByRole('searchbox', { name: 'Search target collections', exact: true }).fill(targetName)
   await page.getByLabel('Target collection', { exact: true }).selectOption({ label: targetName })
 }
 
@@ -421,9 +499,9 @@ async function verifyRelationMaterial(page, context, source, sourceName, target)
 
 async function verifyFieldTranslations(page, save) {
   await page.getByRole('button', { name: 'Title', exact: true }).click()
-  const field = page.getByRole('group', { name: 'Title', exact: true })
+  const field = currentField(page)
   assert.ok(await field.getByText('Required', { exact: true }).isVisible())
-  const language = page.getByLabel('Field translation language', { exact: true })
+  const language = page.getByRole('combobox', { name: 'Field translation language', exact: true })
   const label = field.getByLabel('Field label', { exact: true })
   await language.selectOption('ru')
   await label.fill('Заголовок события')
@@ -435,6 +513,29 @@ async function verifyFieldTranslations(page, save) {
   await save.click()
   await page.getByText('Collection changes saved.', { exact: true }).waitFor()
   await page.getByText('Current schema 2', { exact: true }).waitFor()
+}
+
+async function verifyConflictReload(page, save) {
+  const input = currentField(page).getByLabel('Field label', { exact: true })
+  const saved = await input.inputValue()
+  await input.fill('Несохранённый заголовок')
+  const schema = '**/api/v1/admin/content-types/event'
+  await page.route(`${schema}/fields`, route => route.fulfill({ status: 409, json: { code: 'version_conflict' } }), { times: 1 })
+  await save.click()
+  const reload = page.getByRole('button', { name: 'Discard local edits and reload', exact: true })
+  await page.route(schema, route => route.fulfill({ status: 503, json: { code: 'security_unavailable' } }), { times: 1 })
+  const confirm = page.getByRole('dialog', { name: 'Discard unsaved changes and reload?', exact: true })
+  await reload.click()
+  await confirm.getByRole('button', { name: 'Keep editing', exact: true }).click()
+  assert.equal(await input.inputValue(), 'Несохранённый заголовок')
+  await reload.click()
+  await confirm.getByRole('button', { name: 'Discard local edits and reload', exact: true }).click()
+  await page.getByRole('alert').filter({ hasText: 'Your edits are still here.' }).waitFor()
+  assert.equal(await input.inputValue(), 'Несохранённый заголовок')
+  await reload.click()
+  await confirm.getByRole('button', { name: 'Discard local edits and reload', exact: true }).click()
+  await reload.waitFor({ state: 'hidden' })
+  assert.equal(await input.inputValue(), saved)
 }
 
 async function verifyCollectionAccessChallenge(page, initial, create) {

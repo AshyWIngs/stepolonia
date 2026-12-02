@@ -84,6 +84,7 @@ type TypeSchema struct {
 	Key               string
 	RouteNamespace    string
 	DisplayName       string
+	DisplayNames      map[string]string
 	IconSVG           string
 	Enabled           bool
 	Version           int64

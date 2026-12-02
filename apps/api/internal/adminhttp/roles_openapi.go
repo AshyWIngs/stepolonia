@@ -137,6 +137,7 @@ func addRoleSchemas(schemas map[string]*huma.Schema) {
 		CollectionKeys: map[string]string{exampleUUID: apiexamples.Article().TypeKey},
 		FieldKeys:      map[string]map[string]string{exampleUUID: {exampleRoleFieldID: exampleRoleFieldKey}},
 	}
+	schemas["GrantCollectionName"] = responseDTOSchema("Display names and stable key of a collection in the permitted set.", identity.GrantCollectionName{Key: "article", Name: "Article", Translations: map[string]string{"pl": "Artykuł"}})
 	schema := responseDTOSchema("Safe role policy metadata including explicit grants and latent disabled/archived grants. No credentials, memberships, recipients, content values or field labels are exposed.", example)
 	replaceRoleGrantSchema(schema)
 	schemas[roleSchema] = schema

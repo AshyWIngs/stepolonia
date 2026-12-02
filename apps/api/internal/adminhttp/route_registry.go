@@ -37,6 +37,7 @@ func privateRoutes() map[string][]route {
 	all[contentCollectionsPath] = []route{listCollectionsRoute, registryCreateRoute}
 	all[registryCollectionPath] = []route{registryReadRoute, registryReviseRoute}
 	all[registryAvailabilityPath] = []route{registryAvailabilityRoute}
+	all[registryNamesPath] = []route{registryNamesRoute}
 	all[registryIconPath] = []route{registryIconRoute}
 	all[registryFieldChangesPath] = []route{registryFieldChangesRoute}
 	all[registryRenderersPath] = []route{registryRendererRoute}

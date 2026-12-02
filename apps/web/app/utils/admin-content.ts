@@ -1,3 +1,4 @@
+import type { CollectionIdentity } from './collection-label'
 import { isManagedImage } from './markdown-urls'
 import { AdminContentError, administrationRequest, checkedAdministrationResponse } from './admin-request'
 import type { HomeSectionName } from './portal-home'
@@ -7,10 +8,8 @@ export function publicationOutcomeUnknown(error: unknown) {
   return !(error instanceof AdminContentError) || error.status >= 500 || error.status === 408
 }
 
-export interface CollectionChoice {
+export interface CollectionChoice extends CollectionIdentity {
   type_id: string
-  type_key: string
-  display_name?: string
   icon_svg?: string
   schema_no: string
   can_create: boolean
@@ -224,10 +223,8 @@ export interface RegistryRenderer {
   fields: RegistryField[]
 }
 
-export interface RegistryCollection {
+export interface RegistryCollection extends CollectionIdentity {
   type_id: string
-  type_key: string
-  display_name?: string
   icon_svg?: string
   enabled: boolean
 }
@@ -252,14 +249,14 @@ function registryPath(type: string) {
 }
 
 export function listRegistryRenderers() {
-  return administrationRequest<{ items: RegistryRenderer[], collections: RegistryCollection[] }>(`${collectionsPath}/renderers`)
+  return administrationRequest<{ items: RegistryRenderer[], collections: (RegistryCollection & { can_extend_field_access: boolean })[], can_initialize_access: boolean }>(`${collectionsPath}/renderers`)
 }
 
 export function readManagedCollection(type: string) {
   return administrationRequest<ManagedCollection>(registryPath(type))
 }
 
-export function createCollection(renderer: RegistryRenderer, fields: RegistryField[], initialize: boolean, csrf: string, metadata?: { type_key?: string, display_name?: string, icon_svg?: string }) {
+export function createCollection(renderer: RegistryRenderer, fields: RegistryField[], initialize: boolean, csrf: string, metadata?: { type_key?: string, display_name?: string, display_names?: Record<string, string>, icon_svg?: string }) {
   return administrationRequest<ManagedCollection>(collectionsPath, csrf, 'POST', {
     route_namespace: renderer.route_namespace,
     ...metadata,
@@ -282,6 +279,12 @@ export function changeCollectionFields(collection: ManagedCollection, add: Regis
     add: add.length ? add : undefined,
     labels: labels.length ? labels : undefined,
     initialize_new_field_access: add.length && initialize ? true : undefined,
+  })
+}
+
+export function saveCollectionNames(collection: ManagedCollection, name: string, names: Record<string, string>, csrf: string) {
+  return administrationRequest<ManagedCollection>(`${registryPath(collection.type_key)}/names`, csrf, 'POST', {
+    expected_version: collection.version, display_name: name, display_names: names,
   })
 }
 

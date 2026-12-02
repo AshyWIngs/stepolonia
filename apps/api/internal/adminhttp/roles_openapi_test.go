@@ -29,7 +29,7 @@ func TestPrivateRolesContract(t *testing.T) {
 		t.Fatal("role edit promises cookie mutation")
 	}
 	role := doc.Components.Schemas[roleSchema]
-	allowed := append([]string{"collection_keys", "display_names", "field_keys"}, requiredRoleReadFields...)
+	allowed := append([]string{"collection_keys", "collections", "display_names", "field_keys"}, requiredRoleReadFields...)
 	if !slices.Equal(slices.Sorted(maps.Keys(role.Properties)), allowed) || *role.Properties["grants"].MaxItems != 64 {
 		t.Fatal("safe role projection or policy cap drifted")
 	}
@@ -63,7 +63,7 @@ func assertRoleMetadataContract(t *testing.T, doc privateDocument) {
 	assertRoleFieldKeySchema(t, role, fieldKeys)
 	for _, operation := range []string{createRoleOperation, editRoleOperation} {
 		properties := doc.Components.Schemas[operation+"Request"].Properties
-		for _, field := range []string{collectionKeys, fieldKeys} {
+		for _, field := range []string{collectionKeys, "collections", fieldKeys} {
 			if _, ok := properties[field]; ok {
 				t.Fatal("read-only metadata present in role write schema", operation, field)
 			}

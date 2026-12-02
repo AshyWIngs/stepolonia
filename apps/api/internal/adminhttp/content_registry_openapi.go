@@ -14,6 +14,7 @@ const (
 	contentFieldsProperty      = "fields"
 	registryNamespaceProperty  = "route_namespace"
 	registryDisplayNameField   = "display_name"
+	registryDisplayNamesField  = "display_names"
 	registryEnabledField       = "enabled"
 	collectionIconField        = "icon_svg"
 	defaultIconDescription     = "An empty string uses the default icon."
@@ -40,12 +41,13 @@ func addRegistrySchemas(schemas map[string]*huma.Schema) {
 	schema := responseDTOSchema("Registered renderer and whether its collection can be created.", option)
 	schema.Properties[contentFieldsProperty] = registryFieldsSchema()
 	schemas[rendererSchema] = schema
-	summary := content.CollectionSummary{TypeID: exampleUUID, TypeKey: option.TypeKey, Enabled: true}
+	summary := content.CollectionSummary{TypeID: exampleUUID, TypeKey: option.TypeKey, DisplayNames: map[string]string{}, Enabled: true}
 	options := responseDTOSchema("Managed collections and available creation templates.", registryRenderersResponse{
 		Items: []registryRenderer{option}, Collections: []content.CollectionSummary{summary},
 	})
 	options.Properties[privatePageItemsField] = &huma.Schema{Type: huma.TypeArray, Items: schemaRef(rendererSchema)}
 	summarySchema := responseDTOSchema("Persisted collection summary.", summary)
+	summarySchema.Properties[registryDisplayNamesField] = collectionDisplayNamesSchema()
 	summarySchema.Properties[collectionIconField] = collectionIconSchema(defaultIconDescription)
 	options.Properties["collections"] = &huma.Schema{Type: huma.TypeArray, Items: summarySchema}
 	schemas[registryRenderersSchema] = options
@@ -67,6 +69,7 @@ func addRegistrySchemas(schemas map[string]*huma.Schema) {
 			typeIDField: uuidSchema(exampleUUID), typeKeyField: contentTypeParameter("").Schema,
 			registryNamespaceProperty:  stringSchema("Registered public renderer namespace.", option.Namespace),
 			registryDisplayNameField:   collectionDisplayNameSchema(),
+			registryDisplayNamesField:  collectionDisplayNamesSchema(),
 			collectionIconField:        collectionIconSchema(defaultIconDescription),
 			collectionIconVersionField: collectionIconVersionSchema(),
 			registryEnabledField:       {Type: huma.TypeBoolean, Description: "Whether the collection is available for authoring."},
@@ -76,8 +79,8 @@ func addRegistrySchemas(schemas map[string]*huma.Schema) {
 			publicationFieldsProperty:  publicationFieldsSchema(),
 			"applied_access":           receipt,
 		},
-		[]string{typeIDField, typeKeyField, registryNamespaceProperty, registryDisplayNameField, collectionIconField, collectionIconVersionField, registryEnabledField, draftVersionField, schemaNoField, contentFieldsProperty, publicationFieldsProperty},
-		registryCollectionResponse{TypeID: exampleUUID, TypeKey: option.TypeKey, Namespace: option.Namespace, IconVersion: content.CollectionIconVersion(""), PublicationFields: publicationFieldsExample(), Enabled: true, Version: 1, SchemaNo: 1, Fields: exampleFields},
+		[]string{typeIDField, typeKeyField, registryNamespaceProperty, registryDisplayNameField, registryDisplayNamesField, collectionIconField, collectionIconVersionField, registryEnabledField, draftVersionField, schemaNoField, contentFieldsProperty, publicationFieldsProperty},
+		registryCollectionResponse{TypeID: exampleUUID, TypeKey: option.TypeKey, Namespace: option.Namespace, DisplayNames: map[string]string{}, IconVersion: content.CollectionIconVersion(""), PublicationFields: publicationFieldsExample(), Enabled: true, Version: 1, SchemaNo: 1, Fields: exampleFields},
 	)
 	schemas[registryIconSchema] = collectionIconResponseSchema()
 }
@@ -101,8 +104,16 @@ func collectionIconResponseSchema() *huma.Schema {
 		registryIconResponse{PreviousVersion: 1, Version: 2, IconVersion: content.CollectionIconVersion("")})
 }
 
+func currentCollectionVersionSchema() *huma.Schema {
+	return contentVersionSchema("Current collection version.", "1")
+}
+
 func collectionDisplayNameSchema() *huma.Schema {
 	return &huma.Schema{Type: huma.TypeString, Description: "Collection name. Empty for built-in collections with translated interface labels.", MaxLength: new(content.MaxCollectionNameLength)}
+}
+
+func collectionDisplayNamesSchema() *huma.Schema {
+	return &huma.Schema{Type: huma.TypeObject, Description: "Collection names by canonical language code. Omit a language to use the base name or translated built-in label.", MaxProperties: new(content.MaxCollectionTranslations), AdditionalProperties: &huma.Schema{Type: huma.TypeString, MinLength: new(1), MaxLength: new(content.MaxCollectionNameLength)}}
 }
 
 func collectionIconSchema(description string) *huma.Schema {
@@ -115,12 +126,15 @@ var registryWriteContracts = map[string]*huma.Schema{
 	registryCreateOperation:       registryWriteSchema(true),
 	registryReviseOperation:       registryWriteSchema(false),
 	registryFieldChangesOperation: registryFieldChangesSchema(),
+	registryNamesOperation: closedObjectSchema("Replace the base collection name and its translations.", map[string]*huma.Schema{
+		expectedVersionField: currentCollectionVersionSchema(), registryDisplayNameField: collectionDisplayNameSchema(), registryDisplayNamesField: collectionDisplayNamesSchema(),
+	}, []string{expectedVersionField, registryDisplayNameField, registryDisplayNamesField}, registryNamesInput{ExpectedVersion: 1, DisplayName: "Events", DisplayNames: map[string]string{"pl": "Wydarzenia"}}),
 	registryIconOperation: closedObjectSchema("Set the navigation icon independently of the field schema.", map[string]*huma.Schema{
 		expectedVersionField: collectionIconVersionSchema(),
 		collectionIconField:  collectionIconSchema(defaultIconDescription),
 	}, []string{expectedVersionField, collectionIconField}, registryIconInput{ExpectedVersion: content.CollectionIconVersion("")}),
 	registryAvailabilityOperation: closedObjectSchema("Change collection availability for authoring.", map[string]*huma.Schema{
-		expectedVersionField: contentVersionSchema("Current collection version.", "1"),
+		expectedVersionField: currentCollectionVersionSchema(),
 		registryEnabledField: {Type: huma.TypeBoolean, Description: "Whether authors can open or edit drafts in this collection."},
 	}, []string{expectedVersionField, registryEnabledField}, registryAvailabilityInput{ExpectedVersion: 1, Enabled: false}),
 }
@@ -137,12 +151,13 @@ func registryWriteSchema(create bool) *huma.Schema {
 		properties[registryNamespaceProperty] = namespace
 		properties[typeKeyField] = contentTypeParameter("Required for generic collections and must match the requested namespace.").Schema
 		properties[registryDisplayNameField] = collectionDisplayNameSchema()
+		properties[registryDisplayNamesField] = collectionDisplayNamesSchema()
 		properties["initial_access"] = &huma.Schema{Type: huma.TypeBoolean, Description: "Request initial access to the fresh collection."}
 		required = append(required, registryNamespaceProperty)
 		example = registryCreateInput{Namespace: option.Namespace, InitialAccess: true, Fields: option.Fields}
 	} else {
 		properties[collectionIconField] = collectionIconSchema("Omit to preserve the current icon. " + defaultIconDescription)
-		properties[expectedVersionField] = contentVersionSchema("Current collection version.", "1")
+		properties[expectedVersionField] = currentCollectionVersionSchema()
 		properties["initialize_new_field_access"] = &huma.Schema{Type: huma.TypeBoolean, Description: "Request exact grants for newly created optional fields."}
 		required = append(required, expectedVersionField)
 		example = registryReviseInput{ExpectedVersion: 1, Fields: option.Fields}
@@ -166,7 +181,7 @@ func registryErrorCodes(rt route) map[int][]string {
 	if rt.method != http.MethodGet {
 		codes[403] = append(codes[403], csrfCode)
 		codes[409] = []string{versionConflictCode}
-		if rt.operationID != registryIconOperation {
+		if rt.operationID != registryIconOperation && rt.operationID != registryNamesOperation {
 			codes[403] = append(codes[403], stepUpRequiredCode)
 			codes[409] = append(codes[409], "invalid_transition")
 		}

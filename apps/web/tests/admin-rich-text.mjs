@@ -19,9 +19,8 @@ function serveWorkshopImage(context) {
   }))
 }
 
-async function selectLine(field) {
-  await field.press('Home')
-  await field.press('Shift+End')
+async function selectTypedText(field, text) {
+  for (let index = 0; index < text.length; index++) await field.press('Shift+ArrowLeft')
 }
 
 async function workshopPhoto(page) {
@@ -110,13 +109,13 @@ export async function formatArticle(page, field) {
   await field.press('ArrowRight')
   await field.press('Enter')
   await page.keyboard.insertText(linkText)
-  await selectLine(field)
+  await selectTypedText(field, linkText)
   await toolbar.getByRole('button', { name: 'Link', exact: true }).click()
   const link = page.getByRole('dialog', { name: 'Link', exact: true })
   assert.equal(await link.getByLabel('Link text', { exact: true }).inputValue(), linkText)
   await link.getByLabel('Link address', { exact: true }).fill(linkAddress)
   await link.getByRole('button', { name: 'Apply', exact: true }).click()
-  await field.press('End')
+  await field.press('ArrowRight')
   await field.press('Enter')
   const openImage = toolbar.getByRole('button', { name: 'Image', exact: true })
   await openImage.click()

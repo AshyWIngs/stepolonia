@@ -138,24 +138,33 @@ func validateGrantReferences(ctx context.Context, tx *sql.Tx, g RoleGrant) error
 	return nil
 }
 
-func queryRoleGrants(ctx context.Context, tx *sql.Tx, role string) ([]RoleGrant, error) {
-	out := []RoleGrant{}
-	rows, err := tx.QueryContext(ctx, `SELECT g.operation,g.scope,COALESCE(g.type_id::text,''),COALESCE(t.key,''),
+const roleGrantProjection = `SELECT g.operation,g.scope,COALESCE(g.type_id::text,''),COALESCE(t.key,''),COALESCE(t.display_name,''),COALESCE(t.display_names,'{}'),
  COALESCE(g.object_scope,''),g.can_delegate,COALESCE(g.target_scope,''),COALESCE(g.object_ceiling,''),
  g.may_delegate_content,array_to_json(g.delegate_operations)::text,
  COALESCE((SELECT json_object_agg(f.field_id::text,cf.key)::text
  FROM public.grant_fields f JOIN public.content_fields cf ON cf.type_id=f.type_id AND cf.field_id=f.field_id
  WHERE f.grant_id=g.id),'{}')
  FROM public.role_grants g LEFT JOIN public.content_types t ON t.id=g.type_id
- WHERE g.role_id=$1 ORDER BY g.operation,g.type_id,g.object_scope,g.id`, role)
+`
+
+func queryRoleGrants(ctx context.Context, tx *sql.Tx, role string) ([]RoleGrant, error) {
+	return readRoleGrants(tx.QueryContext(ctx, roleGrantProjection+` WHERE g.role_id=$1 ORDER BY g.operation,g.type_id,g.object_scope,g.id`, role))
+}
+
+func readRoleGrants(rows *sql.Rows, err error) ([]RoleGrant, error) {
 	if err != nil {
 		return nil, err
 	}
+	out := []RoleGrant{}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var g RoleGrant
 		var operations, fields string
-		if err = rows.Scan(&g.Operation, &g.Scope, &g.TypeID, &g.collectionKey, &g.ObjectScope, &g.CanDelegate, &g.TargetScope, &g.ObjectCeiling, &g.MayDelegateContent, &operations, &fields); err != nil {
+		var names []byte
+		if err = rows.Scan(&g.Operation, &g.Scope, &g.TypeID, &g.collectionName.Key, &g.collectionName.Name, &names, &g.ObjectScope, &g.CanDelegate, &g.TargetScope, &g.ObjectCeiling, &g.MayDelegateContent, &operations, &fields); err != nil {
+			return nil, err
+		}
+		if err = json.Unmarshal(names, &g.collectionName.Translations); err != nil {
 			return nil, err
 		}
 		if err = json.Unmarshal([]byte(operations), &g.DelegateOperations); err != nil {

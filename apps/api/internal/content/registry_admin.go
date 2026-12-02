@@ -3,11 +3,10 @@ package content
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"stepolonia/apps/api/internal/identity"
@@ -21,14 +20,17 @@ type CollectionRenderer struct {
 }
 
 type CollectionSummary struct {
-	TypeID      string `json:"type_id" format:"uuid"`
-	TypeKey     string `json:"type_key"`
-	DisplayName string `json:"display_name"`
-	IconSVG     string `json:"icon_svg"`
-	Enabled     bool   `json:"enabled"`
+	CanExtendFieldAccess bool              `json:"can_extend_field_access" doc:"Can request self-access to new optional fields in this collection."`
+	TypeID               string            `json:"type_id" format:"uuid"`
+	TypeKey              string            `json:"type_key"`
+	DisplayName          string            `json:"display_name"`
+	DisplayNames         map[string]string `json:"display_names"`
+	IconSVG              string            `json:"icon_svg"`
+	Enabled              bool              `json:"enabled"`
 }
 
 type ManagedCollectionCatalog struct {
+	identity.CollectionAccessOptions
 	Renderers   []CollectionRenderer
 	Collections []CollectionSummary
 }
@@ -45,34 +47,9 @@ func (e *DraftEditor) ReadCollectionRenderers(ctx context.Context, req identity.
 		Renderers:   slices.Clone(rendererChoices[:]),
 		Collections: []CollectionSummary{},
 	}
-	err := e.auth.WithCollectionRead(ctx, req, func(ctx context.Context, tx *sql.Tx) error {
-		rows, err := tx.QueryContext(ctx, `SELECT id::text,key,display_name,icon_svg,enabled,route_namespace
- FROM public.content_types ORDER BY key`)
-		if err != nil {
-			return err
-		}
-		defer func() { _ = rows.Close() }()
-		keys := map[string]bool{}
-		namespaces := map[string]bool{}
-		for rows.Next() {
-			var item CollectionSummary
-			var namespace string
-			if err := rows.Scan(&item.TypeID, &item.TypeKey, &item.DisplayName, &item.IconSVG, &item.Enabled, &namespace); err != nil {
-				return err
-			}
-			catalog.Collections = append(catalog.Collections, item)
-			keys[item.TypeKey] = true
-			namespaces[namespace] = true
-		}
-		if err := rows.Err(); err != nil {
-			return err
-		}
-		for i := range catalog.Renderers {
-			choice := &catalog.Renderers[i]
-			choice.Available = !keys[choice.Key] && !namespaces[choice.Namespace]
-			choice.Fields = CollectionTemplate(choice.Namespace).Fields
-		}
-		return nil
+	err := e.auth.WithCollectionCatalog(ctx, req, func(ctx context.Context, tx *sql.Tx, options identity.CollectionAccessOptions) error {
+		catalog.CollectionAccessOptions = options
+		return catalog.readCollections(ctx, tx)
 	})
 	if err != nil {
 		return ManagedCollectionCatalog{}, err
@@ -81,6 +58,41 @@ func (e *DraftEditor) ReadCollectionRenderers(ctx context.Context, req identity.
 	generic.Available = true
 	catalog.Renderers = append(catalog.Renderers, generic)
 	return catalog, nil
+}
+
+func (catalog *ManagedCollectionCatalog) readCollections(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id::text,key,display_name,display_names,icon_svg,enabled,route_namespace
+ FROM public.content_types ORDER BY key`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	keys := map[string]bool{}
+	namespaces := map[string]bool{}
+	for rows.Next() {
+		var item CollectionSummary
+		var namespace string
+		var names []byte
+		if err := rows.Scan(&item.TypeID, &item.TypeKey, &item.DisplayName, &names, &item.IconSVG, &item.Enabled, &namespace); err != nil {
+			return err
+		}
+		if err := json.Unmarshal(names, &item.DisplayNames); err != nil {
+			return err
+		}
+		item.CanExtendFieldAccess = catalog.CanExtend(item.TypeID)
+		catalog.Collections = append(catalog.Collections, item)
+		keys[item.TypeKey] = true
+		namespaces[namespace] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for i := range catalog.Renderers {
+		choice := &catalog.Renderers[i]
+		choice.Available = !keys[choice.Key] && !namespaces[choice.Namespace]
+		choice.Fields = CollectionTemplate(choice.Namespace).Fields
+	}
+	return nil
 }
 
 func CollectionTemplate(namespace string) CollectionRenderer {
@@ -118,6 +130,7 @@ type RegistryWriteResult struct {
 type CollectionCreate struct {
 	Key, Namespace string
 	DisplayName    string
+	DisplayNames   map[string]string
 	IconSVG        string
 	Fields         []Definition
 	InitialAccess  bool
@@ -144,7 +157,11 @@ func (e *DraftEditor) CreateCollection(ctx context.Context, req identity.AuthReq
 		if err != nil {
 			return identity.CollectionMutation{}, auditedCandidateError(err)
 		}
-		metadata := collectionMetadata{displayName: displayName, iconSVG: icon}
+		names, err := encodeCollectionNames(input.DisplayNames)
+		if err != nil {
+			return identity.CollectionMutation{}, auditedCandidateError(err)
+		}
+		metadata := collectionMetadata{displayName: displayName, displayNames: names, iconSVG: icon}
 		out, err = createType(ctx, tx, TypeInput{Key: key, RouteNamespace: input.Namespace, Fields: input.Fields}, metadata)
 		if err != nil {
 			return identity.CollectionMutation{}, auditedCandidateError(registryWriteError(err))
@@ -167,7 +184,7 @@ func collectionCreateMetadata(input CollectionCreate) (string, string, error) {
 	if strings.HasPrefix(input.Namespace, collectionNamespacePrefix) && (input.Key == "" || name == "") {
 		return "", "", identity.ErrValidation
 	}
-	if utf8.RuneCountInString(name) > MaxCollectionNameLength || strings.ContainsFunc(name, unicode.IsControl) {
+	if !validCollectionName(name) {
 		return "", "", identity.ErrValidation
 	}
 	return key, name, nil
