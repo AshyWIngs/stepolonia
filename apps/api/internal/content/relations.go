@@ -5,14 +5,25 @@ import (
 	"database/sql"
 	"reflect"
 	"sort"
-	"stepolonia/apps/api/internal/identity"
 )
+
+const relationUnavailableCode = "relation_unavailable"
 
 func replaceRelations(ctx context.Context, tx *sql.Tx, state DraftState, schema TypeSchema, relations []Relation) (bool, error) {
 	if err := validateRelations(schema, state, relations); err != nil {
 		return false, err
 	}
-	before := append([]Relation{}, state.Relations...)
+	before := []Relation{}
+	for _, relation := range state.Relations {
+		if relation.Position == 0 {
+			before = append(before, relation)
+		}
+	}
+	for _, relation := range relations {
+		if relation.Position != 0 {
+			return false, problem(Validation, invalidRelationCode)
+		}
+	}
 	after := append([]Relation{}, relations...)
 	sortRelations(before)
 	sortRelations(after)
@@ -20,7 +31,7 @@ func replaceRelations(ctx context.Context, tx *sql.Tx, state DraftState, schema 
 		return false, nil
 	}
 	sharedChanged := !reflect.DeepEqual(scopeRelations(before, ""), scopeRelations(after, ""))
-	if _, err := tx.ExecContext(ctx, `DELETE FROM public.content_draft_relations WHERE item_id=$1`, state.ItemID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM public.content_draft_relations WHERE item_id=$1 AND position=0`, state.ItemID); err != nil {
 		return false, err
 	}
 	for _, relation := range relations {
@@ -58,9 +69,18 @@ func validateRelations(schema TypeSchema, state DraftState, relations []Relation
 	}
 	seen := map[string]bool{}
 	counts := map[string]int{}
+	ordered := map[relationSlot]int{}
 	for _, relation := range relations {
 		if err := validateRelation(fields, state, relation); err != nil {
 			return err
+		}
+		if relation.Position > 0 {
+			slot := relationSlot{relation.FieldID, relation.Locale}
+			ordered[slot]++
+			if relation.Position > MaxRelationListItems || relation.Position != ordered[slot] {
+				return problem(Validation, invalidRelationCode)
+			}
+			continue
 		}
 		key := relation.FieldID + "/" + relation.Locale
 		counts[relation.Locale]++
@@ -94,8 +114,7 @@ func (s *Service) authorizeRelations(ctx context.Context, tx *sql.Tx, actor Acto
 
 func (s *Service) relationAccess(ctx context.Context, tx *sql.Tx, actor Actor) relationAccess {
 	return func(relation Relation) (bool, error) {
-		err := s.authorize(ctx, tx, actor, string(identity.OpContentRead), relation.TargetTypeID, relation.TargetItemID, nil)
-		return err == nil, nil
+		return s.visibleRelation(ctx, tx, actor, relation)
 	}
 }
 
@@ -115,7 +134,7 @@ func checkCandidateRelations(ctx context.Context, tx *sql.Tx, schema TypeSchema,
 			return err
 		}
 		if !allowed {
-			return problem(Conflict, "relation_unavailable")
+			return problem(Conflict, relationUnavailableCode)
 		}
 		field := fields[relation.FieldID]
 		if !public || field.Visibility != visibilityPublic {
@@ -134,14 +153,14 @@ func checkPublishedRelation(ctx context.Context, tx *sql.Tx, relation Relation, 
 		return err
 	}
 	if !available {
-		return problem(Conflict, "relation_unavailable")
+		return problem(Conflict, relationUnavailableCode)
 	}
 	return nil
 }
 
 func validateRelation(fields map[string]Definition, state DraftState, relation Relation) error {
 	field, ok := fields[relation.FieldID]
-	if !ok || field.Kind != kindRelation || field.TargetTypeID != relation.TargetTypeID || relation.TargetItemID == "" {
+	if !ok || !field.isRelation() || (field.Kind == kindRelation) != (relation.Position == 0) || relation.Position < 0 || field.TargetTypeID != relation.TargetTypeID || relation.TargetItemID == "" {
 		return problem(Validation, invalidRelationCode)
 	}
 	if field.Scope == scopeShared && relation.Locale != "" || field.Scope == scopeLocalized && relation.Locale == "" {

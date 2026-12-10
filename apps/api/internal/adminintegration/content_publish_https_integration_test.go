@@ -21,6 +21,8 @@ import (
 )
 
 const (
+	fixtureDraftCreatorLogin     = "writer@example.test"
+	fixtureModeratorLogin        = "publisher@example.test"
 	publicationArticleType       = "article"
 	publicationArticlesNamespace = "articles"
 	publicationEventType         = "event"
@@ -71,8 +73,8 @@ func newPublicationFixture(t *testing.T, typeKey, namespace string) publicationF
 	}
 	editorRole := fixturePublicationRole(t, db, "Dyżur wydawniczy")
 	publishGrant := grantPublicationFields(t, db, editorRole, typeID, "content.items.publish", bootstrapAny)
-	author := fixturePublicationAccount(t, state, admin, "writer@example.test", authorRole)
-	editor := fixturePublicationAccount(t, state, admin, "publisher@example.test", editorRole)
+	author := fixturePublicationAccount(t, state, admin, fixtureDraftCreatorLogin, authorRole)
+	editor := fixturePublicationAccount(t, state, admin, fixtureModeratorLogin, editorRole)
 	writerDB := openDraftEditorLogin(t, db)
 	writer, err := database.NewDraftEditor(ctx, writerDB, config)
 	requireNoError(t, err)
@@ -174,6 +176,13 @@ func openPublicationRuntimeLogin(t *testing.T, owner *sql.DB) *sql.DB {
 	return db
 }
 
+func currentPublicationID(t *testing.T, owner *sql.DB, itemID string) string {
+	t.Helper()
+	var id string
+	requireNoError(t, owner.QueryRow(`SELECT published_id FROM public.content_items WHERE id=$1`, itemID).Scan(&id))
+	return id
+}
+
 func (f publicationFixture) prepareDraft(t *testing.T) string {
 	t.Helper()
 	path := draftHTTPPrefix + f.typeKey
@@ -227,6 +236,7 @@ const (
 	sharedReadyCommand = "ready-shared"
 	localeReadyCommand = "ready"
 	publishCommand     = "publish"
+	unpublishCommand   = "unpublish"
 	sharedReadyBody    = `{"expected_version":"2","schema_no":"1"}`
 	localeReadyBody    = `{"expected_version":"3","schema_no":"1","locale":"pl"}`
 	publishBody        = `{"expected_version":"4","schema_no":"1","intended_locales":["pl"]}`

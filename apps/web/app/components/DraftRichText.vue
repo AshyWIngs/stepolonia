@@ -158,7 +158,7 @@ function unlink() {
     </template>
     <div v-else ref="toolbar" class="rich-tools" role="toolbar" :aria-label="label('toolbar')" @keydown="moveFocus">
       <button
-v-for="item in items" :key="item.name" type="button" :aria-label="label(item.name)" :title="label(item.name)"
+        v-for="item in items" :key="item.name" type="button" :aria-label="label(item.name)" :title="label(item.name)"
         :aria-pressed="item.pressed" :aria-disabled="item.unavailable || undefined" :tabindex="tabButton === item.name ? 0 : -1"
         @focus="tabButton = item.name" @mousedown.prevent @click="!item.unavailable && run(item.name)">
         <AdminIcon :name="item.name" />

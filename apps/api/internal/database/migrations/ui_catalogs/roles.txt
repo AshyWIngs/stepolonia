@@ -166,6 +166,12 @@ Przypisywanie materiałów użytkownikom
 Назначение материалов пользователям
 Материалдарды пайдаланушыларға тағайындау
 
+admin.permission.content.items.discard_draft
+Delete never-published drafts
+Usuwanie nieopublikowanych szkiców
+Удаление черновиков без публикаций
+Жарияланбаған нобайларды жою
+
 admin.permission.content_types.manage
 Manage collections and fields
 Zarządzanie kolekcjami i polami

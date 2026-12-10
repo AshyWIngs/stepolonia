@@ -97,7 +97,7 @@ func TestContentRelationsIntegration(t *testing.T) {
 			relationID = field.ID
 		}
 	}
-	source, err = s.SaveDraft(ctx, Actor{}, source.ItemID, source.Version, DraftPatch{SchemaNo: 1, ReplaceRelations: true, Relations: []Relation{{relationID, "", article, target.ItemID}}})
+	source, err = s.SaveDraft(ctx, Actor{}, source.ItemID, source.Version, DraftPatch{SchemaNo: 1, ReplaceRelations: true, Relations: []Relation{{FieldID: relationID, TargetTypeID: article, TargetItemID: target.ItemID}}})
 	must(t, err)
 	source = readyTestDraft(t, s, source, "ru")
 	source, err = s.Publish(ctx, Actor{}, source.ItemID, source.Version, 1, []string{"ru"})
@@ -110,7 +110,7 @@ func TestContentRelationsIntegration(t *testing.T) {
 		t.Fatal("unpublished target leaked relation")
 	}
 	_, err = s.Publish(ctx, Actor{}, source.ItemID, source.Version, 1, []string{"ru"})
-	errorCode(t, err, "relation_unavailable")
+	errorCode(t, err, fixtureUnavailableRelation)
 	assertRelationProjection(t, s, source, target)
 }
 

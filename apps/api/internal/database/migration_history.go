@@ -6,10 +6,10 @@ import (
 	"fmt"
 )
 
-const (
-	initialSettingsVersion int64 = 7
-	finalMigrationVersion  int64 = 8
-)
+const finalDomainVersion int64 = 14
+const orderedRelationsDomainVersion int64 = 13
+const previousPresentationDomainVersion int64 = 12
+const previousHomeDomainVersion int64 = 10
 
 type migrationEvent struct {
 	version int64
@@ -25,10 +25,12 @@ func migrationVersion(events []migrationEvent) (int64, error) {
 		}
 		current = next
 	}
-	if current != 0 && current != initialSettingsVersion && current != finalMigrationVersion {
+	switch current {
+	case 0, previousHomeDomainVersion, previousPresentationDomainVersion, orderedRelationsDomainVersion, finalDomainVersion:
+		return current, nil
+	default:
 		return 0, fmt.Errorf("partial Goose migration set at version %d; recreate the disposable database", current)
 	}
-	return current, nil
 }
 
 func readMigrationVersion(ctx context.Context, db *sql.DB) (int64, error) {
@@ -59,7 +61,7 @@ func readMigrationVersion(ctx context.Context, db *sql.DB) (int64, error) {
 }
 
 func nextMigrationVersion(current int64, index int, event migrationEvent) (int64, error) {
-	if event.version < 0 || event.version > finalMigrationVersion {
+	if event.version < 0 || event.version > finalDomainVersion {
 		return 0, fmt.Errorf("unsupported Goose migration version %d", event.version)
 	}
 	if event.version == 0 {

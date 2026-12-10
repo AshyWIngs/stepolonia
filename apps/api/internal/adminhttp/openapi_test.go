@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"regexp"
 	"slices"
+	"stepolonia/apps/api/internal/content"
 	"strings"
 	"testing"
 
@@ -49,6 +50,26 @@ func readPrivateDocument(t *testing.T) (privateDocument, []byte) {
 		t.Fatal(err)
 	}
 	return doc, raw
+}
+
+func TestPrivateOpenAPIIncludesPublishedThemeShape(t *testing.T) {
+	doc, _ := readPrivateDocument(t)
+	for _, name := range []string{adminEntrySchema, adminCatalogSchema} {
+		entry := doc.Components.Schemas[name]
+		theme := entry.Properties["theme"]
+		if theme == nil || theme.Type != huma.TypeObject || theme.Ref != "" || slices.Contains(entry.Required, "theme") {
+			t.Fatalf("expected an optional published theme schema in %s: %+v", name, theme)
+		}
+		for _, slot := range []string{"light", "dark"} {
+			palette := theme.Properties[slot]
+			if palette == nil || palette.Type != huma.TypeObject || palette.Properties["background"] == nil {
+				t.Fatalf("expected an inline palette in %s.theme.%s", name, slot)
+			}
+		}
+		if len(theme.Properties) != 6 {
+			t.Fatalf("unexpected administrative branding fields in %s: %+v", name, theme.Properties)
+		}
+	}
 }
 
 func TestPrivateOpenAPICoversDispatchRegistry(t *testing.T) {
@@ -131,22 +152,30 @@ func checkSecurityPolicyExample(t *testing.T, op privateOperation, operationID s
 func checkManagedCollectionExample(t *testing.T, op privateOperation, rt route) {
 	t.Helper()
 	raw, err := json.Marshal(op.RequestBody.Content[jsonMediaType].Example)
-	if rt.operationID == registryIconOperation {
-		if err != nil || !decodeClosedCommand(raw, registryWriteContracts[rt.operationID], new(registryIconInput)) {
-			t.Fatal("documented collection icon example rejected by transport")
-		}
-		return
+	if err != nil {
+		t.Fatalf("marshal example for %s: %v", rt.operationID, err)
 	}
-	if rt.operationID == registryFieldChangesOperation {
-		if err != nil || !decodeRegistryFieldChanges(raw, new(registryFieldChangesInput)) {
-			t.Fatal("documented collection field changes example rejected by transport")
-		}
-		return
+	var valid bool
+	switch rt.operationID {
+	case savePresentationOperation, publishPresentationOperation:
+		valid = decodeClosedCommand(raw, registryWriteContracts[rt.operationID], new(content.PresentationChange))
+	case previewPresentationOperation:
+		valid = decodeClosedCommand(raw, registryWriteContracts[rt.operationID], new(content.PresentationPreview))
+	case registryNamesOperation:
+		valid = decodeClosedCommand(raw, registryWriteContracts[rt.operationID], new(registryNamesInput))
+	case registryIconOperation:
+		valid = decodeClosedCommand(raw, registryWriteContracts[rt.operationID], new(registryIconInput))
+	case registryFieldChangesOperation:
+		valid = decodeRegistryFieldChanges(raw, new(registryFieldChangesInput))
+	case registryFieldVisibilityOperation, registryFieldRetirementOperation:
+		valid = decodeRegistryFieldLifecycle(raw, rt.operationID, new(registryFieldLifecycleInput))
+	default:
+		value, ok := decodeUniqueJSON(raw)
+		object, objectOK := value.(map[string]any)
+		valid = ok && objectOK && validRegistryInput(object, rt.operationID)
 	}
-	value, ok := decodeUniqueJSON(raw)
-	object, objectOK := value.(map[string]any)
-	if err != nil || !ok || !objectOK || !validRegistryInput(object, rt.operationID) {
-		t.Fatal("documented collection example rejected by transport")
+	if !valid {
+		t.Fatalf("documented example for %s rejected by transport", rt.operationID)
 	}
 }
 
@@ -160,29 +189,37 @@ func checkRegistryRequestExample(t *testing.T, doc privateDocument, op privateOp
 		checkRoleRequestExample(t, rt, op.RequestBody.Content[jsonMediaType])
 		return
 	}
-	if rt.operationID == createDraftOperation {
-		raw, err := json.Marshal(op.RequestBody.Content[jsonMediaType].Example)
-		if _, ok := parseCreateDraftInput(raw); err != nil || !ok {
-			t.Fatal("documented create draft example rejected by transport")
-		}
-		return
-	}
-	if rt.operationID == saveDraftOperation {
-		raw, err := json.Marshal(op.RequestBody.Content[jsonMediaType].Example)
-		var input saveDraftInput
-		if err != nil || !validDraftInput(raw, &input) {
-			t.Fatal("documented draft example rejected by transport")
-		}
-		return
-	}
-	if _, ok := draftCandidateContracts[rt.operationID]; ok {
-		raw, err := json.Marshal(op.RequestBody.Content[jsonMediaType].Example)
-		if _, ok := parseDraftCandidateInput(raw, rt.operationID); err != nil || !ok {
-			t.Fatal("documented draft command example rejected by transport")
-		}
+	media := op.RequestBody.Content[jsonMediaType]
+	if checkContentRequestExample(t, rt, media) {
 		return
 	}
 	checkCredentialProperties(t, doc, rt, op.RequestBody.Content[jsonMediaType])
+}
+
+func checkContentRequestExample(t *testing.T, rt route, media privateMedia) bool {
+	t.Helper()
+	raw, err := json.Marshal(media.Example)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var valid bool
+	switch rt.operationID {
+	case createDraftOperation:
+		_, valid = parseCreateDraftInput(raw)
+	case saveDraftOperation:
+		valid = validDraftInput(raw, new(saveDraftInput))
+	case changeHomeOperation:
+		valid = decodeClosedCommand(raw, changeHomeSchema, new(changeHomeInput))
+	default:
+		if _, ok := draftCandidateContracts[rt.operationID]; !ok {
+			return false
+		}
+		_, valid = parseDraftCandidateInput(raw, rt.operationID)
+	}
+	if !valid {
+		t.Fatalf("documented content request rejected by transport: %s", rt.operationID)
+	}
+	return true
 }
 
 func checkRoleRequestExample(t *testing.T, rt route, body privateMedia) {
@@ -383,13 +420,14 @@ func TestPrivateDocumentationGroupsOperations(t *testing.T) {
 		"administration-interface": {"adminUIEntry", "adminUICatalog"},
 		"security-policy":          {"readSessionPolicy", "replaceSessionPolicy", "readRatePolicies", "replaceRatePolicy"},
 		"content-assignments":      {"contentReadAssignees", "contentReplaceAssignees"},
-		"content-drafts":           {"contentCreateDraft", "contentListDrafts", "contentListReadableTypes", "contentGetDraftSchema", "contentGetDraft", "contentSaveDraft", "contentUploadImage", "contentMarkSharedReady", "contentMarkReady", "contentPublish", "contentAdoptDraftSchema", "contentUnpublish"},
+		"content-drafts":           {"contentGetPortalHome", "contentChangePortalHome", "contentListPortalHomeCandidates", "contentCreateDraft", "contentListDrafts", "contentListReadableTypes", "contentGetDraftSchema", "contentGetDraft", "contentSaveDraft", "contentUploadImage", "contentMarkSharedReady", "contentMarkReady", "contentPublish", "contentAdoptDraftSchema", "contentUnpublish", "contentRestorePublication", "contentDiscardDraft"},
 		"account-security":         {"accountReadProfile", "accountChangePassword", "accountListSessions", "accountListTargetSessions", "accountRevokeSession", "accountRevokeAllSessions", "listSecurityAudit"},
-		"content-registry":         {"registryListRenderers", "registryReadCollection", "registryCreateCollection", "registryReviseCollection", "registrySetCollectionAvailability", "registrySaveCollectionIcon", "registrySaveCollectionFields"},
+		"content-registry":         {"registryReadPresentations", "registrySavePresentation", "registryPublishPresentation", "registryPreviewPresentation", "registryListRenderers", "registryReadCollection", "registryCreateCollection", "registryReviseCollection", "registrySetCollectionAvailability", "registrySaveCollectionIcon", "registrySaveCollectionNames", "registrySaveCollectionFields", "registrySetFieldPublicVisibility", "registryRetireCollectionField"},
 	}
 	for _, tc := range roleStateCases {
 		expected[expectedRolesTag] = append(expected[expectedRolesTag], tc.operation)
 	}
+	expected["portal-settings"] = append(expected["portal-settings"], "settingsReadThemes", "settingsSaveTheme", "settingsPublishTheme")
 	declared := map[string]bool{}
 	for _, tag := range doc.Tags {
 		if _, ok := expected[tag.Name]; !ok || tag.Description == "" || declared[tag.Name] || !regexp.MustCompile(`^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$`).MatchString(tag.Name) {
@@ -508,7 +546,7 @@ func checkInvalidFieldValues(t *testing.T, registry huma.Registry, schema *huma.
 			validatePrivateValue(t, registry, schema, operation, payload)
 			continue
 		}
-		if invalid == "" && allowsEmptySVG(operation, field) {
+		if invalid == "" && acceptsEmptyRequestField(operation, field) {
 			continue
 		}
 		if invalid == false && schema.Properties[field].Type == huma.TypeBoolean {
@@ -519,31 +557,38 @@ func checkInvalidFieldValues(t *testing.T, registry huma.Registry, schema *huma.
 	}
 }
 
+func acceptsEmptyRequestField(operation, field string) bool {
+	switch operation {
+	case savePresentationOperation, publishPresentationOperation:
+		return field == "variant" || field == "language"
+	case previewPresentationOperation:
+		return field == "variant"
+	case registryNamesOperation:
+		return field == registryDisplayNameField
+	}
+	return allowsEmptySVG(operation, field)
+}
+
 func allowsEmptySVG(operation, field string) bool {
 	return operation == languageFlagSettingsOperation && field == "svg" ||
 		operation == registryIconOperation && field == collectionIconField
 }
 
+var optionalRequestProperties = map[string][]string{
+	savePresentationOperation: {"base"}, publishPresentationOperation: {"inherit", "restore_version"}, previewPresentationOperation: {"sections", itemIDField},
+	publishOperation: {allocateSlugField, anonymousByLocaleField}, registryCreateOperation: {"initial_access", typeKeyField, registryDisplayNameField, registryDisplayNamesField, collectionIconField},
+	registryReviseOperation: {"initialize_new_field_access", collectionIconField}, applySettingsOperation: {slugRulesField, languageFlagsField}, catalogSettingsOperation: {catalogMessagesField, catalogRemoveField},
+	saveLanguageOperation: {expectedVersionField}, saveThemeOperation: {"id", expectedVersionField}, publishThemeOperation: {"theme_id", "theme_version"},
+}
+
 func optionalRequestField(operation, field string) bool {
 	switch operation {
-	case publishOperation:
-		return field == allocateSlugField
-	case registryCreateOperation:
-		return field == "initial_access" || field == typeKeyField || field == registryDisplayNameField || field == collectionIconField
-	case registryReviseOperation:
-		return field == "initialize_new_field_access" || field == collectionIconField
 	case registryFieldChangesOperation:
 		return true
-	case applySettingsOperation:
-		return field == slugRulesField || field == languageFlagsField
 	case slugRulesSettingsOperation, changeRoleOperation:
 		return field != expectedVersionField
-	case catalogSettingsOperation:
-		return field == catalogMessagesField || field == catalogRemoveField
-	case saveLanguageOperation:
-		return field == expectedVersionField
 	default:
-		return false
+		return slices.Contains(optionalRequestProperties[operation], field)
 	}
 }
 

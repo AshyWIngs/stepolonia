@@ -1,7 +1,7 @@
 import type { useRouter } from '#imports'
 import { computed, ref } from 'vue'
 import type { LocationQuery, LocationQueryRaw } from 'vue-router'
-import { listCollections, listRegistryRenderers, type CollectionChoice, type RegistryCollection } from '~/utils/admin-content'
+import { listCollections, listRegistryRenderers, readPortalHomeAssignment, type CollectionChoice, type RegistryCollection } from '~/utils/admin-content'
 import { AdminContentError } from '~/utils/admin-request'
 import { portalSettingsPages, type PortalSettingsPage } from '~/utils/admin-site-settings'
 
@@ -42,8 +42,11 @@ export class AdminWorkspaceNavigation {
   readonly registrySelection = ref('')
   readonly registryCreating = ref(false)
   readonly registryForm = ref(0)
-  readonly enabledCollections = computed(() => this.registry.value?.collections.filter(entry => entry.enabled) ?? [])
-  readonly disabledCollections = computed(() => this.registry.value?.collections.filter(entry => !entry.enabled) ?? [])
+  readonly registryShortcuts = computed(() => {
+    const entries = this.registry.value?.collections.filter(entry => entry.enabled) ?? []
+    if (entries.length <= 8) return entries
+    return entries.filter(entry => entry.type_key === this.registrySelection.value)
+  })
   readonly collectionNavigationLoading = ref(false)
   readonly collectionNavigationError = ref('')
   readonly collectionPageError = ref('')
@@ -190,6 +193,10 @@ export class AdminWorkspaceNavigation {
   restoreWorkspace(query = this.router.currentRoute.value.query, fromHistory = false) {
     const { section, view, draft } = query
     const tool = section === 'account' ? section : domains.find(entry => entry === section)
+    if (tool === 'settings' && view === 'home-layout') {
+      void this.openFormerHomeSettings()
+      return
+    }
     if (tool && isPortalTool(tool)) {
       this.restorePortal(tool, query, fromHistory)
       return
@@ -205,6 +212,24 @@ export class AdminWorkspaceNavigation {
     if (tool === 'content' && this.restoreContent(collectionFromView(view), draft)) return
     if (tool === 'registry') this.restoreRegistry(view)
     this.openTool(tool, fromHistory, 'replace')
+  }
+
+  private async openFormerHomeSettings() {
+    const previous = this.router.currentRoute.value.fullPath
+    let home: Awaited<ReturnType<typeof readPortalHomeAssignment>>
+    try { home = await readPortalHomeAssignment() }
+    catch (error) {
+      if (error instanceof AdminContentError && error.status === 401) { await this.sessionChanged(); return }
+      if (this.router.currentRoute.value.fullPath === previous) this.collectionPageError.value = 'admin.unavailable'
+    }
+    if (!this.isActive() || this.router.currentRoute.value.fullPath !== previous) return
+    if (home) {
+      this.restoreRegistry(home.collection_key)
+      this.openTool('registry', true, 'replace')
+      return
+    }
+    this.restoreContent('', undefined)
+    this.openTool('content', true, 'replace')
   }
 
   private restorePortal(tool: 'settings' | 'localization', { view, group }: LocationQuery, fromHistory: boolean) {
@@ -364,14 +389,17 @@ export class AdminWorkspaceNavigation {
   }
 
   selectContent = (key: string) => {
-    if (key === this.contentSelection.value) return
-    this.navigate(() => {
-      this.editingState.value = { dirty: false, busy: false }
-      this.contentSelection.value = key
-      this.contentDraft.value = ''
-      this.rememberWorkspace('push')
-      void this.focusHeading()
-    })
+    if (this.locked()) return
+    this.navigate(() => this.openContentSelection(key))
+  }
+
+  private openContentSelection(key: string, itemID = '') {
+    if (this.contentSelection.value === key && this.contentDraft.value === itemID) return
+    this.editingState.value = { dirty: false, busy: false }
+    this.contentSelection.value = key
+    this.contentDraft.value = itemID
+    this.rememberWorkspace('push')
+    void this.focusHeading()
   }
 
   selectDraft = (id: string) => {
@@ -402,17 +430,28 @@ export class AdminWorkspaceNavigation {
     })
   }
 
-  collectionSaved = (entry: RegistryCollection) => {
+  refreshCollectionSummary = (entry: RegistryCollection) => {
     if (!this.registry.value) return
+    const previous = this.registry.value.collections.find(item => item.type_key === entry.type_key)
+    const { type_id, type_key, display_name, display_names, icon_svg, enabled } = entry
+    const summary = { type_id, type_key, display_name, display_names, icon_svg, enabled, can_extend_field_access: previous?.can_extend_field_access ?? false }
     this.registry.value = {
+      ...this.registry.value,
       items: this.registry.value.items.map(item => item.type_key === entry.type_key ? { ...item, available: false } : item),
-      collections: [...this.registry.value.collections.filter(item => item.type_key !== entry.type_key), entry]
+      collections: [...this.registry.value.collections.filter(item => item.type_key !== entry.type_key), summary]
         .sort((first, second) => first.type_key.localeCompare(second.type_key)),
     }
+    if (!previous || previous.enabled !== entry.enabled) void this.loadCollectionNavigation('registry')
+  }
+
+  collectionSaved = (entry: RegistryCollection) => {
+    const previous = this.registry.value?.collections.find(item => item.type_key === entry.type_key)
+    const disabledNow = !entry.enabled && previous?.enabled
+    this.refreshCollectionSummary(entry)
     this.registryCreating.value = false
-    this.registrySelection.value = entry.enabled ? entry.type_key : ''
+    this.registrySelection.value = disabledNow ? '' : entry.type_key
     this.rememberWorkspace('replace')
-    if (!entry.enabled) {
+    if (disabledNow) {
       this.editingState.value = { dirty: false, busy: false }
       this.notifyRegistryDisabled()
       void this.focusHeading()

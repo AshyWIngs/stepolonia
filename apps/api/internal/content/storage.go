@@ -9,7 +9,7 @@ import (
 func loadDraft(ctx context.Context, tx *sql.Tx, item string) (DraftState, error) {
 	state := DraftState{Locales: map[string]LocaleDraft{}, Shared: ScalarValues{}}
 	var shared []byte
-	err := tx.QueryRowContext(ctx, `SELECT i.id::text,i.type_id::text,i.version,COALESCE(i.published_id::text,''),d.schema_no,d.shared_values,d.shared_seq,d.shared_ready_seq FROM public.content_items i JOIN public.content_drafts d ON d.item_id=i.id WHERE i.id=$1 FOR UPDATE OF i`, item).Scan(&state.ItemID, &state.TypeID, &state.Version, &state.PublicationID, &state.SchemaNo, &shared, &state.SharedSeq, &state.SharedReadySeq)
+	err := tx.QueryRowContext(ctx, `SELECT i.id::text,i.type_id::text,i.version,COALESCE(i.published_id::text,''),d.schema_no,d.shared_values,d.shared_seq,d.shared_ready_seq,d.presentation_variant FROM public.content_items i JOIN public.content_drafts d ON d.item_id=i.id WHERE i.id=$1 FOR UPDATE OF i`, item).Scan(&state.ItemID, &state.TypeID, &state.Version, &state.PublicationID, &state.SchemaNo, &shared, &state.SharedSeq, &state.SharedReadySeq, &state.PresentationVariant)
 	if err != nil {
 		return state, err
 	}
@@ -48,10 +48,10 @@ func loadDraftLocales(ctx context.Context, tx *sql.Tx, state *DraftState) error 
 	return rows.Err()
 }
 func loadRelations(ctx context.Context, tx *sql.Tx, item, publication string) ([]Relation, error) {
-	query := `SELECT field_id::text,locale_scope,target_type_id::text,target_item_id::text FROM public.content_draft_relations WHERE item_id=$1 ORDER BY field_id,locale_scope`
+	query := `SELECT field_id::text,locale_scope,target_type_id::text,target_item_id::text,position FROM public.content_draft_relations WHERE item_id=$1 ORDER BY field_id,locale_scope,position`
 	arg := item
 	if publication != "" {
-		query = `SELECT field_id::text,locale_scope,target_type_id::text,target_item_id::text FROM public.content_publication_relations WHERE publication_id=$1 ORDER BY field_id,locale_scope`
+		query = `SELECT field_id::text,locale_scope,target_type_id::text,target_item_id::text,position FROM public.content_publication_relations WHERE publication_id=$1 ORDER BY field_id,locale_scope,position`
 		arg = publication
 	}
 	rows, err := tx.QueryContext(ctx, query, arg)
@@ -62,7 +62,7 @@ func loadRelations(ctx context.Context, tx *sql.Tx, item, publication string) ([
 	out := []Relation{}
 	for rows.Next() {
 		var relation Relation
-		if err := rows.Scan(&relation.FieldID, &relation.Locale, &relation.TargetTypeID, &relation.TargetItemID); err != nil {
+		if err := rows.Scan(&relation.FieldID, &relation.Locale, &relation.TargetTypeID, &relation.TargetItemID, &relation.Position); err != nil {
 			return nil, err
 		}
 		out = append(out, relation)

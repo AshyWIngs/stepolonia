@@ -1,0 +1,35 @@
+admin.material_home_assign
+Set as homepage
+Ustaw jako stronę główną
+Назначить главной
+Басты бет етіп тағайындау
+
+admin.material_home_clear
+Remove homepage assignment
+Usuń przypisanie strony głównej
+Снять назначение главной
+Басты бет тағайындауын алып тастау
+
+admin.material_home_assign_help
+Visitors will see this material when they open the portal in a language in which it is published.
+Odwiedzający zobaczą ten materiał, gdy otworzą portal w języku, w którym jest opublikowany.
+Посетители увидят этот материал при входе на портал на языке, на котором он опубликован.
+Келушілер порталды осы материал жарияланған тілде ашқанда, басты беттен сол материалды көреді.
+
+admin.material_home_clear_help
+The material will keep its own address. The homepage will show the portal name and available sections.
+Materiał zachowa swój adres. Na stronie głównej pojawi się nazwa portalu i dostępne działy.
+У материала сохранится свой адрес. На главной будут название портала и доступные разделы.
+Материалдың өз мекенжайы сақталады. Басты бетте порталдың атауы мен қолжетімді бөлімдер көрсетіледі.
+
+admin.material_home_conflict
+Another editor changed the homepage. Close this dialog to see the current assignment.
+Inny redaktor zmienił stronę główną. Zamknij to okno, aby zobaczyć bieżące przypisanie.
+Другой редактор изменил главную. Закройте окно, чтобы увидеть текущее назначение.
+Басқа редактор басты бетті өзгертті. Қазіргі тағайындауды көру үшін осы терезені жабыңыз.
+
+admin.material_home_imported_selection
+Selected materials · {collection}
+Wybrane materiały · {collection}
+Подобранные материалы · {collection}
+Таңдалған материалдар · {collection}

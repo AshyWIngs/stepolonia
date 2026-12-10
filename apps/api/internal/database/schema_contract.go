@@ -47,7 +47,7 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 	}
 	defer tx.Rollback()
 	// Use a fixed search_path for catalog serialization.
-	if _, err := tx.ExecContext(ctx, "SET LOCAL search_path=pg_catalog"); err != nil {
+	if _, err := tx.ExecContext(ctx, catalogSearchPath); err != nil {
 		return err
 	}
 	var major int
@@ -67,28 +67,7 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 	if err := checkAdministrationPrivileges(ctx, tx); err != nil {
 		return err
 	}
-	definitions := contract.definitions()
-	if version == initialSettingsVersion {
-		excludeImageDefinitions(definitions)
-		constants := definitions["constraints"]
-		const audit = "security_audit.security_audit_operation_check"
-		constants[audit] = strings.Replace(constants[audit], ", 'content.image_uploaded'::text", "", 1)
-	}
-	return checkSchemaDefinitions(ctx, tx, definitions)
-}
-
-// The only supported upgrade starts from the exact seven-domain schema.
-func excludeImageDefinitions(definitions map[string]map[string]string) {
-	for _, category := range definitions {
-		for key := range category {
-			name := strings.TrimPrefix(strings.TrimPrefix(key, "table."), "column.")
-			object, _, _ := strings.Cut(name, ".")
-			switch object {
-			case "content_images", "content_publication_images", "public_content_images":
-				delete(category, key)
-			}
-		}
-	}
+	return checkSchemaDefinitions(ctx, tx, contract.definitions())
 }
 
 func (contract schemaContract) definitions() map[string]map[string]string {
@@ -158,6 +137,8 @@ const schemaMetadataQuery = `SELECT
  CROSS JOIN LATERAL pg_catalog.aclexplode(COALESCE(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
  WHERE p.pronamespace='public'::regnamespace AND a.grantee<>p.proowner
  AND a.grantee NOT IN ('sp_publisher'::regrole,'sp_language_importer'::regrole,'sp_security'::regrole))`
+
+const catalogSearchPath = "SET LOCAL search_path=pg_catalog"
 
 const schemaDefinitionsQuery = `WITH tables AS (
  SELECT oid,relname,relowner,relacl FROM pg_catalog.pg_class

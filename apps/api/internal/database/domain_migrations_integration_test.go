@@ -117,14 +117,9 @@ func domainQARejectUnchanged(t *testing.T, db *sql.DB, role string) {
 	}
 }
 
-func TestDomainMigrationsImageUpgradeIntegration(t *testing.T) {
+func TestDomainMigrationsImageReaderIntegration(t *testing.T) {
 	db, role := domainQAFixture(t)
 	ctx := context.Background()
-	provider, err := Provider(db)
-	requireNoError(t, err)
-	_, err = provider.UpTo(ctx, initialSettingsVersion)
-	requireNoError(t, err)
-	requireNoError(t, CheckSchema(ctx, db))
 	requireNoError(t, Up(ctx, db, role))
 	requireNoError(t, CheckSchema(ctx, db))
 	var allowed, raw bool
@@ -137,20 +132,27 @@ func TestDomainMigrationsImageUpgradeIntegration(t *testing.T) {
 }
 
 func TestDomainMigrationsPartialPrefixesIntegration(t *testing.T) {
-	for version := int64(1); version < initialSettingsVersion; version++ {
+	for version := int64(1); version < finalDomainVersion; version++ {
 		t.Run(fmt.Sprintf("prefix%d", version), func(t *testing.T) {
 			db, role := domainQAFixture(t)
 			provider, err := Provider(db)
 			requireNoError(t, err)
 			_, err = provider.UpTo(context.Background(), version)
 			requireNoError(t, err)
-			domainQARejectUnchanged(t, db, role)
+			if version == previousHomeDomainVersion || version == previousPresentationDomainVersion || version == orderedRelationsDomainVersion {
+				if err := CheckSchema(context.Background(), db); err == nil {
+					t.Fatal("previous schema must require migration")
+				}
+				requireNoError(t, Up(context.Background(), db, role))
+			} else {
+				domainQARejectUnchanged(t, db, role)
+			}
 		})
 	}
 }
 
 func TestDomainMigrationsForeignHistoryIntegration(t *testing.T) {
-	for _, versions := range [][]int{{9}, {1, 3}} {
+	for _, versions := range [][]int{{15}, {1, 3}} {
 		t.Run(fmt.Sprint(versions), func(t *testing.T) {
 			db, role := domainQAFixture(t)
 			files := fstest.MapFS{}
@@ -167,7 +169,7 @@ func TestDomainMigrationsForeignHistoryIntegration(t *testing.T) {
 }
 
 func TestDomainMigrationsLaterConflictPreflightIntegration(t *testing.T) {
-	for _, table := range []string{"security_audit", "grant_fields", "content_fields", "site_revisions", "content_item_assignments"} {
+	for _, table := range []string{"security_audit", "grant_fields", "content_fields", "site_revisions", "content_item_assignments", "public_home_section_order", "public_home_curation"} {
 		t.Run(table, func(t *testing.T) {
 			db, role := domainQAFixture(t)
 			_, err := db.Exec("CREATE TABLE public." + pgx.Identifier{table}.Sanitize() + " (foreign_payload text)")

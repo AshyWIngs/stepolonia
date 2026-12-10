@@ -25,15 +25,17 @@ const (
 )
 
 const (
-	kindString   = "string"
-	kindText     = "text"
-	kindMarkdown = "markdown"
-	kindBoolean  = "boolean"
-	kindInteger  = "integer"
-	kindDecimal  = "decimal"
-	kindDatetime = "datetime"
-	kindEnum     = "enum"
-	kindRelation = "relation"
+	kindString    = "string"
+	kindText      = "text"
+	kindMarkdown  = "markdown"
+	kindImage     = "image"
+	kindBoolean   = "boolean"
+	kindInteger   = "integer"
+	kindDecimal   = "decimal"
+	kindDatetime  = "datetime"
+	kindEnum      = "enum"
+	kindRelation  = "relation"
+	kindRelations = "relations"
 )
 
 var typeKeyPattern = regexp.MustCompile(`^[a-z][a-z0-9_]{0,63}$`)
@@ -73,21 +75,24 @@ type Definition struct {
 	Kind          string
 	Scope         string
 	Visibility    string
+	PublicHidden  bool
 	Required      bool
 	TargetTypeID  string
 	Config        json.RawMessage
 	DisplayLabels json.RawMessage
 }
 type TypeSchema struct {
-	TypeID         string
-	Key            string
-	RouteNamespace string
-	DisplayName    string
-	IconSVG        string
-	Enabled        bool
-	Version        int64
-	SchemaNo       int64
-	Fields         []Definition
+	PublicationFields PublicationFields
+	TypeID            string
+	Key               string
+	RouteNamespace    string
+	DisplayName       string
+	DisplayNames      map[string]string
+	IconSVG           string
+	Enabled           bool
+	Version           int64
+	SchemaNo          int64
+	Fields            []Definition
 }
 type TypeInput struct {
 	Key            string
@@ -95,11 +100,26 @@ type TypeInput struct {
 	Fields         []Definition
 }
 type Relation struct {
+	Position     int
 	FieldID      string
 	Locale       string
 	TargetTypeID string
 	TargetItemID string
 }
+
+// RelationList replaces one ordered selection. An empty selection clears the field.
+type RelationList struct {
+	FieldID string   `json:"field_id"`
+	Locale  string   `json:"locale,omitempty"`
+	ItemIDs []string `json:"item_ids"`
+}
+
+const MaxRelationListItems = 64
+
+func (field Definition) isRelation() bool {
+	return field.Kind == kindRelation || field.Kind == kindRelations
+}
+
 type ReadyTuple struct {
 	LocalSeq         int64
 	SharedSeq        int64
@@ -112,25 +132,30 @@ type LocaleDraft struct {
 	Ready    *ReadyTuple
 }
 type DraftState struct {
-	ItemID         string
-	TypeID         string
-	SchemaNo       int64
-	Version        int64
-	Shared         ScalarValues
-	SharedSeq      int64
-	SharedReadySeq sql.NullInt64
-	Locales        map[string]LocaleDraft
-	Relations      []Relation
-	PublicationID  string
+	PresentationVariant string
+	ItemID              string
+	TypeID              string
+	SchemaNo            int64
+	Version             int64
+	Shared              ScalarValues
+	SharedSeq           int64
+	SharedReadySeq      sql.NullInt64
+	Locales             map[string]LocaleDraft
+	Relations           []Relation
+	PublicationID       string
 }
 type DraftPatch struct {
-	SchemaNo         int64
-	Shared           map[string]FieldValue
-	UnsetShared      []string
-	Locales          map[string]ValuePatch
-	Relations        []Relation
-	ReplaceRelations bool
-	RelationChanges  []RelationChange
+	PresentationVariant *string
+	AnonymousByLocale   map[string]bool
+	actorID             string
+	SchemaNo            int64
+	Shared              map[string]FieldValue
+	UnsetShared         []string
+	Locales             map[string]ValuePatch
+	Relations           []Relation
+	ReplaceRelations    bool
+	RelationChanges     []RelationChange
+	RelationLists       []RelationList
 }
 
 type RelationChange struct {

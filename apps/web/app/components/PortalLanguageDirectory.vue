@@ -35,6 +35,7 @@ const addButton = ref<HTMLButtonElement>()
 const list = ref<HTMLUListElement>()
 const codeInput = ref<HTMLInputElement>()
 const nameInput = ref<HTMLInputElement>()
+const availabilityDialog = ref<HTMLDialogElement>()
 const saveStatus = ref<HTMLOutputElement>()
 const errorStatus = ref<HTMLParagraphElement>()
 const reloadButton = ref<HTMLButtonElement>()
@@ -205,6 +206,11 @@ async function focusMutationResult() {
   else errorStatus.value?.focus()
 }
 
+function confirmAvailability() {
+  availabilityDialog.value?.close()
+  return mutate('availability')
+}
+
 function statusKey(entry: LanguageDirectoryEntry) {
   if (!entry.enabled) return 'admin.language_directory_disabled'
   return hasCatalog(entry) ? 'admin.language_directory_published' : 'admin.language_directory_no_catalog'
@@ -246,16 +252,41 @@ function hasCatalog(entry: LanguageDirectoryEntry) {
         <button v-if="selected" type="button" class="admin-back language-directory-back" :disabled="dirty || saving" @click="backToList">
           {{ translate('admin.language_directory_back') }}
         </button>
-        <div v-if="selected" class="language-directory-detail-title">
-          <h2><bdi :lang="selected.language.code" :dir="selected.language.direction">{{ selected.language.native_name }}</bdi></h2>
-          <small>{{ translate(statusKey(selected)) }}</small>
-        </div>
         <form class="language-directory-form" @submit.prevent="mutate('metadata')">
+          <AdminDomainHeader
+            :key="selected?.language.code" :save-label="dirty ? translate('admin.settings_save_changes') : undefined"
+            :disabled="disabled || loading || saving || conflict" :more-label="translate('admin.object_actions')"
+          >
+            <template v-if="selected" #heading><h2><bdi :lang="selected.language.code" :dir="selected.language.direction">{{ selected.language.native_name }}</bdi></h2></template>
+            <template #status>
+              <small v-if="selected">{{ translate(statusKey(selected)) }}</small>
+              <small v-if="dirty">{{ translate('admin.draft_unsaved') }}</small>
+            </template>
+            <template #actions>
+              <button v-if="dirty" type="button" :disabled="disabled || loading || saving" @click="cancel">{{ translate('admin.cancel') }}</button>
+              <button v-if="selected?.enabled && !dirty" type="button" :disabled="disabled || loading || saving" @click="emit('translations', selected.language.code)">
+                {{ translate('admin.language_directory_edit_catalog') }}
+              </button>
+            </template>
+            <template v-if="selected && !dirty" #other-actions>
+              <button type="button" :class="{ 'admin-danger': selected.enabled }" :disabled="disabled || loading || saving || conflict || disablePending" @click="selected.enabled ? availabilityDialog?.showModal() : mutate('availability')">
+                {{ translate(selected.enabled ? 'admin.language_directory_disable' : 'admin.language_directory_enable') }}
+              </button>
+            </template>
+          </AdminDomainHeader>
+          <dialog v-if="selected?.enabled" ref="availabilityDialog" class="admin-dialog" aria-labelledby="language-disable-title">
+            <h2 id="language-disable-title">{{ translate('admin.language_directory_disable') }}</h2>
+            <p><bdi :lang="selected.language.code">{{ selected.language.native_name }}</bdi> · {{ translate('admin.language_disable_effect') }}</p>
+            <div class="admin-actions">
+              <button type="button" autofocus @click="availabilityDialog?.close()">{{ translate('admin.cancel') }}</button>
+              <button type="button" class="admin-danger-confirm" @click="confirmAvailability">{{ translate('admin.language_directory_disable') }}</button>
+            </div>
+          </dialog>
         <fieldset :disabled="disabled || loading || saving">
           <div>
             <label for="language-directory-code">{{ translate('admin.language_directory_code') }}</label>
             <input
-id="language-directory-code" ref="codeInput" v-model="draft.code" :readonly="!!selected"
+              id="language-directory-code" ref="codeInput" v-model="draft.code" :readonly="!!selected"
               :aria-invalid="failure === 'admin.language_directory_duplicate' || undefined" minlength="2" maxlength="63" required dir="ltr" autocomplete="off">
           </div>
           <div>
@@ -272,17 +303,6 @@ id="language-directory-code" ref="codeInput" v-model="draft.code" :readonly="!!s
               <option value="ltr">{{ translate('admin.language_directory_ltr') }}</option>
               <option value="rtl">{{ translate('admin.language_directory_rtl') }}</option>
             </select>
-          </div>
-          <div class="admin-actions language-directory-actions">
-            <button v-if="dirty" type="submit" class="settings-primary" :disabled="conflict">{{ translate('admin.settings_save_changes') }}</button>
-            <button v-if="dirty" type="button" @click="cancel">{{ translate('admin.cancel') }}</button>
-            <small v-if="dirty">{{ translate('admin.draft_unsaved') }}</small>
-            <button v-if="selected?.enabled && !dirty" type="button" @click="emit('translations', selected.language.code)">
-              {{ translate('admin.language_directory_edit_catalog') }}
-            </button>
-            <button v-if="selected && !dirty" type="button" :disabled="conflict || disablePending" @click="mutate('availability')">
-              {{ translate(selected.enabled ? 'admin.language_directory_disable' : 'admin.language_directory_enable') }}
-            </button>
           </div>
           <p v-if="disablePending" class="settings-hint">{{ translate('admin.language_directory_enabled_unused') }}</p>
         </fieldset>
@@ -302,13 +322,12 @@ id="language-directory-code" ref="codeInput" v-model="draft.code" :readonly="!!s
 }
 .language-directory-list ul { padding: 0; list-style: none; margin-block: .7rem 0; }
 .language-directory-record { gap: .2rem; overflow-wrap: anywhere; }
-.language-directory-record small, .language-directory-record code, .language-directory-detail-title small { color: var(--admin-muted); }
-.language-directory-detail-title { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem .75rem; }
-.language-directory-detail-title h2 { font-size: 1.2rem; margin: 0; }
+.language-directory-record small, .language-directory-record code { color: var(--admin-muted); }
+.language-directory-editor h2 { font-size: 1.2rem; margin: 0; }
 .language-directory-back { justify-self: start; }
 .language-directory-form fieldset { margin: 0; padding: 0; border: 0; }
-.language-directory-form fieldset > div:not(.language-directory-actions) { display: grid; align-content: start; gap: .3rem; min-inline-size: 0; }
-.language-directory-actions, .language-directory-form fieldset > p { grid-column: 1 / -1; }
+.language-directory-form fieldset > div { display: grid; align-content: start; gap: .3rem; min-inline-size: 0; }
+.language-directory-form fieldset > p { grid-column: 1 / -1; }
 
 @media (min-width: 58rem) {
   .language-directory-grid { grid-template-columns: minmax(12rem, 1fr) minmax(0, 2fr); gap: clamp(1rem, 2vw, 2rem); max-inline-size: 68rem; }

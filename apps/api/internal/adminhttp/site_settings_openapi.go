@@ -14,7 +14,7 @@ import (
 )
 
 func settingsRequestDescription(rt route) string {
-	if isLanguageMutation(rt.operationID) {
+	if isLanguageMutation(rt.operationID) || rt.operationID == saveThemeOperation || rt.operationID == publishThemeOperation {
 		return fmt.Sprintf("One JSON object up to %d bytes. Unknown, duplicate and null properties are rejected.", settingsRequestLimit(rt))
 	}
 	version := "Versions are canonical positive int64 strings."
@@ -177,12 +177,18 @@ func settingsRequestSchema(operation string) *huma.Schema {
 		return languageSaveSchema
 	case languageAvailabilityOperation:
 		return languageAvailabilityRequestSchema
+	case saveThemeOperation:
+		return themeSaveSchema
+	case publishThemeOperation:
+		return themePublishSchema
+
 	}
 	return nil
 }
 
 func addSettingsSchemas(schemas map[string]*huma.Schema) {
 	addLanguageDirectorySchemas(schemas)
+	addThemeSchemas(schemas)
 	settings := apiexamples.PortalSettings()
 	language := languageExample
 	messages := apiexamples.PortalMessageExample()
@@ -261,6 +267,12 @@ func settingsErrorCodes(rt route) map[int][]string {
 		codes[400] = append(codes[400], siteconfig.InvalidLanguageFlagCode)
 	case appearanceSettingsOperation:
 		codes[400] = append(codes[400], siteconfig.InvalidAccentCode)
+	case saveThemeOperation:
+		codes[400] = append(codes[400], siteconfig.InvalidThemeCode)
+		codes[409] = append(codes[409], siteconfig.ThemeNameInUseCode)
+		return codes
+	case publishThemeOperation:
+		codes[400] = append(codes[400], siteconfig.InvalidThemeCode)
 	case portalDetailsSettingsOperation:
 		codes[400] = append(codes[400], siteconfig.InvalidDetailsCode)
 	case localeDefaultsSettingsOperation:

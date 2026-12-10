@@ -3,8 +3,14 @@ package database
 import "testing"
 
 func TestMigrationHistory(t *testing.T) {
-	full := []migrationEvent{{0, true}, {1, true}, {2, true}, {3, true}, {4, true}, {5, true}, {6, true}, {7, true}, {8, true}}
-	rolledBack := append(append([]migrationEvent{}, full...), migrationEvent{8, false}, migrationEvent{7, false}, migrationEvent{6, false}, migrationEvent{5, false}, migrationEvent{4, false}, migrationEvent{3, false}, migrationEvent{2, false}, migrationEvent{1, false})
+	full := []migrationEvent{{0, true}}
+	for version := int64(1); version <= 14; version++ {
+		full = append(full, migrationEvent{version, true})
+	}
+	rolledBack := append([]migrationEvent{}, full...)
+	for version := int64(14); version > 0; version-- {
+		rolledBack = append(rolledBack, migrationEvent{version, false})
+	}
 	cases := []struct {
 		name    string
 		events  []migrationEvent
@@ -13,19 +19,19 @@ func TestMigrationHistory(t *testing.T) {
 	}{
 		{name: "fresh"},
 		{name: "baseline", events: []migrationEvent{{0, true}}},
-		{name: "full", events: full, version: 8},
+		{name: "full", events: full, version: 14},
 		{name: "rolled back", events: rolledBack},
-		{name: "reapply", events: append(append([]migrationEvent{}, rolledBack...), full[1:]...), version: 8},
+		{name: "reapply", events: append(append([]migrationEvent{}, rolledBack...), full[1:]...), version: 14},
 		{name: "old monolith", events: []migrationEvent{{0, true}, {1, true}}, invalid: true},
 		{name: "partial domain set", events: full[:3], invalid: true},
 		{name: "previous four-domain set", events: full[:5], invalid: true},
 		{name: "previous six-domain set", events: full[:7], invalid: true},
 		{name: "gap at max four", events: []migrationEvent{{0, true}, {1, true}, {3, true}, {4, true}}, invalid: true},
 		{name: "out of order at max four", events: []migrationEvent{{0, true}, {2, true}, {1, true}, {3, true}, {4, true}}, invalid: true},
-		{name: "unknown", events: append(append([]migrationEvent{}, full...), migrationEvent{9, true}), invalid: true},
-		{name: "duplicate", events: append(append([]migrationEvent{}, full...), migrationEvent{8, true}), invalid: true},
-		{name: "eligible predecessor", events: full[:8], version: initialSettingsVersion},
-		{name: "rolled back to predecessor", events: append(append([]migrationEvent{}, full...), migrationEvent{8, false}), version: initialSettingsVersion},
+		{name: "unknown", events: append(append([]migrationEvent{}, full...), migrationEvent{15, true}), invalid: true},
+		{name: "duplicate", events: append(append([]migrationEvent{}, full...), migrationEvent{12, true}), invalid: true},
+		{name: "missing final domain", events: full[:12], invalid: true},
+		{name: "rolled back final domain", events: append(append([]migrationEvent{}, full...), migrationEvent{14, false}), version: 13},
 		{name: "out of order down", events: append(append([]migrationEvent{}, full...), migrationEvent{3, false}), invalid: true},
 		{name: "repeated baseline", events: []migrationEvent{{0, true}, {0, true}}, invalid: true},
 		{name: "negative", events: []migrationEvent{{-1, true}}, invalid: true},

@@ -37,7 +37,8 @@ type roleGrantOptionDTO struct {
 }
 
 type roleGrantOptionsResponse struct {
-	Options []roleGrantOptionDTO `json:"options"`
+	Options     []roleGrantOptionDTO                    `json:"options"`
+	Collections map[string]identity.GrantCollectionName `json:"collections,omitempty"`
 }
 
 func (h *handler) serveRoleGrantOptions(w http.ResponseWriter, r *http.Request, rt route, ip string) {
@@ -56,10 +57,14 @@ func (h *handler) serveRoleGrantOptions(w http.ResponseWriter, r *http.Request, 
 		return
 	}
 	options := make([]roleGrantOptionDTO, 0, len(values))
+	names := make(map[string]identity.GrantCollectionName)
 	for _, value := range values {
+		if value.CollectionName.Key != "" {
+			names[value.TypeID] = value.CollectionName
+		}
 		options = append(options, safeGrantOption(value))
 	}
-	respond(w, roleGrantOptionsResponse{Options: options})
+	respond(w, roleGrantOptionsResponse{Options: options, Collections: names})
 }
 
 func safeGrantOption(option identity.RoleGrantOption) roleGrantOptionDTO {

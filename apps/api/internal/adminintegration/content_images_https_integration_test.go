@@ -152,7 +152,9 @@ func draftImageUpload(t *testing.T, f publicationFixture, path string, input inl
 	req.Header.Set(qaContentTypeHeader, content.PNGMediaType)
 	req.Header.Set("X-Expected-Version", strconv.Itoa(input.version))
 	req.Header.Set("X-Schema-No", "1")
-	req.Header.Set("X-Content-Language", input.language)
+	if input.language != "" {
+		req.Header.Set("X-Content-Language", input.language)
+	}
 	req.AddCookie(&http.Cookie{Name: authFullSessionCookie, Value: input.actor.Token, Secure: true, HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	res, err := f.server.Client().Do(req)
 	requireNoError(t, err)

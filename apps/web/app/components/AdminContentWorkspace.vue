@@ -3,10 +3,11 @@ import { AdminContentError } from '~/utils/admin-request'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { components } from '@stepolonia/sdk'
 import { usePublicApi } from '~/composables/usePublicApi'
-import { createDraft, listDrafts } from '~/utils/admin-content'
+import { createDraft, draftReference, listDrafts, readPortalHomeAssignment } from '~/utils/admin-content'
 import type { CollectionChoice, DraftDisplayTitle, DraftSummary } from '~/utils/admin-content'
 import { ownValue } from '~/utils/draft-edit-buffer'
 import type { SlugRule } from '~/utils/slug-suggestion'
+import type { PublicationFilters } from '~/utils/publication-filters'
 
 const props = defineProps<{
   csrf: string
@@ -28,12 +29,13 @@ const emit = defineEmits<{
 const { client, request } = usePublicApi()
 const languages = ref<components['schemas']['Language'][]>([])
 const drafts = ref<DraftSummary[]>([])
+const filters = ref<PublicationFilters>({})
 const selectedType = computed(() => props.collection.type_key)
 const selectedItem = ref('')
+const portalHomeItem = ref<string>()
 const editorTitle = ref<DraftDisplayTitle | null>()
 const initialLanguage = ref('')
 const lastLanguages = reactive(new Map<string, string>())
-const pageOffsets = new Map<string, number>()
 let draftChanged = false
 const unknownPublications = ref(new Set<string>())
 const openedType = ref('')
@@ -46,6 +48,7 @@ const creating = ref(false)
 const editorState = ref({ dirty: false, busy: false })
 const loaded = ref(false)
 const failure = ref('')
+const discarded = ref(false)
 const active = ref(true)
 
 watch([creating, editorState], ([creatingDraft, state]) => {
@@ -105,24 +108,35 @@ async function loadWorkspace() {
     if (!active.value) return
     languages.value = activeLanguages.data
     await loadDraftPage()
+    if (!active.value) return
+    const assignment = await readPortalHomeAssignment()
+    if (!active.value) return
+    portalHomeItem.value = assignment?.collection_key === selectedType.value ? assignment.item_id : undefined
   })
 }
 
-async function loadDraftPage(offset = 0) {
+async function loadDraftPage(offset = 0, selection = filters.value, minimumItems = 0) {
   const type = selectedType.value
-  const page = await listDrafts(type, offset)
+  const page = await listDrafts(type, offset, { ...selection, publication_order: selection.publication_order ?? 'newest' })
   if (!active.value || selectedType.value !== type) return
-  if (offset === 0) pageOffsets.clear()
   for (const item of page.items) {
-    pageOffsets.set(item.item_id, offset)
     unknownPublications.value.delete(item.item_id)
   }
   drafts.value = offset === 0 ? page.items : [...drafts.value, ...page.items]
   draftOffset.value = page.next_offset
+  filters.value = selection
   loaded.value = true
+  if (drafts.value.length < minimumItems && page.next_offset !== null) {
+    await loadDraftPage(page.next_offset, selection, minimumItems)
+  }
+}
+
+function filterDrafts(selection: PublicationFilters) {
+  return run(() => loadDraftPage(0, selection))
 }
 
 function showDraft(itemID: string, target: EventTarget | null, language: string) {
+  discarded.value = false
   draftChanged = false
   editorTitle.value = undefined
   openedType.value = selectedType.value
@@ -160,27 +174,26 @@ function rememberDraftLanguage(language: string) {
 function updateDraftPublication(locales: string[] | null) {
   const itemID = selectedItem.value
   if (!itemID) return
+  const row = drafts.value.find(item => item.item_id === itemID)
   if (locales === null) {
     unknownPublications.value.add(itemID)
     draftChanged = true
     return
   }
-  unknownPublications.value.delete(itemID)
-  drafts.value = drafts.value.map(item => item.item_id === itemID ? { ...item, published_locales: locales } : item)
+  if (!row) return
+  if (draftChanged || unknownPublications.value.has(itemID) || (row.published_locales ?? []).join() !== locales.join()) {
+    row.published_locales = locales
+    // The editor knows the committed languages. Refresh timestamps and list position when it closes.
+    delete row.published_translations
+    unknownPublications.value.delete(itemID)
+    draftChanged = true
+  }
 }
 
 async function refreshDraftRow(itemID: string) {
-  const offset = pageOffsets.get(itemID) ?? 0
-  const page = await listDrafts(selectedType.value, offset)
-  if (!active.value) return
+  // Publication can move a row to another page or out of the active date range.
+  await loadDraftPage(0, filters.value, drafts.value.length)
   unknownPublications.value.delete(itemID)
-  const fresh = page.items.find(item => item.item_id === itemID)
-  if (fresh) drafts.value = drafts.value.map(item => item.item_id === itemID ? fresh : item)
-  else {
-    // A concurrent list change can move or hide the row. Keep the other loaded pages.
-    drafts.value = drafts.value.filter(item => item.item_id !== itemID)
-    pageOffsets.delete(itemID)
-  }
 }
 
 async function returnToList() {
@@ -202,6 +215,13 @@ function closeDraft() {
   const returning = returnToList()
   emit('select-draft', '')
   void returning
+}
+
+function closeDiscardedDraft() {
+  drafts.value = drafts.value.filter(item => item.item_id !== selectedItem.value)
+  draftChanged = true
+  discarded.value = true
+  closeDraft()
 }
 
 async function create(event: Event) {
@@ -232,6 +252,7 @@ onBeforeUnmount(() => {
   <section :class="['content-workspace', { 'has-draft': selectedItem }]" :aria-label="collectionLabel">
     <fieldset ref="listSection" class="workspace-list" :aria-label="collectionLabel" tabindex="-1" :aria-busy="busy">
       <h2 v-if="selectedItem" class="draft-index-title">{{ collectionLabel }}</h2>
+      <output v-if="discarded && !selectedItem">{{ translate('admin.content_discarded') }}</output>
       <div v-if="loaded && !selectedItem" class="admin-actions">
         <button v-if="!failure" type="button" class="admin-secondary" :disabled="busy" @click="loadWorkspace">
           {{ translate('admin.access_reload') }}
@@ -241,11 +262,17 @@ onBeforeUnmount(() => {
           :disabled="busy" @click="create"
         >{{ translate('admin.content_create') }}</button>
       </div>
+      <PublicationFilterForm
+        v-if="loaded && !selectedItem" :value="filters"
+        :translate="translate" :disabled="busy" @apply="filterDrafts"
+      />
       <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
       <p v-if="failure" role="alert">{{ translate(failure) }}</p>
       <button v-if="failure && !selectedItem" type="button" :disabled="busy" @click="loadWorkspace">{{ translate('admin.retry') }}</button>
       <template v-if="loaded">
-        <p v-if="!busy && !failure && !drafts.length">{{ translate('admin.content_no_drafts') }}</p>
+        <p v-if="!busy && !failure && !drafts.length">
+          {{ translate(filters.published_from || filters.published_before ? 'publication_empty' : 'admin.content_no_drafts') }}
+        </p>
         <ul v-if="drafts.length" ref="draftList" class="draft-list" :aria-label="collectionLabel">
           <li v-for="{ item, language, title } in draftRows" :key="item.item_id" :data-item-id="item.item_id">
             <button
@@ -257,6 +284,9 @@ onBeforeUnmount(() => {
                 <span class="admin-record-name" :lang="language || undefined" dir="auto">
                   {{ title ?? translate('admin.draft_untitled') }}
                 </span>
+                <strong v-if="item.item_id === portalHomeItem">{{ translate('admin.registry_portal_home') }}</strong>
+                <span v-if="item.author_login">{{ translate('publication_author') }} · <bdi>{{ item.author_login }}</bdi></span>
+                <span class="draft-reference">{{ translate('admin.draft_reference') }} <bdi>{{ draftReference(item.item_id) }}</bdi></span>
                 <span class="draft-summary">
                   <span :lang="language || undefined">{{ language ? nativeName(language) : '' }}</span>
                   <template v-if="!unknownPublications.has(item.item_id)">
@@ -267,6 +297,15 @@ onBeforeUnmount(() => {
                     <span v-else>{{ translate('admin.draft_status_unpublished') }}</span>
                   </template>
                 </span>
+                <template v-if="!unknownPublications.has(item.item_id)">
+                  <span v-for="(record, code) in item.published_translations" :key="code" class="draft-publication">
+                    <bdi :lang="code">{{ nativeName(code) }}</bdi>
+                    <PublicationDetails
+                      :datetime="record.published_at" :name="record.publisher_login ?? translate('admin.publisher_unknown')"
+                      :language="uiLanguage" :label="translate('published_label')"
+                    />
+                  </span>
+                </template>
               </span>
             </button>
           </li>
@@ -278,13 +317,14 @@ onBeforeUnmount(() => {
     </fieldset>
     <AdminDraftEditor
       v-if="selectedItem" :key="selectedItem" :type-key="openedType" :item-id="selectedItem" :csrf="csrf"
+      :portal-home="selectedItem === portalHomeItem"
       :translate="translate" :ui-language="uiLanguage" :languages="languages" :slug-rules="slugRules"
       :initial-language="initialLanguage" :default-language="defaultLanguage"
       @language-changed="rememberDraftLanguage" @changed="draftChanged = true"
       @display-title="editorTitle = $event"
-      @published-languages="updateDraftPublication"
+      @published-languages="updateDraftPublication" @home-assigned="portalHomeItem = $event ? selectedItem : undefined"
       @editing-state="editorState = $event"
-      @close="closeDraft" @step-up="emit('step-up')" @session-changed="emit('session-changed')"
+      @close="closeDraft" @discarded="closeDiscardedDraft" @step-up="emit('step-up')" @session-changed="emit('session-changed')"
     />
   </section>
 </template>
@@ -341,6 +381,12 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   column-gap: .85rem;
+  color: var(--admin-muted);
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.draft-reference {
   color: var(--admin-muted);
   font-size: .875rem;
   font-weight: 400;

@@ -8,12 +8,13 @@ type Operation string
 
 // Operations shared with content writers are owned by the authorization registry.
 const (
-	OpContentRead        Operation = "content.items.read"
-	OpContentUpdate      Operation = "content.items.update"
-	OpContentReady       Operation = "content.items.ready"
-	OpContentPublish     Operation = "content.items.publish"
-	OpContentUnpublish   Operation = "content.items.unpublish"
-	OpContentTypesManage Operation = "content_types.manage"
+	OpContentRead         Operation = "content.items.read"
+	OpContentUpdate       Operation = "content.items.update"
+	OpContentReady        Operation = "content.items.ready"
+	OpContentPublish      Operation = "content.items.publish"
+	OpContentUnpublish    Operation = "content.items.unpublish"
+	OpContentDiscardDraft Operation = "content.items.discard_draft"
+	OpContentTypesManage  Operation = "content_types.manage"
 )
 
 const (
@@ -39,7 +40,7 @@ const (
 func (o Operation) Scope() (OperationScope, error) {
 	switch o {
 	case opContentCreate, OpContentRead, OpContentUpdate,
-		OpContentReady, OpContentPublish, OpContentUnpublish, opContentAssign:
+		OpContentReady, OpContentPublish, OpContentUnpublish, OpContentDiscardDraft, opContentAssign:
 		return ContentScope, nil
 	case OpContentTypesManage, opContentInitializeAccess, opContentDelegate,
 		"users.create", "users.read", "users.activate", "users.disable",

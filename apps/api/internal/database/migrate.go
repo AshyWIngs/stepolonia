@@ -13,7 +13,7 @@ func Up(ctx context.Context, db *sql.DB, runtime string) error {
 	if err := CheckRuntime(ctx, db, runtime); err != nil {
 		return err
 	}
-	if err := CheckSchema(ctx, db); err != nil {
+	if err := checkMigrationSource(ctx, db); err != nil {
 		return err
 	}
 	p, err := Provider(db)
@@ -46,6 +46,9 @@ func CheckSchema(ctx context.Context, db *sql.DB) error {
 			return err
 		}
 		return checkDefinitions(ctx, db, 0)
+	}
+	if version != finalDomainVersion {
+		return fmt.Errorf("schema version %d requires migration before startup", version)
 	}
 	return checkDefinitions(ctx, db, version)
 }

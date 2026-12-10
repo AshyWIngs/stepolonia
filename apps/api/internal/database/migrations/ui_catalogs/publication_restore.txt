@@ -1,0 +1,29 @@
+admin.content_restore
+Restore last publication
+Przywróć ostatnią publikację
+Вернуть на сайт
+Соңғы жарияланымды қайтару
+
+admin.content_confirm_restore
+Restore the last published version?
+Przywrócić ostatnią opublikowaną wersję?
+Вернуть последнюю опубликованную версию?
+Соңғы жарияланған нұсқаны қайтару керек пе?
+
+admin.content_restore_hint
+Visitors will see the last published version. Your draft stays as it is.
+Odwiedzający zobaczą ostatnią opublikowaną wersję. Szkic pozostanie bez zmian.
+На сайт вернётся последняя опубликованная версия. Черновик останется со всеми правками.
+Сайтта соңғы жарияланған нұсқа көрсетіледі. Нобайдағы түзетулер сақталады.
+
+admin.content_restored
+The last published version is visible again.
+Ostatnia opublikowana wersja jest znów widoczna.
+Последняя опубликованная версия снова на сайте.
+Соңғы жарияланған нұсқа сайтта қайта көрсетіліп тұр.
+
+admin.content_restore_unavailable
+The last version is no longer available to restore. Refresh the material before trying again.
+Ostatniej wersji nie można już przywrócić. Odśwież materiał przed ponowną próbą.
+Последнюю версию сейчас нельзя вернуть. Обновите материал перед повторной попыткой.
+Соңғы нұсқаны қазір қайтару мүмкін емес. Қайта байқамас бұрын материалды жаңартыңыз.

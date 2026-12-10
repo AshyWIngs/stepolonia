@@ -435,3 +435,201 @@ This language has published material. Unpublish the affected translations first.
 W tym języku są opublikowane materiały. Najpierw wycofaj publikację tych tłumaczeń.
 На этом языке есть опубликованные материалы. Сначала снимите с публикации соответствующие переводы.
 Бұл тілде жарияланған материалдар бар. Алдымен тиісті аудармаларды жарияланымнан алыңыз.
+
+admin.theme_library
+Themes
+Motywy
+Темы
+Тақырыптар
+
+admin.theme_active
+Published theme
+Opublikowany motyw
+Опубликованная тема
+Жарияланған тақырып
+
+admin.theme_default
+Default appearance
+Wygląd domyślny
+Базовое оформление
+Әдепкі безендіру
+
+admin.theme_select
+Installation theme
+Motyw witryny
+Тема портала
+Портал тақырыбы
+
+admin.theme_new
+Create theme
+Utwórz motyw
+Создать тему
+Тақырып жасау
+
+admin.theme_from_editorial
+Start from editorial layout
+Zacznij od układu redakcyjnego
+Создать на основе редакционного макета
+Редакциялық үлгі негізінде жасау
+
+admin.theme_edit
+Edit theme
+Edytuj motyw
+Редактировать тему
+Тақырыпты өңдеу
+
+admin.theme_name
+Theme name
+Nazwa motywu
+Название темы
+Тақырып атауы
+
+admin.theme_layout
+Page layout
+Układ strony
+Компоновка страниц
+Бет орналасуы
+
+admin.theme_classic
+Classic
+Klasyczny
+Классическая
+Классикалық
+
+admin.theme_editorial
+Editorial
+Redakcyjny
+Редакционная
+Редакциялық
+
+admin.theme_background
+Page background
+Tło strony
+Фон страницы
+Бет түсі
+
+admin.theme_surface
+Card background
+Tło karty
+Фон карточки
+Карточка түсі
+
+admin.theme_text
+Text
+Tekst
+Текст
+Мәтін
+
+admin.theme_muted
+Secondary text
+Tekst pomocniczy
+Второстепенный текст
+Қосымша мәтін
+
+admin.theme_border
+Border
+Obramowanie
+Граница
+Жиек
+
+admin.theme_link
+Links and focus
+Linki i fokus
+Ссылки и фокус
+Сілтемелер және фокус
+
+admin.theme_light_logo
+Light logo (SVG)
+Jasne logo (SVG)
+Светлый логотип (SVG)
+Ашық логотип (SVG)
+
+admin.theme_dark_logo
+Dark logo (SVG)
+Ciemne logo (SVG)
+Тёмный логотип (SVG)
+Қараңғы логотип (SVG)
+
+admin.theme_favicon
+Tab icon (SVG)
+Ikona karty (SVG)
+Значок вкладки (SVG)
+Қойынды белгішесі (SVG)
+
+admin.theme_preview
+Preview theme
+Podgląd motywu
+Предпросмотр темы
+Тақырыпты алдын ала қарау
+
+admin.theme_narrow
+Narrow screen
+Wąski ekran
+Узкий экран
+Тар экран
+
+admin.theme_publish
+Publish theme
+Opublikuj motyw
+Опубликовать тему
+Тақырыпты жариялау
+
+admin.theme_published
+The theme is published.
+Motyw został opublikowany.
+Тема опубликована.
+Тақырып жарияланды.
+
+admin.theme_open_portal
+Open public portal
+Otwórz portal publiczny
+Открыть портал
+Порталды ашу
+
+admin.theme_saved
+Theme draft saved.
+Szkic motywu został zapisany.
+Черновик темы сохранён.
+Тақырып нобайы сақталды.
+
+admin.theme_save_copy
+Save as a new theme
+Zapisz jako nowy motyw
+Сохранить как новую тему
+Жаңа тақырып ретінде сақтау
+
+admin.theme_preview_error
+The public homepage could not be loaded.
+Nie udało się wczytać publicznej strony głównej.
+Не удалось загрузить публичную главную.
+Порталдың басты бетін жүктеу мүмкін болмады.
+
+admin.theme_failed
+The theme operation failed. Check the settings and try again.
+Operacja na motywie się nie powiodła. Sprawdź ustawienia i spróbuj ponownie.
+Операция с темой не выполнена. Проверьте настройки и повторите попытку.
+Тақырып әрекеті орындалмады. Параметрлерді тексеріп, қайталап көріңіз.
+
+admin.theme_invalid
+Check the theme name and HTTPS image addresses. Text, secondary text, and links need 4.5:1 contrast against both backgrounds.
+Sprawdź nazwę motywu i adresy HTTPS obrazów. Tekst, tekst pomocniczy i linki wymagają kontrastu 4,5:1 na obu tłach.
+Проверьте название темы и HTTPS-адреса изображений. Контраст текста, второстепенного текста и ссылок на обоих фонах должен быть не ниже 4,5:1.
+Тақырып атауын және суреттердің HTTPS мекенжайларын тексеріңіз. Екі фонда да мәтін мен сілтемелердің контраст арақатынасы кемінде 4,5:1 болуы керек.
+
+admin.theme_name_taken
+A theme with this name already exists.
+Motyw o tej nazwie już istnieje.
+Тема с таким названием уже существует.
+Осындай атауы бар тақырып бұрыннан бар.
+
+admin.theme_remove_image
+Remove image
+Usuń obraz
+Удалить изображение
+Суретті өшіру
+
+admin.language_disable_effect
+This language will disappear from the portal's language selector.
+Ten język zniknie z listy języków portalu.
+Этот язык исчезнет из списка языков портала.
+Бұл тіл порталдағы тілдер тізімінен жоғалады.

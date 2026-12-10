@@ -1,6 +1,6 @@
 import type { components } from '@stepolonia/sdk'
 import { computed, ref, type Ref } from 'vue'
-import type { EditableDraft, EditorField, EditorMetadata, Scalar } from '~/utils/admin-content'
+import type { EditableDraft, EditorField, EditorMetadata, DraftFieldValue } from '~/utils/admin-content'
 import { ownValue, savedFieldValue, type FieldEdit } from '~/utils/draft-edit-buffer'
 import { suggestSlug, type SlugRule } from '~/utils/slug-suggestion'
 
@@ -80,11 +80,12 @@ export class DraftFields {
         ? this.context.translate(`admin.content_field_${field.key}`)
         : field.key),
       help: labels?.help || this.fieldHelp(field, builtIn),
-      relationLanguage: field.kind === 'relation' ? this.selectedLanguage.value || this.context.defaultLanguage : undefined,
+      relationLanguage: ['relation', 'relations'].includes(field.kind) ? this.selectedLanguage.value || this.context.defaultLanguage : undefined,
     }
   }
 
   private fieldHelp(field: EditorField, builtIn: boolean) {
+    if (field.kind === 'relations' && field.editable) return this.context.translate('admin.layout_ordered_help')
     if (field.kind === 'relation' && field.editable && field.relation_target) return this.context.translate('admin.content_relation_help')
     if (builtIn && field.key === 'slug' && field.config.slug) return this.context.translate('admin.content_field_slug_help')
     return undefined
@@ -93,13 +94,18 @@ export class DraftFields {
   valueFor(field: EditorField, locale: string) {
     const edit = this.edits.value.get(editKey(field, locale))
     if (edit) return edit.value
+    return this.savedValueFor(field, locale)
+  }
+
+  savedValueFor(field: EditorField, locale: string) {
     return this.draft.value ? savedFieldValue(this.draft.value, field, locale) : undefined
   }
 
-  private writeEdit(field: EditorField, locale: string, value: Scalar | undefined) {
+  private writeEdit(field: EditorField, locale: string, value: DraftFieldValue | undefined) {
     if (!this.draft.value || !field.editable) return
     const key = editKey(field, locale)
-    if (value === savedFieldValue(this.draft.value, field, locale)) this.edits.value.delete(key)
+    const before = savedFieldValue(this.draft.value, field, locale)
+    if (value === before || (Array.isArray(value) && JSON.stringify(value) === JSON.stringify(before ?? []))) this.edits.value.delete(key)
     else this.edits.value.set(key, { field, locale, value })
     this.invalid.value.delete(field.field_id)
   }
@@ -108,7 +114,7 @@ export class DraftFields {
     return suggestSlug(title, locale, this.context.slugRules, field.config.max_length, field.config.min_length)
   }
 
-  edit(field: EditorField, locale: string, value: Scalar | undefined) {
+  edit(field: EditorField, locale: string, value: DraftFieldValue | undefined) {
     this.writeEdit(field, locale, value)
     const slug = this.addressField.value
     if (!locale || !this.draft.value?.locales || !field.editable || field.key !== 'title' || !slug?.editable) return
@@ -126,6 +132,9 @@ export class DraftFields {
   }
 
   missingFields(fields: EditorField[], locale: string) {
-    return fields.filter(field => field.required && this.valueFor(field, locale) === undefined)
+    return fields.filter(field => {
+      const value = this.valueFor(field, locale)
+      return field.required && (value === undefined || (Array.isArray(value) && !value.length))
+    })
   }
 }

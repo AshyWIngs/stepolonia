@@ -117,6 +117,7 @@ defineExpose({ showInvalid, focusActive })
 
 <template>
   <section ref="editor" class="slug-rules" aria-labelledby="admin-heading">
+    <slot name="publication" />
     <div class="slug-controls">
       <div>
         <label for="portal-slug-language">{{ translate('admin.slug_rules_language') }}</label>
@@ -138,7 +139,6 @@ defineExpose({ showInvalid, focusActive })
       <summary>{{ translate('admin.slug_rules_format') }}</summary>
       <p id="portal-slug-help">{{ translate('admin.slug_rules_help') }}</p>
     </details>
-    <slot name="publication" />
     <ul v-if="visible.length" class="slug-rules-list">
       <li class="slug-rule-labels" aria-hidden="true">
         <span>{{ translate('admin.slug_rules_character') }}</span>

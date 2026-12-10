@@ -42,17 +42,17 @@ func managedImageIDs(source string) []string {
 
 func storePublicationImages(ctx context.Context, tx *sql.Tx, state DraftState, schema TypeSchema, id string, candidate publicationCandidate) error {
 	for _, field := range schema.Fields {
-		if field.Kind != kindMarkdown {
+		if field.Kind != kindMarkdown && field.Kind != kindImage {
 			continue
 		}
 		if field.Scope == scopeShared {
-			if err := storeFieldImages(ctx, tx, id, state.ItemID, field.ID, "", candidate.Shared[field.Key]); err != nil {
+			if err := storeFieldImages(ctx, tx, id, state.ItemID, field, "", candidate.Shared[field.Key]); err != nil {
 				return err
 			}
 			continue
 		}
 		for locale, snapshot := range candidate.Locales {
-			if err := storeFieldImages(ctx, tx, id, state.ItemID, field.ID, locale, snapshot.Values[field.Key]); err != nil {
+			if err := storeFieldImages(ctx, tx, id, state.ItemID, field, locale, snapshot.Values[field.Key]); err != nil {
 				return err
 			}
 		}
@@ -60,7 +60,7 @@ func storePublicationImages(ctx context.Context, tx *sql.Tx, state DraftState, s
 	return nil
 }
 
-func storeFieldImages(ctx context.Context, tx *sql.Tx, publicationID, itemID, fieldID, locale string, value json.RawMessage) error {
+func storeFieldImages(ctx context.Context, tx *sql.Tx, publicationID, itemID string, field Definition, locale string, value json.RawMessage) error {
 	var source string
 	if len(value) == 0 {
 		return nil
@@ -68,13 +68,13 @@ func storeFieldImages(ctx context.Context, tx *sql.Tx, publicationID, itemID, fi
 	if err := json.Unmarshal(value, &source); err != nil {
 		return err
 	}
-	ids := managedImageIDs(source)
+	ids := imageReferences(field.Kind, source)
 	if len(ids) == 0 {
 		return nil
 	}
 	result, err := tx.ExecContext(ctx, `INSERT INTO public.content_publication_images (publication_id,image_id)
  SELECT $1,id FROM public.content_images WHERE item_id=$2 AND field_id=$3 AND locale_scope=$4 AND id=ANY($5::uuid[])`,
-		publicationID, itemID, fieldID, locale, ids)
+		publicationID, itemID, field.ID, locale, ids)
 	if err != nil {
 		return err
 	}
@@ -83,4 +83,46 @@ func storeFieldImages(ctx context.Context, tx *sql.Tx, publicationID, itemID, fi
 		return problem(Validation, "invalid_image_reference")
 	}
 	return err
+}
+
+func imageReferences(kind, source string) []string {
+	if kind == kindImage {
+		id, ok := strings.CutPrefix(source, ImagePath)
+		if ok && validImageID(id) {
+			return []string{id}
+		}
+		return nil
+	}
+	return managedImageIDs(source)
+}
+
+// Preserve editorial order and the original alternative text for an existing Markdown cover.
+func firstManagedImage(source string) (string, string) {
+	if !strings.Contains(source, ImagePath) {
+		return "", ""
+	}
+	data := []byte(source)
+	doc := imageMarkdown.Parser().Parse(text.NewReader(data))
+	var path, description string
+	_ = ast.Walk(doc, func(node ast.Node, entering bool) (ast.WalkStatus, error) {
+		image, ok := node.(*ast.Image)
+		if !ok || !entering {
+			return ast.WalkContinue, nil
+		}
+		id, managed := strings.CutPrefix(string(image.Destination), ImagePath)
+		if !managed || !validImageID(id) {
+			return ast.WalkSkipChildren, nil
+		}
+		path = ImagePath + id
+		var alt strings.Builder
+		_ = ast.Walk(image, func(child ast.Node, enter bool) (ast.WalkStatus, error) {
+			if t, ok := child.(*ast.Text); ok && enter {
+				alt.Write(t.Segment.Value(data))
+			}
+			return ast.WalkContinue, nil
+		})
+		description = alt.String()
+		return ast.WalkStop, nil
+	})
+	return path, description
 }

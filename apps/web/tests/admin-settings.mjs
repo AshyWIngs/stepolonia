@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { assertEditorMutationBlocksNavigation, waitForContentMutation } from './admin-access.mjs'
-import { assertFit, heading, openSection, origin, readPublicSite, selectInterfaceLanguage, verifyScopedSaveButton, waitForFlag } from './admin-browser-helpers.mjs'
+import { assertFit, heading, openObjectActions, openSection, origin, readPublicSite, selectInterfaceLanguage, verifyScopedSaveButton, waitForFlag } from './admin-browser-helpers.mjs'
 
 async function readAdminUI(context, audience) {
   const result = await context.request.get(new URL(`/api/v1/admin/ui/${audience}?lang=en`, origin).href, {
@@ -126,7 +126,7 @@ async function openCatalogRemoval(page, code, unpublish) {
   const translation = page.getByLabel('Translation', { exact: true })
   await translation.fill(pending)
 
-  await page.getByRole('button', { name: 'Filters and actions', expanded: false }).click()
+  await openObjectActions(page)
   const open = page.getByRole('button', { name: unpublish, exact: true }).first()
   const prompt = page.getByRole('dialog', { name: 'Русский', exact: true })
   await open.click()
@@ -494,7 +494,7 @@ export async function verifyTextSearchAfterResize(page) {
 }
 
 async function verifyCatalogGroups(page) {
-  const options = page.getByRole('button', { name: 'Filters and actions', exact: true })
+  const options = page.getByRole('button', { name: 'Filters', exact: true })
   await options.click()
   const group = page.getByRole('combobox', { name: 'Section', exact: true })
   const search = page.getByRole('searchbox', { name: 'Search texts', exact: true })

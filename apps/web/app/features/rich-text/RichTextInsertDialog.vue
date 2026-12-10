@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue'
-import { imageFileProblem, imageFileTypes, imageUploadProblem } from './image-file'
+import { imageFileProblem, imageFileTypes, imageUploadProblem } from '~/utils/image-file'
 import { validAddress, type InsertTarget } from './insert'
 
 const props = defineProps<{
@@ -109,12 +109,12 @@ onMounted(() => {
     </div>
     <label v-if="!usingFile">{{ label(target.kind + '_address') }}
       <input
-ref="addressField" v-model="address" type="text" inputmode="url" dir="ltr" placeholder="https://…" :aria-invalid="invalid === 'address' || undefined"
+        ref="addressField" v-model="address" type="text" inputmode="url" dir="ltr" placeholder="https://…" :aria-invalid="invalid === 'address' || undefined"
         :aria-describedby="invalid === 'address' ? id + '-error' : undefined" @keydown.enter.prevent.stop="submit" @input="invalid = undefined">
     </label>
     <label>{{ label(target.kind === 'link' ? 'link_text' : 'alt') }}
       <input
-ref="textField" v-model="text" type="text" :disabled="uploading" :aria-invalid="invalid === 'text' || undefined"
+        ref="textField" v-model="text" type="text" :disabled="uploading" :aria-invalid="invalid === 'text' || undefined"
         :aria-describedby="invalid === 'text' ? id + '-error' : undefined" @keydown.enter.prevent.stop="submit" @input="invalid = undefined">
     </label>
     <p v-if="invalid" :id="id + '-error'" role="alert">{{ label(invalid === 'text' ? 'text_required' : target.kind + '_invalid') }}</p>

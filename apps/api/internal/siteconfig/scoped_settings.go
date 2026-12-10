@@ -171,8 +171,8 @@ func activateScopedRevision(ctx context.Context, tx *sql.Tx, state publishedSett
 
 func copyPublishedSettings(ctx context.Context, tx *sql.Tx, id string, state publishedSettings, exceptCatalog string) error {
 	fields := state.settings
-	if _, err := tx.ExecContext(ctx, `INSERT INTO public.site_revisions(id,title,description,default_language,fallback_language,tagline,notice,accent)
- VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, id, fields.Title, fields.Description, fields.DefaultLanguage, fields.FallbackLanguage, fields.Tagline, fields.Notice, fields.Accent); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO public.site_revisions(id,title,description,default_language,fallback_language,tagline,notice,accent,theme_snapshot,home_layout)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$8,theme_snapshot,home_layout FROM public.site_revisions WHERE id=$9`, id, fields.Title, fields.Description, fields.DefaultLanguage, fields.FallbackLanguage, fields.Tagline, fields.Notice, fields.Accent, state.id); err != nil {
 		return dbError(err)
 	}
 	for _, query := range []string{

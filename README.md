@@ -17,9 +17,15 @@ The project is in pre-release development. Public content and site settings are 
 
 ## Local development
 
-Run `make swagger` from the repository root to serve the public API and Swagger UI at [http://127.0.0.1:8080/docs](http://127.0.0.1:8080/docs). The OpenAPI document is at `/openapi.json`. The launcher requires Docker, Go from `apps/api/go.mod`, and Python from `.python-version`. It creates a loopback-only disposable database, loads synthetic data, and removes the database on Ctrl-C. To select a different port, run `python3 scripts/dev-swagger.py --port 8081`.
+Swagger UI is served by the Go API at `/docs` when `API_DOCS_ENABLED=true`. It sends requests to the selected installation and reads its published content. The public OpenAPI document is at `/openapi.json`. The default Caddy configuration keeps the documentation routes private.
 
-The Swagger demo includes published Article and Event items in Polish (`pl`). Use `welcome-to-stepolonia` and `community-meetup` for detail reads, `limit=1` for pagination, and `welcome-old` for an HTTP 301 redirect. `/api/v1/site?lang=kk` selects the published Kazakh UI catalog. The site catalog uses `lang`. Content endpoints use `language`. The API connects with a restricted runtime login, and the fixture writer uses an owner connection before the API starts. Private administration routes are disabled in this demo.
+To inspect a running local installation, start a temporary API process on loopback using the installation's existing database and runtime account. Substitute the site's identifier for `example.test`:
+
+```sh
+python3 scripts/site_config.py --site example.test run --rm --no-deps -e API_DOCS_ENABLED=true -p 127.0.0.1:8081:8080 api
+```
+
+Open [Swagger UI](http://127.0.0.1:8081/docs). Ctrl-C stops this process.
 
 When a local installation enables both documentation and administration, Swagger starts in **All operations** and serves the combined document at `/docs/openapi.json`. The selector also opens the public and administration contracts individually. Huma generates the public document from handler registrations. The administration document uses the same Go route registry as HTTP mounting. Language directory schemas are derived from the Go request and response types. The SDK consumes the public document.
 
@@ -85,6 +91,14 @@ make SITE=sandbox.test migrate ACTION=status
 
 The one-shot `db-tools` container uses the target database's owner secret. The runtime login can read approved public views. It has no DDL access. The domain Goose migrations define the PostgreSQL 18 schema. Before schema creation and on repeated `up`, the tooling rejects inconsistent runtime privileges and schema drift, including public-view filters, constraints, and guard function bodies. Inspect `ACTION=status`, fix the cause, and retry `migrate up` after a failure. Before MVP, edit the domain migration that owns the definition.
 
+In **Structure → Collections**, open a collection and choose **Collection settings → Name and translations** to edit its base name and translations. Structure, content navigation, relation targets and access rules use the name for the interface language. An omitted translation uses the base name, or the built-in label when the base name is empty. Renaming preserves the collection key, routes, materials and grants.
+
+Open **Structure → Collections**, select a collection and open **Presentation** to arrange its detail page, cards and list. Add a section, place fields and feeds in it, then drag blocks or use the move controls. A shared layout applies to each language until that language has its own published version. Editors can preview a draft with a readable material and choose an image, its alternative text and the destination of a link. Publishing a layout updates the portal without rebuilding it.
+
+To curate a feed in a material, add an ordered material selection field to the collection and choose its target collection. Grant the appropriate field access. In the presentation, bind the feed to the selection. In **Materials**, select published targets in reading order for the translation. The feed can fill any remaining places from its source. A field hidden from the portal disappears from the published layout.
+
+Choose the homepage in **Materials**. Open the material, review its published languages and use the homepage action. The list marks the current assignment. The portal uses its ordinary collection layout or the variant selected in the material. Translations keep their canonical addresses. A missing publication in the visitor's language shows the fallback feeds. Clearing the assignment restores that fallback for all languages.
+
 `ACTION=down` removes the application schema and its data. It requires `DISPOSABLE=1` and the test harness's ownership marker. The project, database, volume, `stage12_` database prefix, and database metadata token must agree. Recover persistent data from a separately managed backup.
 
 Migrations install `en`, `ru`, `pl` and `kk` as disabled language entries. Import preserves the enabled state of existing languages. Initialization enables the starter catalogs together with the first publication.
@@ -117,20 +131,22 @@ The bootstrap container initializes the Alpine/musl PostgreSQL 18.7 cluster. The
 
 | Command | Checks |
 |---|---|
-| `make setup` / `make config` | Local configuration / Compose validation |
-| `make up` / `make down` | Start / stop the installation and preserve its volume |
+| `make setup` / `make config` | Create missing local configuration and secrets / run setup and silently validate Compose |
+| `make up` | Prepare missing local configuration, build images and start the selected installation |
+| `make down` | Stop and remove its containers and network. Keep its database volume |
 | `make build` | Build images |
 | `make lint` / `make duplicates` | Static checks / duplication scan |
 | `make sdk` / `make sdk-check` | Regenerate / verify OpenAPI and TypeScript |
-| `make test` | Source, Dockerfile, and unit checks |
+| `make test` | Source, Dockerfile, and unit checks. Separate targets below exercise PostgreSQL and Chromium. |
 | `make db-test` | Disposable PostgreSQL schema, roles, and CLI |
 | `make publishing-test` | Live publishing, API, SSR, and Chromium |
 | `make auth-test` | PostgreSQL identity, HTTPS, and browser security |
-| `make smoke` / `make lifecycle` | Live installation / controlled stop and recovery |
+| `make smoke` / `make e2e` | The same HTTP, container and networking checks against the running installation |
+| `make lifecycle` | Run smoke checks, stop and restart PostgreSQL, then stop and recreate the selected stack and verify persistence |
 | `make isolation` | Separate installation and PostgreSQL dump/restore |
 | `make resource-test` | Single-installation resource measurements |
-| `make image-audit` | Scan built images with Grype and fail on High or Critical findings |
-| `make verify` | Full local verification |
+| `make image-audit` | Run lint, build the images, then scan them with Grype for High or Critical findings |
+| `make verify` | Run lint, config, tests, builds, database and browser checks, and the image audit. Smoke, lifecycle, isolation and resource checks run separately |
 
 Pass `SITE=...` to select an installation. `make lifecycle` temporarily stops the selected stack. `make isolation` cleans up the resources it creates. Docker Compose `down --volumes` deletes managed volumes and their data.
 

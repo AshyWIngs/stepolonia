@@ -8,11 +8,17 @@ import (
 )
 
 var draftCandidateContracts = map[string]*huma.Schema{
-	readySharedOperation: draftCandidateSchema(draftCandidateInput{ExpectedVersion: 2, SchemaNo: 1}),
-	readyLocaleOperation: draftCandidateSchema(draftCandidateInput{ExpectedVersion: 3, SchemaNo: 1, Locale: "pl"}),
-	publishOperation:     draftCandidateSchema(draftCandidateInput{ExpectedVersion: 4, SchemaNo: 1, IntendedLocales: []string{"pl"}}),
-	adoptSchemaOperation: draftTransitionSchema("The current collection schema to adopt.", draftCandidateInput{ExpectedVersion: 2, SchemaNo: 2}),
-	unpublishOperation:   draftTransitionSchema("The draft's pinned schema number.", draftCandidateInput{ExpectedVersion: 5, SchemaNo: 1}),
+	readySharedOperation:        draftCandidateSchema(draftCandidateInput{ExpectedVersion: 2, SchemaNo: 1}),
+	readyLocaleOperation:        draftCandidateSchema(draftCandidateInput{ExpectedVersion: 3, SchemaNo: 1, Locale: "pl"}),
+	publishOperation:            draftCandidateSchema(draftCandidateInput{ExpectedVersion: 4, SchemaNo: 1, IntendedLocales: []string{"pl"}}),
+	adoptSchemaOperation:        draftTransitionSchema("The current collection schema to adopt.", draftCandidateInput{ExpectedVersion: 2, SchemaNo: 2}),
+	unpublishOperation:          draftTransitionSchema("The draft's pinned schema number.", draftCandidateInput{ExpectedVersion: 5, SchemaNo: 1}),
+	restorePublicationOperation: draftTransitionSchema("The draft's pinned schema number.", draftCandidateInput{ExpectedVersion: 6, SchemaNo: 1}),
+	discardDraftOperation: closedObjectSchema("The expected item version required to discard a never-published draft.", map[string]*huma.Schema{
+		expectedVersionField: contentVersionSchema(currentDraftVersionDoc, "2"),
+	}, []string{expectedVersionField}, struct {
+		ExpectedVersion int64 `json:"expected_version,string"`
+	}{ExpectedVersion: 2}),
 }
 
 func draftTransitionSchema(description string, example draftCandidateInput) *huma.Schema {
@@ -25,7 +31,7 @@ func draftTransitionSchema(description string, example draftCandidateInput) *hum
 
 func draftCandidateSchema(example draftCandidateInput) *huma.Schema {
 	properties := map[string]*huma.Schema{
-		expectedVersionField: contentVersionSchema("Current item version.", "2"),
+		expectedVersionField: contentVersionSchema(currentDraftVersionDoc, "2"),
 		schemaNoField:        contentVersionSchema("Current semantic schema pinned to the item.", "1"),
 	}
 	required := []string{expectedVersionField, schemaNoField}
@@ -40,6 +46,7 @@ func draftCandidateSchema(example draftCandidateInput) *huma.Schema {
 		required = append(required, intendedLocalesField)
 		properties[intendedLocalesField] = &huma.Schema{Type: huma.TypeArray, Items: locale, UniqueItems: true, MinItems: new(1), MaxItems: new(content.MaxDraftLocales), Description: "Enabled draft locales to update in the published snapshot."}
 		properties[allocateSlugField] = &huma.Schema{Type: huma.TypeBoolean, Description: "Allocate a readable address from the draft slug, using a numbered suffix when the base is already reserved. The default preserves the exact draft slug and rejects conflicts."}
+		properties[anonymousByLocaleField] = anonymitySchema("Optional choices keyed by intended locale. The creator can change attribution. A moderator can hide the author or preserve the current choice. Omitted locales keep their saved preference.")
 	}
 	schema := closedObjectSchema("Item version and current semantic schema required to authorize this draft command.", properties, required, example)
 	schema.PrecomputeMessages()
@@ -65,4 +72,8 @@ func publishedDraftResultSchema() *huma.Schema {
 	receipt.readableDraft = nil
 	schema.Examples = []any{example, receipt}
 	return schema
+}
+
+func anonymitySchema(description string) *huma.Schema {
+	return &huma.Schema{Type: huma.TypeObject, AdditionalProperties: &huma.Schema{Type: huma.TypeBoolean}, MaxProperties: new(content.MaxDraftLocales), Description: description}
 }

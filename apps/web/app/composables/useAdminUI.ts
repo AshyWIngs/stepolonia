@@ -13,6 +13,7 @@ export type AdminEntryCatalog = {
   languages: UILanguage[]
   messages: Record<string, string>
   language_flags?: Record<string, string>
+  theme?: components['schemas']['ThemeConfiguration']
 }
 
 export type AdminWorkspaceCatalog = AdminEntryCatalog & {

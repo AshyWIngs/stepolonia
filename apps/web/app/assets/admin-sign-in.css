@@ -66,6 +66,18 @@
   }
 }
 
+.admin-shell.admin-shell--themed {
+  --admin-bg: var(--theme-background);
+  --admin-card: var(--theme-surface);
+  --admin-text: var(--theme-text);
+  --admin-muted: var(--theme-muted);
+  --admin-border: var(--theme-border);
+  --admin-field-border: var(--theme-muted);
+  --admin-action: var(--theme-link);
+  --admin-action-text: var(--theme-surface);
+  --admin-focus: var(--theme-link);
+}
+
 .admin-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
@@ -92,6 +104,12 @@
 
 .admin-brand small { color: #c7ded3; font-size: .8125rem; }
 
+.admin-shell--themed .admin-header { background: var(--admin-card); color: var(--admin-text); }
+.admin-shell--themed .admin-brand { align-items: center; }
+.admin-shell--themed .admin-brand small { color: var(--admin-muted); }
+.admin-shell--themed .admin-name { min-inline-size: 0; max-inline-size: 100%; }
+.admin-shell--themed .admin-name :deep(img) { inline-size: 9rem; block-size: 2.75rem; object-position: center; }
+
 .admin-preferences {
   position: relative;
   display: grid;
@@ -116,6 +134,12 @@
 .admin-preferences :deep(.header-preference-trigger:hover), .admin-preferences .admin-header-action:hover,
 .admin-preferences .admin-header-action[aria-current="page"] { background: #386251; color: white; }
 .admin-shell .admin-header :deep(:focus-visible) { outline-color: #bfddff; }
+.admin-shell--themed .admin-header :deep(:focus-visible) { outline-color: var(--admin-focus); }
+.admin-shell--themed .admin-preferences :deep(.header-preference-trigger:hover),
+.admin-shell--themed .admin-header-action:is(:hover, [aria-current="page"]) {
+  background: var(--admin-tint);
+  color: var(--admin-action);
+}
 
 .admin-header-action {
   box-sizing: border-box;
@@ -214,22 +238,22 @@
   box-shadow: none;
 }
 
-.admin-card h1, .admin-card :deep(h1) {
+.admin-card h1, .admin-card :deep(h1:not(.public-site *)) {
   margin: 0 0 1.25rem;
   color: var(--admin-text);
   font: 680 clamp(1.6rem, 3vw, 2.4rem)/1.15 system-ui, sans-serif;
   letter-spacing: -.035em;
 }
 
-.admin-shell :deep(:is(h2, h3, h4)) {
+.admin-shell :deep(:is(h2, h3, h4):not(.public-site *)) {
   font-family: inherit;
   font-weight: 650;
   line-height: 1.3;
   letter-spacing: -.018em;
 }
-.admin-shell :deep(h2) { font-size: 1.25rem; }
-.admin-shell :deep(h3) { font-size: 1.05rem; }
-.admin-shell :deep(li) { line-height: 1.45; }
+.admin-shell :deep(h2:not(.public-site *)) { font-size: 1.25rem; }
+.admin-shell :deep(h3:not(.public-site *)) { font-size: 1.05rem; }
+.admin-shell :deep(li:not(.public-site *)) { line-height: 1.45; }
 .admin-card .admin-login-form { gap: .45rem; }
 .admin-card .admin-login-form button { margin-block-start: .7rem; }
 
@@ -248,7 +272,7 @@
   gap: 0.55rem;
 }
 
-:is(.admin-card, .admin-step-up) p {
+:is(.admin-card, .admin-step-up) p:not(.public-site *) {
   line-height: 1.5;
 }
 

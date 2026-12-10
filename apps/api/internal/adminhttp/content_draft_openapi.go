@@ -10,21 +10,24 @@ import (
 )
 
 const (
-	contentDraftTag       = "content-drafts"
-	contentDraftSchema    = "SavedContentDraft"
-	readableDraftSchema   = "ReadableContentDraft"
-	draftSharedField      = "shared"
-	draftLocalesField     = "locales"
-	typeIDField           = "type_id"
-	draftVersionField     = "version"
-	publicationIDField    = "publication_id"
-	draftValuesField      = "values"
-	localSequenceField    = "local_seq"
-	sharedSequenceField   = "shared_seq"
-	draftExampleField     = "headline"
-	draftRelationFieldID  = "field_id"
-	draftRelationTargetID = "target_item_id"
+	contentDraftTag        = "content-drafts"
+	contentDraftSchema     = "SavedContentDraft"
+	readableDraftSchema    = "ReadableContentDraft"
+	draftSharedField       = "shared"
+	draftLocalesField      = "locales"
+	typeIDField            = "type_id"
+	draftVersionField      = "version"
+	publicationIDField     = "publication_id"
+	draftValuesField       = "values"
+	localSequenceField     = "local_seq"
+	sharedSequenceField    = "shared_seq"
+	draftExampleField      = "headline"
+	draftRelationFieldID   = "field_id"
+	draftRelationTargetID  = "target_item_id"
+	currentDraftVersionDoc = "Current item version."
 )
+
+const draftRelationListsField = "relation_lists"
 
 type draftReceipt struct {
 	ItemID   string `json:"item_id"`
@@ -40,6 +43,7 @@ type savedDraftResponse struct {
 }
 
 type readableDraft struct {
+	RelationLists  []content.RelationList         `json:"relation_lists"`
 	Shared         content.ScalarValues           `json:"shared"`
 	SharedSeq      int64                          `json:"shared_seq,string"`
 	SharedReadySeq *string                        `json:"shared_ready_seq"`
@@ -80,7 +84,7 @@ func draftResponse(state content.DraftState) savedDraftResponse {
 	}
 	projection := &readableDraft{
 		Shared: nonnullScalarValues(state.Shared), SharedSeq: state.SharedSeq,
-		Locales: make(map[string]readableDraftLocale, len(state.Locales)), Relations: make([]readableDraftRelation, len(state.Relations)),
+		Locales: make(map[string]readableDraftLocale, len(state.Locales)), Relations: []readableDraftRelation{}, RelationLists: []content.RelationList{},
 	}
 	if state.SharedReadySeq.Valid {
 		seq := strconv.FormatInt(state.SharedReadySeq.Int64, 10)
@@ -89,8 +93,17 @@ func draftResponse(state content.DraftState) savedDraftResponse {
 	for locale, draft := range state.Locales {
 		projection.Locales[locale] = readableDraftLocale{Values: nonnullScalarValues(draft.Values), LocalSeq: draft.LocalSeq, Ready: (*draftReady)(draft.Ready)}
 	}
-	for i, relation := range state.Relations {
-		projection.Relations[i] = readableDraftRelation(relation)
+	for _, relation := range state.Relations {
+		if relation.Position == 0 {
+			projection.Relations = append(projection.Relations, readableDraftRelation{FieldID: relation.FieldID, Locale: relation.Locale, TargetTypeID: relation.TargetTypeID, TargetItemID: relation.TargetItemID})
+			continue
+		}
+		n := len(projection.RelationLists)
+		if n == 0 || projection.RelationLists[n-1].FieldID != relation.FieldID || projection.RelationLists[n-1].Locale != relation.Locale {
+			projection.RelationLists = append(projection.RelationLists, content.RelationList{FieldID: relation.FieldID, Locale: relation.Locale})
+			n++
+		}
+		projection.RelationLists[n-1].ItemIDs = append(projection.RelationLists[n-1].ItemIDs, relation.TargetItemID)
 	}
 	out.readableDraft = projection
 	return out
@@ -116,7 +129,7 @@ func draftRequestSchema() *huma.Schema {
 	key.Pattern = contentKeyPattern
 	unset := &huma.Schema{Type: huma.TypeArray, Items: key, UniqueItems: true, Description: "Field keys removed explicitly. Omitted changes preserve existing values."}
 	kind := stringSchema("Scalar kind in the pinned schema. The value uses the codec for that kind.")
-	kind.Enum = stringValues([]string{"string", "text", "markdown", "integer", "decimal", "datetime", "enum", "boolean"})
+	kind.Enum = stringValues([]string{"string", "text", "markdown", "image", "integer", "decimal", "datetime", "enum", "boolean"})
 	field := closedObjectSchema("One typed scalar set. Boolean uses a JSON boolean. Other kinds use strings, including exact numeric values.",
 		map[string]*huma.Schema{"kind": kind, "value": draftScalarSchema()}, []string{"kind", "value"}, nil)
 	shared := draftValueMap("Scalar changes indexed by stable shared field key.", field)
@@ -124,11 +137,14 @@ func draftRequestSchema() *huma.Schema {
 	locale := closedObjectSchema("Changes to a single locale.", map[string]*huma.Schema{draftValuesField: values, "unset": unset}, nil, nil)
 	relation := relationPatchSchema()
 	schema := closedObjectSchema("Versioned patch checked against the pinned schema. Omitted fields and relation slots remain unchanged.", map[string]*huma.Schema{
-		expectedVersionField: contentVersionSchema("Current item version.", "2"),
+		expectedVersionField: contentVersionSchema(currentDraftVersionDoc, "2"),
 		schemaNoField:        contentVersionSchema("Semantic schema pinned to the draft.", "1"),
 		draftSharedField:     shared, "unset_shared": unset,
-		draftLocalesField:  draftValueMap("Localized changes indexed by normalized language code.", locale),
-		"relation_changes": {Type: huma.TypeArray, Items: relation, MaxItems: new(64), Description: "Update distinct field and locale slots. Omit target_item_id to remove the relation in that slot."},
+		draftLocalesField:        draftValueMap("Localized changes indexed by normalized language code.", locale),
+		presentationVariantField: {Type: huma.TypeString, MaxLength: new(content.MaxCollectionNameLength), Description: "Published detail presentation of this collection. An empty string selects its standard layout. This shared change invalidates translation readiness."},
+		anonymousByLocaleField:   anonymitySchema("The draft creator may save an anonymity choice for a translation before moderation."),
+		draftRelationListsField:  {Type: huma.TypeArray, Items: relationListSchema(), MaxItems: new(64), Description: "Replace the selected ordered lists. Omit a list to preserve it."},
+		"relation_changes":       {Type: huma.TypeArray, Items: relation, MaxItems: new(64), Description: "Update distinct field and locale slots. Omit target_item_id to remove the relation in that slot."},
 	}, []string{expectedVersionField, schemaNoField}, draftRequestExample())
 	// Huma precomputes regular properties but does not traverse map values.
 	field.PrecomputeMessages()
@@ -148,6 +164,15 @@ func relationPatchSchema() *huma.Schema {
 	return closedObjectSchema("Change one relation field and locale slot.", map[string]*huma.Schema{
 		draftRelationFieldID: field, draftRelationTargetID: target, candidateLocaleField: locale,
 	}, []string{draftRelationFieldID}, nil)
+}
+
+func relationListSchema() *huma.Schema {
+	slot := relationPatchSchema()
+	delete(slot.Properties, draftRelationTargetID)
+	slot.Properties["item_ids"] = &huma.Schema{Type: huma.TypeArray, Items: uuidSchema(exampleUUID), UniqueItems: true, MaxItems: new(content.MaxRelationListItems), Description: "Items with a readable title from the field’s target collection in display order. An empty array clears this selection."}
+	slot.Required = append(slot.Required, "item_ids")
+	slot.Description = "An ordered selection for one field and language."
+	return slot
 }
 
 func draftScalarSchema() *huma.Schema {
@@ -178,7 +203,7 @@ func draftResultSchema() *huma.Schema {
 	readySeq := contentVersionSchema("Approved shared sequence or null until approved.", "1")
 	readySeq.Nullable = true
 	example := savedDraftResponse{draftReceipt: draftReceipt{ItemID: exampleUUID, TypeID: exampleUUID, SchemaNo: 1, Version: 3}, readableDraft: &readableDraft{
-		Shared: content.ScalarValues{}, SharedSeq: 1, Relations: []readableDraftRelation{},
+		Shared: content.ScalarValues{}, SharedSeq: 1, Relations: []readableDraftRelation{}, RelationLists: []content.RelationList{},
 		Locales: map[string]readableDraftLocale{"en": {Values: content.ScalarValues{draftExampleField: json.RawMessage(`"Spring workshops"`)}, LocalSeq: 2}},
 	}}
 	schema := closedObjectSchema("Committed draft identity and version. Readable draft state is included only for actors with item read access.", map[string]*huma.Schema{
@@ -187,9 +212,10 @@ func draftResultSchema() *huma.Schema {
 		draftVersionField:   contentVersionSchema("Committed item version; use it for the next edit.", "3"),
 		draftSharedField:    draftValueMap("Actor-readable shared field values.", draftScalarSchema()),
 		sharedSequenceField: contentVersionSchema("Current shared sequence.", "1"), "shared_ready_seq": readySeq,
-		draftLocalesField:  draftValueMap("Actor-readable localized drafts indexed by language code.", locale),
-		"relations":        {Type: huma.TypeArray, Items: relation},
-		publicationIDField: uuidSchema(exampleUUID),
+		draftLocalesField:       draftValueMap("Actor-readable localized drafts indexed by language code.", locale),
+		draftRelationListsField: {Type: huma.TypeArray, Items: relationListSchema()},
+		"relations":             {Type: huma.TypeArray, Items: relation},
+		publicationIDField:      uuidSchema(exampleUUID),
 	}, []string{itemIDField, typeIDField, schemaNoField, draftVersionField}, example)
 	schema.Examples = append(schema.Examples, example.draftReceipt)
 	return schema
@@ -238,31 +264,48 @@ func draftErrorCodes(rt route) map[int][]string {
 			405: {methodNotAllowedCode}, 503: {securityUnavailableCode},
 		}
 	}
-	return map[int][]string{
+	codes := map[int][]string{
 		400: {validationCode}, 401: {authenticationCode}, 403: {originCode, csrfCode, permissionCode},
 		404: {notFoundCode}, 405: {methodNotAllowedCode}, 409: {versionConflictCode, schemaConflictCode},
 		413: {bodyTooLargeCode}, 429: {rateLimitedCode}, 503: {securityUnavailableCode},
 	}
+	if rt.operationID == changeHomeOperation {
+		codes[http.StatusConflict] = []string{versionConflictCode}
+	}
+	if rt.operationID == saveDraftOperation {
+		codes[http.StatusConflict] = append(codes[http.StatusConflict], relationUnavailableCode, localeUnavailableCode)
+	}
+	return codes
 }
 
 func draftReadSchema() *huma.Schema {
 	schema := draftResultSchema()
 	schema.Description = "The current draft identity, version and actor-readable projection."
-	schema.Required = append(schema.Required, draftSharedField, sharedSequenceField, "shared_ready_seq", draftLocalesField, "relations")
+	schema.Required = append(schema.Required, draftSharedField, sharedSequenceField, "shared_ready_seq", draftLocalesField, "relations", draftRelationListsField)
 	schema.Examples = schema.Examples[:1]
 	return schema
 }
 
 func draftSuccessDescription(operationID string) string {
 	switch operationID {
+	case changeHomeOperation:
+		return "Returns the committed homepage assignment version."
+	case readPortalHomeOperation:
+		return "Returns the UUID of the designated homepage item."
+	case portalHomeCandidatesOperation:
+		return "Returns eligible published materials in the requested section and language."
 	case listCollectionsOperation:
 		return "Returns a bounded page of collections within the actor's read grants."
 	case readDraftMetadataOperation:
 		return "Returns only the actor-readable field definitions for the current draft."
 	case adoptSchemaOperation:
-		return "Returns the adopted schema and updated draft version after the transaction commits."
+		return "Returns the adopted schema and updated draft version after removing retired draft values and relations."
 	case unpublishOperation:
 		return "Returns the updated draft version after removing the public pointer and clearing readiness."
+	case restorePublicationOperation:
+		return "Returns the latest sealed publication ID after restoring visibility and recording the audit. Draft values and readiness are preserved."
+	case discardDraftOperation:
+		return "The never-published draft has been discarded and its audit has committed."
 	case listDraftsOperation:
 		return "Returns a bounded page of draft identities and versions authorized by collection and item scope."
 	case createDraftOperation:

@@ -10,6 +10,9 @@ import (
 const (
 	collectionCreatedEvent  = "content.collection_created"
 	collectionRevisedEvent  = "content.collection_revised"
+	fieldHiddenEvent        = "content.field_hidden"
+	fieldShownEvent         = "content.field_shown"
+	fieldRetiredEvent       = "content.field_retired"
 	collectionEnabledEvent  = "content.collection_enabled"
 	collectionDisabledEvent = "content.collection_disabled"
 	initialAccessEvent      = "content.initial_access_granted"
@@ -36,11 +39,15 @@ type collectionWriter func(context.Context, *sql.Tx) (CollectionMutation, error)
 // WithCollectionRead authorizes Registry maintenance reads under the same
 // mutex as policy revocation.
 func (s *AuthService) WithCollectionRead(ctx context.Context, req AuthRequest, read func(context.Context, *sql.Tx) error) error {
+	return s.withCollectionRead(ctx, req, func(ctx context.Context, tx *sql.Tx, _ string) error { return read(ctx, tx) })
+}
+
+func (s *AuthService) withCollectionRead(ctx context.Context, req AuthRequest, read func(context.Context, *sql.Tx, string) error) error {
 	return s.WithSession(ctx, req, false, func(ctx context.Context, tx *sql.Tx, session Session) error {
 		if err := requirePermission(ctx, tx, session.user, string(OpContentTypesManage)); err != nil {
 			return err
 		}
-		return read(ctx, tx)
+		return read(ctx, tx, session.user)
 	})
 }
 
@@ -50,6 +57,30 @@ func (s *AuthService) WithCollectionCreate(ctx context.Context, req AuthRequest,
 
 func (s *AuthService) WithCollectionRevision(ctx context.Context, req AuthRequest, initialize bool, revise collectionWriter) (CollectionAccess, error) {
 	return s.withCollectionMutation(ctx, req, collectionRevisedEvent, initialize, revise)
+}
+
+// WithFieldPublicVisibility audits a projection change against its stable field ID.
+func (s *AuthService) WithFieldPublicVisibility(ctx context.Context, req AuthRequest, hidden bool, write func(context.Context, *sql.Tx) (string, error)) error {
+	event := fieldShownEvent
+	if hidden {
+		event = fieldHiddenEvent
+	}
+	return s.withFieldRegistryChange(ctx, req, event, write)
+}
+
+// WithFieldRetirement commits a schema change and audits the retained field identity.
+func (s *AuthService) WithFieldRetirement(ctx context.Context, req AuthRequest, write func(context.Context, *sql.Tx) (string, error)) error {
+	return s.withFieldRegistryChange(ctx, req, fieldRetiredEvent, write)
+}
+
+func (s *AuthService) withFieldRegistryChange(ctx context.Context, req AuthRequest, event string, write func(context.Context, *sql.Tx) (string, error)) error {
+	return s.authorizedCommandWithFreshness(ctx, req, []string{string(OpContentTypesManage)}, event, false, func(ctx context.Context, tx *sql.Tx, session Session) error {
+		fieldID, err := write(ctx, tx)
+		if err != nil {
+			return err
+		}
+		return securityAudit(ctx, tx, event, session.user, fieldID, "")
+	})
 }
 
 // WithCollectionAvailability commits the availability change and its audit
@@ -187,7 +218,9 @@ func newCollectionGrants(active []accessGrant, change CollectionMutation, fresh 
 	fieldOperations := []string{string(OpContentRead), string(OpContentUpdate), string(OpContentReady), string(OpContentPublish)}
 	grants := []RoleGrant{}
 	if fresh {
-		grants = append(grants, RoleGrant{Operation: opContentCreate, Scope: grantScopeContent, TypeID: change.TypeID, ObjectScope: objectScopeType})
+		grants = append(grants,
+			RoleGrant{Operation: opContentCreate, Scope: grantScopeContent, TypeID: change.TypeID, ObjectScope: objectScopeType},
+			RoleGrant{Operation: string(OpContentDiscardDraft), Scope: grantScopeContent, TypeID: change.TypeID, ObjectScope: objectScopeAssigned})
 		fieldOperations = append(fieldOperations, string(OpContentUnpublish))
 	}
 	for _, operation := range fieldOperations {
@@ -223,7 +256,7 @@ func findOrCreateBoundRole(ctx context.Context, tx *sql.Tx, actor, typeID string
  SELECT 1 FROM public.user_roles m WHERE m.role_id=r.id AND m.user_id=$1)
  FROM public.roles r WHERE r.self_access_user_id=$1 AND r.self_access_type_id=$2`, actor, typeID).Scan(&id, &state, &member)
 	if err == nil {
-		if fresh || state != roleStateActive || !member {
+		if fresh || !usableBoundRole(state, member) {
 			return "", ErrPermissionDenied
 		}
 		return id, nil
@@ -234,15 +267,17 @@ func findOrCreateBoundRole(ctx context.Context, tx *sql.Tx, actor, typeID string
 	return createBoundRole(ctx, tx, actor, typeID)
 }
 
+func generatedCollectionRoleName(id string) string {
+	return "Collection access " + id
+}
+
 func createBoundRole(ctx context.Context, tx *sql.Tx, actor, typeID string) (string, error) {
-	for _, permission := range []string{opRolesCreate, opRolesAssign, opRolesEnable} {
+	for _, permission := range boundRolePermissions {
 		if err := requirePermission(ctx, tx, actor, permission); err != nil {
 			return "", err
 		}
 	}
-	var allowed bool
-	err := tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM public.roles)<$2
- AND (SELECT count(*) FROM public.user_roles WHERE user_id=$1)<$3`, actor, maxRoles, MaxUserRoles).Scan(&allowed)
+	allowed, err := hasBoundRoleCapacity(ctx, tx, actor)
 	if err != nil {
 		return "", err
 	}
@@ -253,9 +288,8 @@ func createBoundRole(ctx context.Context, tx *sql.Tx, actor, typeID string) (str
 	if err != nil {
 		return "", err
 	}
-	roleName := "Collection access " + id
 	if _, err := tx.ExecContext(ctx, `INSERT INTO public.roles(id,name,self_access_user_id,self_access_type_id)
- VALUES($1,$2,$3,$4)`, id, roleName, actor, typeID); err != nil {
+ VALUES($1,$2,$3,$4)`, id, generatedCollectionRoleName(id), actor, typeID); err != nil {
 		return "", roleWriteError(err)
 	}
 	_, err = tx.ExecContext(ctx, `WITH assigned AS (

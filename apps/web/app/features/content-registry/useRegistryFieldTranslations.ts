@@ -9,18 +9,18 @@ import { ownValue } from '~/utils/draft-edit-buffer'
 type PublishedLanguage = components['schemas']['Language']
 export type TranslationLanguage = Pick<PublishedLanguage, 'code' | 'native_name'> & Partial<Pick<PublishedLanguage, 'direction'>>
 export type DisplayPart = 'label' | 'help'
-export type FieldEditorText = { summary: string, label: string, help: string, defaultLabel?: string, helpExample?: string }
+export type FieldEditorText = { summary: string, heading: string, label: string, help: string, defaultLabel?: string, helpExample?: string }
 
 interface TranslationSources {
   uiLanguage: () => string
   languages: () => readonly TranslationLanguage[]
   fields: () => readonly RegistryField[]
+  storedLocales?: () => readonly string[]
 }
 
 const builtInFields = new Set(['title', 'slug', 'body'])
 
 function builtInKey(field: RegistryField, part: DisplayPart) {
-  if (part === 'help' && field.kind === 'relation') return 'admin.content_relation_help'
   if (field.scope !== 'localized' || field.visibility !== 'public' || !builtInFields.has(field.key)) return undefined
   if (part === 'label') return `admin.content_field_${field.key}`
   if (field.key === 'slug' && field.config?.slug) return 'admin.content_field_slug_help'
@@ -36,10 +36,9 @@ function useTranslationLanguages(options: TranslationSources) {
   const translationLanguages = computed(() => {
     const result = new Map<string, TranslationLanguage>()
     for (const language of [...options.languages(), ...contentLanguages.value]) result.set(language.code, language)
-    for (const field of options.fields()) {
-      for (const code of Object.keys(field.display_labels ?? {})) {
-        if (!result.has(code)) result.set(code, { code, native_name: code })
-      }
+    const fieldLocales = options.fields().flatMap(field => Object.keys(field.display_labels ?? {}))
+    for (const code of [...fieldLocales, ...options.storedLocales?.() ?? []]) {
+      if (!result.has(code)) result.set(code, { code, native_name: code })
     }
     return [...result.values()]
   })
@@ -91,33 +90,48 @@ export function useRegistryFieldTranslations(options: TranslationSources & {
     }
   }, { immediate: true })
 
+  function alternateLabel(field: RegistryField) {
+    return languages.translationLanguages.value.find(language => ownValue(field.display_labels, language.code)?.label?.trim())
+  }
+
   function fieldLabel(field: RegistryField) {
     const custom = ownValue(field.display_labels, options.uiLanguage())?.label
     if (custom?.trim()) return custom
     const key = builtInKey(field, 'label')
     const localized = key && options.translate(key)
-    return localized && localized !== key ? localized : field.key
+    if (localized && localized !== key) return localized
+    const other = alternateLabel(field)
+    return (other && ownValue(field.display_labels, other.code)?.label) || field.key
   }
 
   function displayValue(field: RegistryField, part: DisplayPart) {
     return ownValue(field.display_labels, translationLocale.value)?.[part] ?? ''
   }
 
+  function translationDefault(key: string) {
+    if (translationLocale.value === options.uiLanguage()) {
+      const translated = options.translate(key)
+      return translated === key ? undefined : translated
+    }
+    if (defaults.value?.locale === translationLocale.value) return ownValue(defaults.value.messages, key)
+  }
+
   function displayDefault(field: RegistryField, part: DisplayPart) {
     const key = builtInKey(field, part)
     if (!key) return part === 'label' ? field.key : undefined
-    if (translationLocale.value === options.uiLanguage()) return options.translate(key)
-    if (defaults.value?.locale === translationLocale.value) return defaults.value.messages[key]
-    return undefined
+    return translationDefault(key)
   }
 
   function fieldEditorText({ field, locked }: { field: RegistryField, locked: boolean }): FieldEditorText {
     const help = displayValue(field, 'help')
+    const fallback = options.translate(locked ? 'admin.registry_unnamed_field' : 'admin.registry_new_field')
+    const defaultLabel = displayDefault(field, 'label')
     return {
-      summary: fieldLabel(field) || options.translate(locked ? 'admin.registry_unnamed_field' : 'admin.registry_new_field'),
+      summary: fieldLabel(field) || fallback,
+      heading: displayValue(field, 'label') || (builtInKey(field, 'label') && defaultLabel) || fieldLabel(field) || fallback,
       label: displayValue(field, 'label'),
       help,
-      defaultLabel: displayDefault(field, 'label'),
+      defaultLabel,
       helpExample: help ? undefined : displayDefault(field, 'help'),
     }
   }
@@ -133,5 +147,10 @@ export function useRegistryFieldTranslations(options: TranslationSources & {
     field.display_labels = Object.fromEntries(entries)
   }
 
-  return { ...languages, fieldLabel, fieldEditorText, updateLabel }
+  function fallbackLanguage(field: RegistryField) {
+    if (ownValue(field.display_labels, options.uiLanguage())?.label?.trim() || builtInKey(field, 'label')) return undefined
+    return alternateLabel(field)?.native_name
+  }
+
+  return { ...languages, fieldLabel, fallbackLanguage, fieldEditorText, updateLabel, translationDefault }
 }

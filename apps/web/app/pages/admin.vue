@@ -5,14 +5,16 @@ import { AdminAuthError, isAdminPreauthConflict, restoreAdminSession, submitAdmi
 import type { AdminSessionKind } from '~/utils/admin-auth'
 import { portalSettingsPages } from '~/utils/admin-site-settings'
 import { useAdminUI, type AdminEntryCatalog, type AdminWorkspaceCatalog } from '~/composables/useAdminUI'
-import { themeModes, type ThemeMode } from '~/composables/usePublicTheme'
+import { usePublicTheme } from '~/composables/usePublicTheme'
 import { usePortalAcceptLanguage, usePortalLanguagePreference } from '~/composables/usePortalLanguagePreference'
 import { preferredLanguage } from '~/utils/language'
 import { publicError } from '~/utils/public-content'
 import { AdminCatalogs } from '~/features/admin-workspace/AdminCatalogs'
 import { AdminWorkspaceNavigation, isPortalTool } from '~/features/admin-workspace/AdminWorkspaceNavigation'
 import AdminWorkspaceSidebar from '~/features/admin-workspace/AdminWorkspaceSidebar.vue'
+import { collectionChoiceNames, collectionDisplayName, type CollectionIdentity } from '~/utils/collection-label'
 import { compileUiMessage } from '~/utils/ui-message'
+import { themeImageURL, themeVariables } from '~/utils/theme-appearance'
 
 defineOptions({ name: 'AdminSignInPage' })
 
@@ -69,7 +71,7 @@ async function activateWorkspace(next: AdminWorkspaceCatalog) {
   phase.value = 'full'
 }
 
-const theme = ref<ThemeMode>('system')
+const theme = usePublicTheme(true)
 const phase = ref<AdminSessionKind | null>(null)
 const pending = ref(true)
 const notice = ref('')
@@ -117,6 +119,8 @@ const catalogs: AdminCatalogs = new AdminCatalogs(initialCatalog.value, adminUI,
   sessionChanged: () => refresh(true),
 })
 const { workspaceCatalog, catalog, changingLanguage, catalogFailure } = catalogs
+const appearance = computed(() => catalog.value.theme)
+const favicon = computed(() => themeImageURL(appearance.value?.favicon))
 let workspaceFocus: HTMLElement | undefined
 let identityReturnFocus: HTMLElement | undefined
 
@@ -162,21 +166,9 @@ const localizedTitle = computed(() => {
 useHeadSafe(() => ({
   title: `${localizedTitle.value} · ${catalog.value.title}`,
   htmlAttrs: { lang: locale.value, dir: catalog.value.language.direction, 'data-admin-theme': theme.value },
+  link: favicon.value ? [{ rel: 'icon', href: favicon.value }] : [],
 }))
 useResponseHeader('Cache-Control').value = 'no-store'
-
-function savePreference(key: string, value: string) {
-  try { localStorage.setItem(key, value) }
-  catch { /* The preference still applies for this visit. */ }
-}
-
-function loadPreferences() {
-  try {
-    const savedTheme = localStorage.getItem('admin-theme')
-    theme.value = themeModes.find(value => value === savedTheme) ?? 'system'
-  }
-  catch { /* Preferences are optional when browser storage is unavailable. */ }
-}
 
 async function focusHeading() {
   await nextTick()
@@ -328,10 +320,31 @@ async function signOut() {
   }
 }
 
-function collectionLabel(entry: { type_key: string, display_name?: string }) {
-  const key = `admin.registry_${entry.type_key}`
-  return entry.display_name || (Object.hasOwn(catalog.value.messages, key) ? t(key) : t('collection'))
+function collectionLabel(entry: CollectionIdentity) {
+  return collectionDisplayName(entry, locale.value, key => Object.hasOwn(catalog.value.messages, key) ? t(key) : key)
 }
+
+const registryNames = computed(() => collectionChoiceNames(registry.value?.collections ?? [], collectionLabel))
+const contentNames = computed(() => collectionChoiceNames(navigation.contentCollections.value, collectionLabel))
+function collectionChoiceLabel(entry: CollectionIdentity) {
+  const names = activeTool.value === 'registry' ? registryNames.value : contentNames.value
+  return names.get(entry.type_key) ?? collectionLabel(entry)
+}
+
+const canExtendSelectedFields = computed(() => registry.value?.collections
+  .some(entry => entry.type_key === registrySelection.value && entry.can_extend_field_access) ?? false)
+
+const inventorySearch = ref('')
+const inventoryPageSize = 20
+const inventoryLimit = ref(inventoryPageSize)
+watch(inventorySearch, () => { inventoryLimit.value = inventoryPageSize })
+const inventory = computed(() => {
+  const language = locale.value
+  const term = inventorySearch.value.trim().toLocaleLowerCase(language)
+  return (registry.value?.collections ?? [])
+    .filter(entry => collectionChoiceLabel(entry).toLocaleLowerCase(language).includes(term))
+    .sort((a, b) => collectionChoiceLabel(a).localeCompare(collectionChoiceLabel(b), language))
+})
 
 function rememberWorkspaceFocus(event: FocusEvent | MouseEvent | KeyboardEvent) {
   if (!(event.target instanceof Element)) return
@@ -417,7 +430,6 @@ function revalidateWorkspaceOnFocus() {
 
 onMounted(() => {
   stopObservingHistory = navigation.observeHistory(() => workspaceOpen.value)
-  loadPreferences()
   window.addEventListener('focus', revalidateWorkspaceOnFocus)
   void refresh()
 })
@@ -433,10 +445,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="admin-shell">
+  <div class="admin-shell" :class="{ 'admin-shell--themed': appearance }" :style="themeVariables(appearance)">
     <header class="admin-header" :class="{ 'admin-header--signed-in': workspaceOpen }">
       <div class="admin-brand">
-        <span class="admin-name">{{ catalog.title }}</span>
+        <span class="admin-name"><ThemeBrand :name="catalog.title" :theme="appearance" :mode="theme" /></span>
         <small>{{ t('admin.name') }}</small>
       </div>
       <div class="admin-preferences">
@@ -445,7 +457,7 @@ onBeforeUnmount(() => {
           :flags="catalog.language_flags"
           :busy="pending || changingLanguage" @select="catalogs.selectLanguage"
         />
-        <ThemeSwitcher v-model="theme" :translate="t" @update:model-value="savePreference('admin-theme', $event)" />
+        <ThemeSwitcher v-model="theme" :translate="t" />
         <template v-if="workspaceOpen">
           <button
             type="button" class="admin-header-action"
@@ -492,7 +504,7 @@ onBeforeUnmount(() => {
     <div :class="{ 'admin-workspace': workspaceOpen }">
       <AdminWorkspaceSidebar
         v-if="workspaceOpen" v-model:show-labels="showNavigationLabels"
-        :navigation="navigation" :locked="navigationLocked" :translate="t" :collection-label="collectionLabel"
+        :navigation="navigation" :locked="navigationLocked" :translate="t" :collection-label="collectionChoiceLabel"
       />
       <main
         ref="workingArea" class="admin-card" :class="{ 'admin-card--workspace': workspaceOpen }" :aria-labelledby="editorOwnsHeading ? 'draft-editor-heading' : 'admin-heading'"
@@ -543,23 +555,31 @@ onBeforeUnmount(() => {
                 v-if="registryCreating || registrySelection" :key="registryForm"
                 :collection-key="registrySelection" :renderers="registry.items" :csrf="csrf" :ui-language="locale" :translate="t"
                 :languages="catalog.languages" :slug-rules="workspaceCatalog.slug_rules" :collection-label="collectionLabel"
-                @saved="navigation.collectionSaved" @close="returnToCollections" @step-up="confirmActionIdentity" @session-changed="refresh(true)" @editing-state="editingState = $event"
+                :collections="registry.collections" :can-initialize-collection="registry.can_initialize_access" :can-initialize-fields="canExtendSelectedFields"
+                @refreshed="navigation.refreshCollectionSummary" @saved="navigation.collectionSaved" @close="returnToCollections" @step-up="confirmActionIdentity" @session-changed="refresh(true)" @editing-state="editingState = $event"
               />
               <div v-else ref="collectionOverview" class="admin-collection-overview">
                 <button type="button" class="admin-collection-action" @click="navigation.selectRegistry('', true)">
                   <AdminIcon name="add" />
                   {{ t('admin.registry_create') }}
                 </button>
-                <ul v-if="registry.collections.length" :aria-label="t('admin.content_collections')">
-                  <li v-for="entry in registry.collections" :key="entry.type_id">
+                <label v-if="registry.collections.length" class="builder-control">
+                  {{ t('admin.registry_search_collections') }}
+                  <input v-model="inventorySearch" type="search">
+                </label>
+                <ul v-if="inventory.length" :aria-label="t('admin.content_collections')">
+                  <li v-for="entry in inventory.slice(0, inventoryLimit)" :key="entry.type_id">
                     <button type="button" class="admin-record admin-collection-action" :data-collection-key="entry.type_key" @click="navigation.selectRegistry(entry.type_key)">
                       <AdminIcon name="collection" :icon-svg="entry.icon_svg" />
-                      <span class="admin-record-name" dir="auto">{{ collectionLabel(entry) }}</span>
+                      <span class="admin-record-name" dir="auto">{{ collectionChoiceLabel(entry) }}</span>
                       <small class="admin-state">{{ t(entry.enabled ? 'admin.registry_enabled_notice' : 'admin.registry_disabled_notice') }}</small>
                     </button>
                   </li>
                 </ul>
-                <p v-else>{{ t('admin.content_no_collections') }}</p>
+                <p v-else>{{ t(inventorySearch ? 'admin.registry_no_matches' : 'admin.content_no_collections') }}</p>
+                <button v-if="inventoryLimit < inventory.length" type="button" class="admin-secondary" @click="inventoryLimit += inventoryPageSize">
+                  {{ t('admin.content_more_collections') }}
+                </button>
               </div>
             </template>
           </template>

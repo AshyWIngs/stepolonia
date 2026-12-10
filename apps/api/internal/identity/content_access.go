@@ -14,13 +14,15 @@ const (
 	draftImageUploadedEvent = "content.image_uploaded"
 	draftReadyEvent         = "content.draft_ready"
 	draftPublishedEvent     = "content.draft_published"
+	draftRestoredEvent      = "content.publication_restored"
 	draftUnpublishedEvent   = "content.draft_unpublished"
 	draftSchemaAdoptedEvent = "content.draft_schema_adopted"
+	draftDiscardedEvent     = "content.draft_discarded"
 )
 
 // WithDraftCreate authorizes a new draft on the requested collection and commits
 // the creator assignment and success audit with the draft.
-func (s *AuthService) WithDraftCreate(ctx context.Context, req AuthRequest, typeKey string, expectedSchemaNo int64, create func(ctx context.Context, tx *sql.Tx, typeID, itemID string) error) error {
+func (s *AuthService) WithDraftCreate(ctx context.Context, req AuthRequest, typeKey string, expectedSchemaNo int64, create func(ctx context.Context, tx *sql.Tx, typeID, itemID, authorID string) error) error {
 	if create == nil {
 		return ErrSecurityUnavailable
 	}
@@ -36,7 +38,7 @@ func (s *AuthService) WithDraftCreate(ctx context.Context, req AuthRequest, type
 		if err != nil {
 			return err
 		}
-		if err := create(ctx, tx, typeID, itemID); err != nil {
+		if err := create(ctx, tx, typeID, itemID, session.user); err != nil {
 			return err
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_item_assignments(item_id,user_id) VALUES($1,$2)`, itemID, session.user); err != nil {
@@ -44,6 +46,16 @@ func (s *AuthService) WithDraftCreate(ctx context.Context, req AuthRequest, type
 		}
 		return securityAudit(ctx, tx, draftCreatedEvent, session.user, itemID, "")
 	})
+}
+
+// WithDraftPublicationRestore audits making a previously sealed publication visible.
+func (s *AuthService) WithDraftPublicationRestore(ctx context.Context, req AuthRequest, itemID string, command func(context.Context, *sql.Tx, Session, string) error) error {
+	return s.withDraftCommand(ctx, req, draftRestoredEvent, itemID, command)
+}
+
+// WithDraftDiscard commits the destructive action and its audit together.
+func (s *AuthService) WithDraftDiscard(ctx context.Context, req AuthRequest, itemID string, command func(context.Context, *sql.Tx, Session, string) error) error {
+	return s.withDraftCommand(ctx, req, draftDiscardedEvent, itemID, command)
 }
 
 func draftCreateTarget(ctx context.Context, tx *sql.Tx, userID, typeKey string) (string, int64, error) {
@@ -161,7 +173,7 @@ func (s Session) LoadContentItemAccess(ctx context.Context, tx *sql.Tx, operatio
  JOIN public.roles r ON r.id=g.role_id AND r.state='active'
  JOIN public.user_roles m ON m.role_id=r.id AND m.user_id=$1
  LEFT JOIN public.grant_fields f ON f.grant_id=g.id AND f.type_id=i.type_id
- WHERE i.id=$2 AND t.enabled AND g.operation=$3 AND g.scope='content' AND o.scope='content'
+ WHERE i.id=$2 AND i.discarded_at IS NULL AND t.enabled AND g.operation=$3 AND g.scope='content' AND o.scope='content'
  AND (g.object_scope='any' OR g.object_scope='assigned' AND EXISTS (
  SELECT 1 FROM public.content_item_assignments a WHERE a.item_id=i.id AND a.user_id=m.user_id))`,
 		s.user, id, operation)

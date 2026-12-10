@@ -64,7 +64,11 @@ func projectValues(values ScalarValues, allowed map[string]bool) ScalarValues {
 }
 
 func (s *Service) visibleRelation(ctx context.Context, tx *sql.Tx, actor Actor, relation Relation) (bool, error) {
-	err := s.authorize(ctx, tx, actor, string(identity.OpContentRead), relation.TargetTypeID, relation.TargetItemID, nil)
+	var fields []string
+	if relation.Position > 0 {
+		fields = []string{titleFieldKey}
+	}
+	err := s.authorize(ctx, tx, actor, string(identity.OpContentRead), relation.TargetTypeID, relation.TargetItemID, fields)
 	var denied *Error
 	if errors.As(err, &denied) && (denied.Kind == Forbidden || denied.Kind == NotFound) {
 		return false, nil

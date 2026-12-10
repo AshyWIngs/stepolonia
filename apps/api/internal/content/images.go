@@ -150,7 +150,7 @@ func authorizeImageUpload(ctx context.Context, tx *sql.Tx, session identity.Sess
 	err = tx.QueryRowContext(ctx, `SELECT i.version, d.schema_no, f.scope
  FROM public.content_items AS i JOIN public.content_drafts AS d ON d.item_id=i.id
  JOIN public.content_field_definitions AS f ON f.type_id=d.type_id AND f.schema_no=d.schema_no
- WHERE i.id=$1 AND f.field_id=$2 AND f.kind='markdown'`, itemID, input.FieldID).Scan(&state.Version, &state.SchemaNo, &scope)
+ WHERE i.id=$1 AND f.field_id=$2 AND f.kind IN ('markdown','image')`, itemID, input.FieldID).Scan(&state.Version, &state.SchemaNo, &scope)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", identity.ErrNotFound
 	}
@@ -219,7 +219,7 @@ func (e *DraftEditor) ReadDraftImage(ctx context.Context, req identity.AuthReque
 		err := tx.QueryRowContext(ctx, `SELECT a.item_id::text,a.field_id::text FROM public.content_images a
  JOIN public.content_drafts d ON a.item_id=d.item_id
  JOIN public.content_field_definitions f ON f.type_id=d.type_id AND f.schema_no=d.schema_no AND f.field_id=a.field_id
- WHERE a.id=$1 AND f.kind='markdown' AND (
+ WHERE a.id=$1 AND f.kind IN ('markdown','image') AND (
   (f.scope='shared' AND a.locale_scope='') OR
   (f.scope='localized' AND EXISTS(SELECT 1 FROM public.languages l WHERE l.code=a.locale_scope AND l.is_enabled))
  )`, id).Scan(&itemID, &fieldID)

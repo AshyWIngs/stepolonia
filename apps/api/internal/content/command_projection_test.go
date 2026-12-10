@@ -95,7 +95,7 @@ func addHiddenLink(t *testing.T, s *Service, state DraftState, schema TypeSchema
 			fieldID = field.ID
 		}
 	}
-	state, err := s.SaveDraft(context.Background(), Actor{}, state.ItemID, state.Version, DraftPatch{SchemaNo: 1, ReplaceRelations: true, Relations: []Relation{{fieldID, "", target.TypeID, target.ItemID}}})
+	state, err := s.SaveDraft(context.Background(), Actor{}, state.ItemID, state.Version, DraftPatch{SchemaNo: 1, ReplaceRelations: true, Relations: []Relation{{FieldID: fieldID, TargetTypeID: target.TypeID, TargetItemID: target.ItemID}}})
 	must(t, err)
 	return state
 }

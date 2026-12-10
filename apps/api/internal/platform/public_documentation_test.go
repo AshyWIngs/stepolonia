@@ -113,9 +113,9 @@ func TestPublicDocumentationDomainGroups(t *testing.T) {
 	_, api := newAPI(nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)))
 	expected := map[string][]string{
 		"health":            {"liveness", "readiness"},
-		"site-publication":  {"getSite"},
+		"site-publication":  {"getSite", "getSiteBrandImage"},
 		"content-languages": {"listLanguages"},
-		"published-content": {"listContent", "getContent", "getContentImage"},
+		"published-content": {"getComposition", "getHomeComposition", "listCompositions", "getAuthorProfile", "listContent", "getContent", "getContentImage", "getHomeIntro", "getHome"},
 	}
 	declared := map[string]bool{}
 	for _, tag := range api.OpenAPI().Tags {

@@ -4,16 +4,21 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 
 	"stepolonia/apps/api/internal/identity"
 )
 
 type publicationLocale struct {
-	Locale     string
-	Values     ScalarValues
-	Generation int64
-	Slug       string
-	Relations  []Relation
+	Locale       string
+	Values       ScalarValues
+	Generation   int64
+	Slug         string
+	Relations    []Relation
+	PublishedAt  sql.NullTime
+	PublisherID  sql.NullString
+	ShowAuthor   bool
+	LegacyCredit sql.NullString
 }
 type publicationCandidate struct {
 	Shared            ScalarValues
@@ -24,8 +29,10 @@ type publicationCandidate struct {
 }
 
 type PublicationOptions struct {
-	Locales      []string
-	AllocateSlug bool
+	Locales           []string
+	AllocateSlug      bool
+	AnonymousByLocale map[string]bool
+	publisherID       string
 }
 
 func (s *Service) Publish(ctx context.Context, actor Actor, item string, expected, schemaNo int64, intended []string) (DraftState, error) {
@@ -39,16 +46,32 @@ func publishCandidate(ctx context.Context, tx *sql.Tx, state *DraftState, schema
 	if err != nil {
 		return err
 	}
-	for locale, local := range candidate.Locales {
-		relations := append(append([]Relation{}, candidate.Relations...), local.Relations...)
-		if err := checkCandidateRelations(ctx, tx, schema, relations, locale, true, readable); err != nil {
-			return err
-		}
+	if err := checkPublicationRelations(ctx, tx, schema, candidate, options.Locales, readable); err != nil {
+		return err
 	}
 	id, err := storePublication(ctx, tx, *state, schema, candidate)
 	if err != nil {
 		return err
 	}
+	return pointToPublication(ctx, tx, state, id)
+}
+
+// Retained locales were already published with the same schema and shared sequence.
+// Recheck read grants on their targets. Public reads exclude targets withdrawn since sealing.
+func checkPublicationRelations(ctx context.Context, tx *sql.Tx, schema TypeSchema, candidate publicationCandidate, intended []string, readable relationAccess) error {
+	for locale, local := range candidate.Locales {
+		publishing := slices.Contains(intended, locale)
+		if err := checkCandidateRelations(ctx, tx, schema, candidate.Relations, locale, publishing, readable); err != nil {
+			return err
+		}
+		if err := checkCandidateRelations(ctx, tx, schema, local.Relations, locale, publishing, readable); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func pointToPublication(ctx context.Context, tx *sql.Tx, state *DraftState, id string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE public.content_items SET published_id=$2 WHERE id=$1`, state.ItemID, id); err != nil {
 		return err
 	}
@@ -61,7 +84,7 @@ func publicationPlan(ctx context.Context, tx *sql.Tx, state DraftState, schema T
 		return candidate, err
 	}
 	if len(options.Locales) == 0 || len(options.Locales) > MaxDraftLocales {
-		return candidate, problem(Validation, "invalid_locales")
+		return candidate, problem(Validation, invalidLocalesCode)
 	}
 	if !state.SharedReadySeq.Valid || state.SharedReadySeq.Int64 != state.SharedSeq {
 		return candidate, problem(Conflict, notReadyCode)
@@ -69,7 +92,15 @@ func publicationPlan(ctx context.Context, tx *sql.Tx, state DraftState, schema T
 	if err := validateValues(schema, scopeShared, state.Shared, true); err != nil {
 		return candidate, err
 	}
+	for locale := range options.AnonymousByLocale {
+		if !slices.Contains(options.Locales, locale) {
+			return candidate, problem(Validation, invalidLocalesCode)
+		}
+	}
 	if err := mergeIntendedLocales(ctx, tx, state, schema, options, &candidate); err != nil {
+		return candidate, err
+	}
+	if err := requirePublicationAnonymity(ctx, tx, state.ItemID, candidate.Locales); err != nil {
 		return candidate, err
 	}
 	candidate.Shared = state.Shared
@@ -96,7 +127,7 @@ func readyLocale(ctx context.Context, tx *sql.Tx, state DraftState, schema TypeS
 	if err := json.Unmarshal(draft.Values[slugFieldKey], &slug); err != nil || !slugPattern.MatchString(slug) || len(slug) > publicationSlugLimit {
 		return publicationLocale{}, problem(Validation, invalidSlugCode)
 	}
-	return publicationLocale{locale, draft.Values, generation, slug, scopeRelations(state.Relations, locale)}, nil
+	return publicationLocale{Locale: locale, Values: draft.Values, Generation: generation, Slug: slug, Relations: scopeRelations(state.Relations, locale)}, nil
 }
 func previousPublication(ctx context.Context, tx *sql.Tx, state DraftState) (publicationCandidate, error) {
 	candidate := publicationCandidate{Locales: map[string]publicationLocale{}}
@@ -106,14 +137,17 @@ func previousPublication(ctx context.Context, tx *sql.Tx, state DraftState) (pub
 	if err := tx.QueryRowContext(ctx, `SELECT shared_seq,schema_no FROM public.content_publications WHERE id=$1 AND item_id=$2 AND sealed`, state.PublicationID, state.ItemID).Scan(&candidate.PreviousSharedSeq, &candidate.PreviousSchema); err != nil {
 		return candidate, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT l.locale_code,l.scalar_values,l.locale_generation,l.slug FROM public.content_publication_locales l JOIN public.languages g ON g.code=l.locale_code WHERE l.publication_id=$1 AND g.is_enabled AND g.generation=l.locale_generation`, state.PublicationID)
+	rows, err := tx.QueryContext(ctx, `SELECT l.locale_code,l.scalar_values,l.locale_generation,l.slug,
+ coalesce(l.published_at,p.published_at),l.publisher_id::text,l.show_author,l.public_publisher_name
+ FROM public.content_publication_locales l JOIN public.content_publications p ON p.id=l.publication_id
+ JOIN public.languages g ON g.code=l.locale_code WHERE l.publication_id=$1 AND g.is_enabled AND g.generation=l.locale_generation`, state.PublicationID)
 	if err != nil {
 		return candidate, err
 	}
 	for rows.Next() {
 		var local publicationLocale
 		var raw []byte
-		if err := rows.Scan(&local.Locale, &raw, &local.Generation, &local.Slug); err != nil {
+		if err := rows.Scan(&local.Locale, &raw, &local.Generation, &local.Slug, &local.PublishedAt, &local.PublisherID, &local.ShowAuthor, &local.LegacyCredit); err != nil {
 			_ = rows.Close()
 			return candidate, err
 		}
@@ -157,7 +191,7 @@ func storePublication(ctx context.Context, tx *sql.Tx, state DraftState, schema 
 	if err != nil || len(labels) > 1024*1024 {
 		return "", problem(Validation, "metadata_limit")
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publications(id,item_id,type_id,schema_no,revision_no,shared_seq,shared_values,display_metadata) SELECT $1,$2,$3,$4,COALESCE(max(revision_no),0)+1,$5,$6,$7 FROM public.content_publications WHERE item_id=$2`, id, state.ItemID, state.TypeID, state.SchemaNo, state.SharedSeq, shared, labels); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publications(id,item_id,type_id,schema_no,revision_no,shared_seq,shared_values,display_metadata,presentation_variant) SELECT $1,$2,$3,$4,COALESCE(max(revision_no),0)+1,$5,$6,$7,$8 FROM public.content_publications WHERE item_id=$2`, id, state.ItemID, state.TypeID, state.SchemaNo, state.SharedSeq, shared, labels, state.PresentationVariant); err != nil {
 		return "", err
 	}
 	for _, local := range candidate.Locales {
@@ -191,14 +225,17 @@ func storePublicationLocale(ctx context.Context, tx *sql.Tx, state DraftState, s
 	if err != nil {
 		return err
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publication_locales(publication_id,item_id,locale_code,scalar_values,locale_generation,slug) VALUES($1,$2,$3,$4,$5,$6)`, id, state.ItemID, local.Locale, values, local.Generation, local.Slug); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publication_locales(
+ publication_id,item_id,locale_code,scalar_values,locale_generation,slug,published_at,publisher_id,show_author,public_publisher_name)
+ SELECT $1,$2,$3,$4,$5,$6,coalesce($7,p.published_at),$8,$9,$10 FROM public.content_publications p WHERE p.id=$1`,
+		id, state.ItemID, local.Locale, values, local.Generation, local.Slug, local.PublishedAt, local.PublisherID, local.ShowAuthor, local.LegacyCredit); err != nil {
 		return err
 	}
 	return storePublicationRelations(ctx, tx, state, id, local.Relations)
 }
 func storePublicationRelations(ctx context.Context, tx *sql.Tx, state DraftState, id string, relations []Relation) error {
 	for _, relation := range relations {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publication_relations(publication_id,item_id,type_id,schema_no,field_id,locale_scope,target_type_id,target_item_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, id, state.ItemID, state.TypeID, state.SchemaNo, relation.FieldID, relation.Locale, relation.TargetTypeID, relation.TargetItemID); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publication_relations(publication_id,item_id,type_id,schema_no,field_id,locale_scope,target_type_id,target_item_id,position) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, state.ItemID, state.TypeID, state.SchemaNo, relation.FieldID, relation.Locale, relation.TargetTypeID, relation.TargetItemID, relation.Position); err != nil {
 			return err
 		}
 	}
@@ -209,7 +246,7 @@ func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, sch
 	seen := map[string]bool{}
 	for _, locale := range options.Locales {
 		if seen[locale] {
-			return problem(Validation, "invalid_locales")
+			return problem(Validation, invalidLocalesCode)
 		}
 		seen[locale] = true
 		local, err := readyLocale(ctx, tx, state, schema, locale)
@@ -221,12 +258,14 @@ func mergeIntendedLocales(ctx context.Context, tx *sql.Tx, state DraftState, sch
 				return err
 			}
 		}
+		if err := assignPublicationAttribution(ctx, tx, state.ItemID, &local, options); err != nil {
+			return err
+		}
 		candidate.Locales[locale] = local
 	}
-	for locale := range candidate.Locales {
-		if !seen[locale] && (candidate.PreviousSharedSeq != state.SharedSeq || candidate.PreviousSchema != state.SchemaNo) {
-			return problem(Conflict, notReadyCode)
-		}
+	retained := len(candidate.Locales) > len(seen)
+	if retained && (candidate.PreviousSharedSeq != state.SharedSeq || candidate.PreviousSchema != state.SchemaNo) {
+		return problem(Conflict, notReadyCode)
 	}
 	return nil
 }

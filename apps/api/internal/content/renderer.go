@@ -25,6 +25,7 @@ func registeredNamespace(namespace string) bool { return rendererTypeKey(namespa
 var rendererChoices = [...]CollectionRenderer{
 	{Key: articleTypeKey, Namespace: articlesNamespace},
 	{Key: eventTypeKey, Namespace: eventsNamespace},
+	{Key: portalHomeTypeKey, Namespace: collectionNamespacePrefix + "portal-home"},
 }
 
 func rendererTypeKey(namespace string) string {

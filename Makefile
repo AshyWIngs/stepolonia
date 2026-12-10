@@ -4,10 +4,14 @@ COMPOSE = python3 scripts/site_config.py --site "$(SITE)"
 GRYPE_IMAGE = anchore/grype:v0.121.3
 SQL_MIGRATIONS = apps/api/internal/database/migrations
 
-.PHONY: swagger swagger-assets-check setup up down config build docker-check test smoke lifecycle isolation e2e migrate import-languages db-test publishing-test auth-test browser-dependencies resource-test sdk sdk-check lint lint-go lint-python lint-web duplicates image-audit verify check-go check-python check-web check-db api-checks web-checks python-tests lint-sql ci-config ci-build ci-service-checks ci-db-test ci-publishing-test ci-image-audit python-version-check
+.DEFAULT_GOAL := help
 
-swagger:
-	python3 scripts/dev-swagger.py
+.PHONY: help swagger-assets-check setup up down config build docker-check test smoke lifecycle isolation e2e migrate import-languages db-test publishing-test auth-test browser-dependencies resource-test sdk sdk-check lint lint-go lint-python lint-web duplicates image-audit verify check-go check-python check-web check-db api-checks web-checks python-tests lint-sql ci-config ci-build ci-service-checks ci-db-test ci-publishing-test ci-image-audit python-version-check
+
+help:
+	@printf '%s\n' 'make up SITE=example.test   Prepare, build and start the selected installation' \
+	  'make verify                Run the project verification gate and image audit' \
+	  'See the command table in README.md for setup, shutdown and individual checks.'
 
 setup:
 	python3 scripts/setup-local.py --site "$(SITE)"

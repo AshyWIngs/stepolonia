@@ -53,6 +53,10 @@ type OnboardingToken struct {
 }
 
 func securityAudit(ctx context.Context, tx *sql.Tx, operation, actor, target, reason string) error {
+	return securityAuditDetails(ctx, tx, operation, actor, target, reason, []byte("{}"))
+}
+
+func securityAuditDetails(ctx context.Context, tx *sql.Tx, operation, actor, target, reason string, details []byte) error {
 	id, err := randomID()
 	if err != nil {
 		return err
@@ -68,7 +72,7 @@ func securityAudit(ctx context.Context, tx *sql.Tx, operation, actor, target, re
 	if reason != "" {
 		result = "denied"
 	}
-	_, err = tx.ExecContext(ctx, `INSERT INTO public.security_audit(id,operation,actor_id,target_id,result,reason,request_id)VALUES($1,$2,$3,$4,$5,$6,$7)`, id, operation, actorID, targetID, result, reason, ctx.Value(auditRequestKey{}))
+	_, err = tx.ExecContext(ctx, `INSERT INTO public.security_audit(id,operation,actor_id,target_id,result,reason,request_id,details)VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, id, operation, actorID, targetID, result, reason, ctx.Value(auditRequestKey{}), details)
 	return err
 }
 

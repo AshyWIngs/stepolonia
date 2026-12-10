@@ -4,6 +4,66 @@
  */
 
 export interface paths {
+    "/api/v1/authors/{profile_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a public author profile
+         * @description Lists current translations attributed to this profile in the requested language. Anonymous items and collections with hidden authors are excluded before pagination. Profiles without any visible publications in that language return 404.
+         */
+        get: operations["getAuthorProfile"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/composition/{type_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a composed collection page
+         * @description Resolves one visible page of material cards in the requested language with the collection list or card layout. Pagination uses the public listing order.
+         */
+        get: operations["listCompositions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/composition/{type_key}/{slug}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve a material presentation
+         * @description Returns the visible blocks of the selected publication in the requested language. Language overrides take precedence over the shared collection template.
+         */
+        get: operations["getComposition"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/content-images/{image_id}": {
         parameters: {
             query?: never;
@@ -33,7 +93,7 @@ export interface paths {
         };
         /**
          * List published collection content
-         * @description Lists public published items in an active content language, ordered by publication time descending and then item UUID descending. language is required. limit defaults to 20 and offset to zero. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Private fields are excluded before pagination. Unknown, repeated and empty query parameters return 400. No session is required.
+         * @description Lists public published items in an active content language. The optional publication time window and order apply before pagination. The default order is newest first when dates are visible. Collections with hidden dates reject date filters and explicit date sorting and use item UUID order. Equal timestamps are ordered by item UUID descending. Follow next_offset until null, subject to the maximum offset of 10000. A valid empty collection returns items []. Content language fallback and field predicates are unavailable. Unknown, repeated and empty query parameters return 400. No session is required.
          */
         get: operations["listContent"];
         put?: never;
@@ -56,6 +116,66 @@ export interface paths {
          * @description Resolves the current public translation for type_key, slug and required language. There is no language fallback. Current slugs return public scalar fields, resolvable same-language relations and their available labels from the sealed publication. Historical slugs return 301 with a direct canonical API Location and JSON null body. Unpublished or unavailable translations return 404. Unknown, repeated and empty query parameters return 400. No session is required.
          */
         get: operations["getContent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the published homepage and section cards
+         * @description Returns the homepage in the exact requested content language. Each section shows up to its published card limit (1 to 12, default 3). Visible pins appear first in editorial order. Remaining places use the public collection order without duplicates. A missing introduction is null. The response requires no session and uses Cache-Control: no-store.
+         */
+        get: operations["getHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/home-intro": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get the published homepage introduction and section order
+         * @description Returns the homepage introduction and section order in the exact requested content language. An active language without a published introduction returns intro null. Events appear first without a published order. The response requires no session and is served with Cache-Control: no-store.
+         */
+        get: operations["getHomeIntro"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/home/composition": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Resolve the assigned homepage
+         * @description Uses the same detail presentation and translated publication as the assigned material's canonical page. The material is absent if its translation is unavailable.
+         */
+        get: operations["getHomeComposition"];
         put?: never;
         post?: never;
         delete?: never;
@@ -96,6 +216,26 @@ export interface paths {
          * @description One atomic publication supplies visitor-facing settings, UI languages and translations. Omitted lang uses the configured UI fallback. No publication or disabled default/fallback returns 503. The requested language is normalized and matched by exact code. An unavailable catalog uses fallback_language, and language.code identifies the actual catalog. version checks that the current publication matches a previously read version. Empty, repeated and unknown query parameters return 400. No session is required.
          */
         get: operations["getSite"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/site/brand/{slot}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read a published brand image
+         * @description Serves the selected SVG from the currently published installation theme without a session. An optional image version from the settings response refreshes the browser URL. Historical versions are unavailable. An unset slot returns 404. Invalid query parameters return 400.
+         */
+        get: operations["getSiteBrandImage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -148,6 +288,505 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @description An author's public profile and current named publications in the requested language. */
+        AuthorProfile: {
+            /** @description Current publications credited to this account in the requested language. */
+            items: components["schemas"]["PublicItem"][];
+            /** @description Public account login displayed on this author's named translations. */
+            login: string;
+            /**
+             * Format: int64
+             * @description Offset for the next page, or null at the end.
+             */
+            next_offset: number | null;
+        };
+        /** @description An ordered section on a card or a collection listing without nested feeds. */
+        CardSection: {
+            /** @description Ordered blocks ready for safe rendering. */
+            blocks: components["schemas"]["DisplayBlock"][];
+            /**
+             * @description Placement of blocks along the reading order.
+             * @enum {string}
+             */
+            layout: "flow" | "columns" | "feature";
+        };
+        /** @description A page block can also contain a bounded feed of published material cards. */
+        ComposedBlock: {
+            /**
+             * @description Arrangement of the cards in this feed.
+             * @enum {string}
+             */
+            card_style?: "grid" | "compact";
+            /** @description Feed cards with their published layouts applied. */
+            cards?: components["schemas"]["ComposedCard"][] | null;
+            /** @description Public key of the resolved field. */
+            field_key?: string;
+            /** @description Optional display format for this field. */
+            format?: string;
+            /** @description Component used to display this block. */
+            kind: string;
+            /** @description Caption resolved in the requested language. */
+            label?: string;
+            /**
+             * @description Presentation of a text field or link.
+             * @enum {string}
+             */
+            tone?: "eyebrow" | "lead" | "prose" | "primary" | "secondary";
+            /** @description Relative URL of the permitted target. */
+            url?: string;
+            /** @description Tagged value from the current public projection. */
+            value?: {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example string
+                 * @enum {string}
+                 */
+                kind: "string";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example text
+                 * @enum {string}
+                 */
+                kind: "text";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example markdown
+                 * @enum {string}
+                 */
+                kind: "markdown";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example image
+                 * @enum {string}
+                 */
+                kind: "image";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example enum
+                 * @enum {string}
+                 */
+                kind: "enum";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example integer
+                 * @enum {string}
+                 */
+                kind: "integer";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example decimal
+                 * @enum {string}
+                 */
+                kind: "decimal";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example datetime
+                 * @enum {string}
+                 */
+                kind: "datetime";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example boolean
+                 * @enum {string}
+                 */
+                kind: "boolean";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: boolean;
+            };
+        };
+        /** @description A published material and its resolved blocks in the collection card layout. */
+        ComposedCard: {
+            /** @description Whether an explicit published layout applies. */
+            configured: boolean;
+            /** @description Published material represented by this card. */
+            item: components["schemas"]["CompositionItem"];
+            /** @description Visible sections in the published reading order. */
+            sections: components["schemas"]["CardSection"][];
+        };
+        /** @description A section groups visible blocks in the published reading order. */
+        ComposedSection: {
+            /** @description Ordered blocks ready for safe rendering. */
+            blocks: components["schemas"]["ComposedBlock"][];
+            /**
+             * @description Placement of blocks along the reading order.
+             * @enum {string}
+             */
+            layout: "flow" | "columns" | "feature";
+        };
+        /** @description A published material in the requested language with its public field values and ordered selections for composition. */
+        CompositionItem: {
+            /** @description Present when the collection shows authors. Anonymous translations have no login or public profile. */
+            author?: components["schemas"]["PublicAuthor"];
+            /** @description Relative public website path, including language and route namespace. */
+            canonical_url: string;
+            /** @description Detail only. Nonblank labels copied from the sealed publication for returned public values and relations in this exact language. */
+            field_labels?: {
+                [key: string]: string;
+            };
+            /**
+             * Format: uuid
+             * @description Stable item UUID shared by all translations.
+             */
+            item_id: string;
+            /**
+             * @description Normalized BCP 47 content language. Only published translations in active languages are exposed.
+             * @example pl
+             */
+            language: string;
+            /** @description Public scalar values for this exact language, keyed by pinned Registry field key. No language fallback. Absent optional values have no entry. */
+            localized: {
+                [key: string]: {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example string
+                     * @enum {string}
+                     */
+                    kind: "string";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example text
+                     * @enum {string}
+                     */
+                    kind: "text";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example markdown
+                     * @enum {string}
+                     */
+                    kind: "markdown";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example image
+                     * @enum {string}
+                     */
+                    kind: "image";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example enum
+                     * @enum {string}
+                     */
+                    kind: "enum";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example integer
+                     * @enum {string}
+                     */
+                    kind: "integer";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example decimal
+                     * @enum {string}
+                     */
+                    kind: "decimal";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example datetime
+                     * @enum {string}
+                     */
+                    kind: "datetime";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example boolean
+                     * @enum {string}
+                     */
+                    kind: "boolean";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: boolean;
+                };
+            };
+            /** @description Collection-specific publication date label in this content language. */
+            publication_date_label?: string;
+            /**
+             * Format: uuid
+             * @description UUID of the immutable publication supplying this response.
+             */
+            publication_id: string;
+            /**
+             * Format: date-time
+             * @description Publication timestamp when the collection exposes it. Older snapshots use the snapshot date.
+             */
+            published_at?: string;
+            /** @description Public relations with a published target in this language, ordered by field key. Unavailable targets are omitted. Empty arrays are serialized as []. */
+            relations: components["schemas"]["CompositionRelation"][];
+            /**
+             * @description Pinned Registry schema version as a positive base-10 string, preserving int64 precision.
+             * @example 1
+             */
+            schema_no: string;
+            /** @description Public scalar values shared across languages, keyed by pinned Registry field key. Absent optional values have no entry. An empty map is {}. */
+            shared: {
+                [key: string]: {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example string
+                     * @enum {string}
+                     */
+                    kind: "string";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example text
+                     * @enum {string}
+                     */
+                    kind: "text";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example markdown
+                     * @enum {string}
+                     */
+                    kind: "markdown";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example image
+                     * @enum {string}
+                     */
+                    kind: "image";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example enum
+                     * @enum {string}
+                     */
+                    kind: "enum";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example integer
+                     * @enum {string}
+                     */
+                    kind: "integer";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example decimal
+                     * @enum {string}
+                     */
+                    kind: "decimal";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example datetime
+                     * @enum {string}
+                     */
+                    kind: "datetime";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example boolean
+                     * @enum {string}
+                     */
+                    kind: "boolean";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: boolean;
+                };
+            };
+            /** @description Current canonical slug in this language. */
+            slug: string;
+            /** @description Available published translations, including the current language, ordered by language code. Empty arrays are serialized as []. */
+            translations: components["schemas"]["PublicTranslation"][];
+            /**
+             * @description Public collection key from the Registry.
+             * @example article
+             */
+            type_key: string;
+        };
+        /** @description A page of cards together with the resolved translated collection listing layout. */
+        CompositionPage: {
+            /** @description Whether an explicit published layout applies. */
+            configured: boolean;
+            /** @description Collection heading resolved in the requested language. */
+            display_name: string;
+            /** @description Publications selected for this collection page or feed. */
+            items: components["schemas"]["ComposedCard"][];
+            /**
+             * Format: int64
+             * @description Next list offset, or null at the end.
+             */
+            next_offset: number | null;
+            /** @description Whether this collection supports publication date filters. */
+            publication_date_enabled: boolean;
+            /** @description Visible sections in the published reading order. */
+            sections: components["schemas"]["CardSection"][];
+        };
+        /** @description A publicly visible selection omits targets whose publication or translation is unavailable. */
+        CompositionRelation: {
+            /** @description Public field key from the material’s pinned schema. */
+            field_key: string;
+            /** @description Visible published targets in selection order and in the source language. */
+            targets: components["schemas"]["PublicTarget"][];
+        };
+        /** @description A resolved field, caption, image or link containing visible display values. */
+        DisplayBlock: {
+            /**
+             * @description Arrangement of the cards in this feed.
+             * @enum {string}
+             */
+            card_style?: "grid" | "compact";
+            /** @description Public key of the resolved field. */
+            field_key?: string;
+            /** @description Optional display format for this field. */
+            format?: string;
+            /** @description Component used to display this block. */
+            kind: string;
+            /** @description Caption resolved in the requested language. */
+            label?: string;
+            /**
+             * @description Presentation of a text field or link.
+             * @enum {string}
+             */
+            tone?: "eyebrow" | "lead" | "prose" | "primary" | "secondary";
+            /** @description Relative URL of the permitted target. */
+            url?: string;
+            /** @description Tagged value from the current public projection. */
+            value?: {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example string
+                 * @enum {string}
+                 */
+                kind: "string";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example text
+                 * @enum {string}
+                 */
+                kind: "text";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example markdown
+                 * @enum {string}
+                 */
+                kind: "markdown";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example image
+                 * @enum {string}
+                 */
+                kind: "image";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example enum
+                 * @enum {string}
+                 */
+                kind: "enum";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example integer
+                 * @enum {string}
+                 */
+                kind: "integer";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example decimal
+                 * @enum {string}
+                 */
+                kind: "decimal";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example datetime
+                 * @enum {string}
+                 */
+                kind: "datetime";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: string;
+            } | {
+                /**
+                 * @description Registry scalar kind selecting this variant.
+                 * @example boolean
+                 * @enum {string}
+                 */
+                kind: "boolean";
+                /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                value: boolean;
+            };
+        };
         /** @description One structured framework error identifying a failed input location and its rejected value when available. */
         ErrorDetail: {
             /** @description Where the error occurred, e.g. 'body.items[3].tags' or 'path.thing-id' */
@@ -204,6 +843,28 @@ export interface components {
              */
             status: string;
         };
+        /** @description The published homepage introduction and the order of the homepage sections for an active content language. */
+        HomeIntroResponse: {
+            /** @description Published introduction, or null when no introduction is available in this language. */
+            intro: components["schemas"]["PublicHomeIntro"] | null;
+            /**
+             * @description Order of the homepage sections in this language. Events appear first if no order is published.
+             * @enum {string}
+             */
+            section_order: "events_first" | "articles_first";
+        };
+        /** @description The published homepage introduction, section order and visible cards read from the same snapshot. */
+        HomeResponse: {
+            /** @description Published introduction, or null when no introduction is available in this language. */
+            intro: components["schemas"]["PublicHomeIntro"] | null;
+            /**
+             * @description Order of the homepage sections in this language. Events appear first if no order is published.
+             * @enum {string}
+             */
+            section_order: "events_first" | "articles_first";
+            /** @description Available sections in display order. A section may have no visible cards. */
+            sections: components["schemas"]["PublicHomeSection"][];
+        };
         /** @description Published UI language metadata used for catalog selection and text direction. */
         Language: {
             /**
@@ -252,13 +913,96 @@ export interface components {
              */
             native_name: string;
         };
+        /** @description Public attribution for a translation. Anonymous translations omit account details and legacy credits have no profile. */
+        PublicAuthor: {
+            /** @description Previously published editorial credit with no associated public profile. */
+            credit?: string;
+            /** @description Collection-specific author label in the requested content language. */
+            label?: string;
+            /** @description Public login of the draft creator for a named publication. */
+            login?: string;
+            /**
+             * Format: uuid
+             * @description Public profile identifier for a named author.
+             */
+            profile_id?: string;
+        };
+        /** @description A material page resolved in one language from the published presentation and publicly available snapshot. */
+        PublicComposition: {
+            /** @description Localized collection name for navigation to the material list. */
+            collection_name?: string;
+            /** @description True for an explicit published layout, including an intentionally empty one. */
+            configured: boolean;
+            /** @description Published material for this page. Absent when there is no homepage translation. */
+            item?: components["schemas"]["CompositionItem"];
+            /** @description Visible sections in the published reading order. */
+            sections: components["schemas"]["ComposedSection"][];
+        };
+        /** @description Optional editorial display fields read from the current public homepage translation. Older publications may omit every field. */
+        PublicHomeHero: {
+            /** @description Markdown image reference to managed media with alternative text. */
+            cover?: string;
+            /**
+             * Format: date-time
+             * @description Date and time of the localized public field bound to the introduction.
+             */
+            date?: string;
+            /** @description Short line displayed above the title. */
+            eyebrow?: string;
+            /** @description Plain text shown beneath the title. */
+            lead?: string;
+            /** @description Primary link to a registered public collection. */
+            primary?: components["schemas"]["PublicHomeLink"];
+            /** @description Secondary link to a registered public collection. */
+            secondary?: components["schemas"]["PublicHomeLink"];
+        };
+        /** @description The published homepage introduction for the requested content language. */
+        PublicHomeIntro: {
+            /** @description Published Markdown source for safe rendering in the requested language. */
+            body: string;
+            /** @description Whether the installation leaves the cover slot unbound, including the body-image fallback. */
+            disable_cover?: boolean;
+            /** @description Optional editorial introduction fields in the requested language. */
+            hero?: components["schemas"]["PublicHomeHero"];
+            /** @description Published introduction title in the requested language. */
+            title: string;
+        };
+        /** @description One optional editorial link. A complete label and supported destination are required before the response includes the link. */
+        PublicHomeLink: {
+            /** @description Published label in the requested content language. */
+            label: string;
+            /**
+             * @description Destination collection in the same content language.
+             * @enum {string}
+             */
+            section: "articles" | "events";
+        };
+        /** @description An ordered set of currently visible cards on the published homepage. */
+        PublicHomeSection: {
+            /** @description Published cards up to the section limit. Pinned materials appear first in editorial order, followed by the section feed. */
+            items: components["schemas"]["PublicItem"][];
+            /** @description Localized name of a replacement collection, when available. */
+            name?: string;
+            /** @description Public route namespace of the selected collection. */
+            namespace: string;
+            /**
+             * @description Homepage section slot used for presentation and links.
+             * @enum {string}
+             */
+            slot: "events" | "articles";
+        };
         /**
-         * @description A published content snapshot for one exact language and pinned Registry schema. Only public fields and publicly resolvable relations are returned. Detail responses may include their sealed display labels. Optional absent scalar values are omitted from maps, and values never use JSON null.
+         * @description A published content snapshot for one exact language and pinned Registry schema. Only fields marked public by the pinned schema and currently shown by the Registry are returned. Relations also require a publicly resolvable target. Detail responses may include sealed labels for returned fields. Optional absent scalar values are omitted, and values never use JSON null.
          * @example {
          *       "item_id": "11111111-1111-4111-8111-111111111111",
          *       "type_key": "article",
          *       "schema_no": "1",
          *       "publication_id": "22222222-2222-4222-8222-222222222222",
+         *       "published_at": "2026-12-01T10:30:00Z",
+         *       "author": {
+         *         "login": "redakcja",
+         *         "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+         *       },
          *       "language": "pl",
          *       "slug": "welcome-to-stepolonia",
          *       "canonical_url": "/pl/articles/welcome-to-stepolonia",
@@ -288,6 +1032,8 @@ export interface components {
          *     }
          */
         PublicItem: {
+            /** @description Present when the collection shows authors. Anonymous translations have no login or public profile. */
+            author?: components["schemas"]["PublicAuthor"];
             /** @description Relative public website path, including language and route namespace. */
             canonical_url: string;
             /** @description Detail only. Nonblank labels copied from the sealed publication for returned public values and relations in this exact language. */
@@ -331,6 +1077,15 @@ export interface components {
                      * @enum {string}
                      */
                     kind: "markdown";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example image
+                     * @enum {string}
+                     */
+                    kind: "image";
                     /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
                     value: string;
                 } | {
@@ -380,11 +1135,18 @@ export interface components {
                     value: boolean;
                 };
             };
+            /** @description Collection-specific publication date label in this content language. */
+            publication_date_label?: string;
             /**
              * Format: uuid
              * @description UUID of the immutable publication supplying this response.
              */
             publication_id: string;
+            /**
+             * Format: date-time
+             * @description Publication timestamp when the collection exposes it. Older snapshots use the snapshot date.
+             */
+            published_at?: string;
             /** @description Public relations with a published target in this language, ordered by field key. Unavailable targets are omitted. Empty arrays are serialized as []. */
             relations: components["schemas"]["PublicRelation"][];
             /**
@@ -419,6 +1181,15 @@ export interface components {
                      * @enum {string}
                      */
                     kind: "markdown";
+                    /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
+                    value: string;
+                } | {
+                    /**
+                     * @description Registry scalar kind selecting this variant.
+                     * @example image
+                     * @enum {string}
+                     */
+                    kind: "image";
                     /** @description Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset. */
                     value: string;
                 } | {
@@ -481,12 +1252,18 @@ export interface components {
         /**
          * @description An offset-paginated collection of published content. next_offset is null at the end or when the next offset would exceed 10000.
          * @example {
+         *       "publication_date_enabled": false,
          *       "items": [
          *         {
          *           "item_id": "11111111-1111-4111-8111-111111111111",
          *           "type_key": "article",
          *           "schema_no": "1",
          *           "publication_id": "22222222-2222-4222-8222-222222222222",
+         *           "published_at": "2026-12-01T10:30:00Z",
+         *           "author": {
+         *             "login": "redakcja",
+         *             "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+         *           },
          *           "language": "pl",
          *           "slug": "welcome-to-stepolonia",
          *           "canonical_url": "/pl/articles/welcome-to-stepolonia",
@@ -519,13 +1296,15 @@ export interface components {
          *     }
          */
         PublicPage: {
-            /** @description Published items ordered by publication time descending, then item UUID descending. An empty collection is []. */
+            /** @description Published items ordered by the requested publication timestamp direction, then item UUID. An empty collection is []. */
             items: components["schemas"]["PublicItem"][];
             /**
              * Format: int64
              * @description Offset for the next page, or null when no further page is available within the maximum offset of 10000.
              */
             next_offset: number | null;
+            /** @description Whether the collection exposes publication timestamps and supports filtering or sorting by them. */
+            publication_date_enabled: boolean;
         };
         /** @description Public application/problem+json failure. status matches the HTTP status, code is machine-readable, and detail contains a safe generic explanation. All properties are present. */
         PublicProblem: {
@@ -630,6 +1409,8 @@ export interface components {
             requested_language: string;
             /** @description Site settings from the same atomic publication as messages. */
             settings: components["schemas"]["Settings"];
+            /** @description Published appearance. Omitted for the built-in appearance. */
+            theme?: components["schemas"]["ThemeConfiguration"];
             /**
              * Format: uuid
              * @description Opaque UUID of this atomic settings and catalog publication. Supply it as version to detect publication changes.
@@ -675,6 +1456,57 @@ export interface components {
              */
             title: string;
         };
+        /** @description The public layout, light and dark palettes, and image URLs selected by the installation's settings publication. */
+        ThemeConfiguration: {
+            /** @description Colors applied in dark mode or with a dark system preference. */
+            dark: components["schemas"]["ThemePalette"];
+            /** @description Published dark logo URL. Leave empty in theme writes. */
+            dark_logo: string;
+            /** @description Published favicon URL. Leave empty in theme writes. */
+            favicon: string;
+            /**
+             * @description Registered public page layout.
+             * @enum {string}
+             */
+            layout: "classic" | "editorial";
+            /** @description Colors applied in light mode or with a light system preference. */
+            light: components["schemas"]["ThemePalette"];
+            /** @description Published light logo URL. Leave empty in theme writes. */
+            light_logo: string;
+        };
+        /** @description The color roles used to render public text, links, backgrounds and focus in one browser color mode. */
+        ThemePalette: {
+            /**
+             * @description Background color of the public page outside cards and controls.
+             * @example #f5f7f8
+             */
+            background: string;
+            /**
+             * @description Border and separator color.
+             * @example #7f92a7
+             */
+            border: string;
+            /**
+             * @description Link and keyboard focus color.
+             * @example #a30d2b
+             */
+            link: string;
+            /**
+             * @description Secondary text color for descriptions and metadata.
+             * @example #475569
+             */
+            muted: string;
+            /**
+             * @description Card and control background color.
+             * @example #ffffff
+             */
+            surface: string;
+            /**
+             * @description Primary text color on the page and on cards.
+             * @example #0b2545
+             */
+            text: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -684,6 +1516,345 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    getAuthorProfile: {
+        parameters: {
+            query: {
+                /** @description Required content language of the named publications. */
+                language: string;
+                /** @description Maximum publications on this page. */
+                limit?: number;
+                /** @description Number of visible publications to skip. */
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                /** @description Public profile identifier from a named publication. */
+                profile_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Public author login and a page of credited translations. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "login": "redakcja",
+                     *       "items": [
+                     *         {
+                     *           "item_id": "11111111-1111-4111-8111-111111111111",
+                     *           "type_key": "article",
+                     *           "schema_no": "1",
+                     *           "publication_id": "22222222-2222-4222-8222-222222222222",
+                     *           "published_at": "2026-12-01T10:30:00Z",
+                     *           "author": {
+                     *             "login": "redakcja",
+                     *             "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+                     *           },
+                     *           "language": "pl",
+                     *           "slug": "welcome-to-stepolonia",
+                     *           "canonical_url": "/pl/articles/welcome-to-stepolonia",
+                     *           "translations": [
+                     *             {
+                     *               "language": "pl",
+                     *               "slug": "welcome-to-stepolonia",
+                     *               "canonical_url": "/pl/articles/welcome-to-stepolonia"
+                     *             }
+                     *           ],
+                     *           "shared": {},
+                     *           "localized": {
+                     *             "body": {
+                     *               "kind": "markdown",
+                     *               "value": "Historie polskiej społeczności i zapowiedzi **wydarzeń**."
+                     *             },
+                     *             "slug": {
+                     *               "kind": "string",
+                     *               "value": "welcome-to-stepolonia"
+                     *             },
+                     *             "title": {
+                     *               "kind": "string",
+                     *               "value": "Polska społeczność w Kazachstanie"
+                     *             }
+                     *           },
+                     *           "relations": []
+                     *         }
+                     *       ],
+                     *       "next_offset": null
+                     *     }
+                     */
+                    "application/json": components["schemas"]["AuthorProfile"];
+                };
+            };
+            /** @description Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The collection, language or published translation is unavailable. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
+    listCompositions: {
+        parameters: {
+            query: {
+                /** @description Required BCP 47 content language, normalized by the server. No content fallback is performed. */
+                language: string;
+                /** @description Maximum number of items returned. Defaults to 20. */
+                limit?: number;
+                /** @description Number of ordered items to skip. Follow next_offset for subsequent pages. Defaults to zero. */
+                offset?: number;
+                /** @description Inclusive publication timestamp in RFC 3339 with a UTC offset. */
+                published_from?: string;
+                /** @description Exclusive publication timestamp in RFC 3339 with a UTC offset. */
+                published_before?: string;
+                /** @description newest (the default) or oldest. */
+                publication_order?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Public Registry collection key. Unknown or non-public collections return 404. */
+                type_key: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published presentation and permitted content in the exact requested language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CompositionPage"];
+                };
+            };
+            /** @description Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The collection, language or published translation is unavailable. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A database serialization, deadlock or lock conflict interrupted the read. Codes version_conflict and route_conflict. Retry the request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "detail": "The published version has changed.",
+                     *       "code": "version_conflict"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
+    getComposition: {
+        parameters: {
+            query: {
+                /** @description Requested language of the published material and its layout. */
+                language: string;
+                /** @description Material or card presentation to resolve for this publication. */
+                view?: "detail" | "card";
+            };
+            header?: never;
+            path: {
+                /** @description Registry key of the collection that owns the material. */
+                type_key: string;
+                /** @description Current or historical slug of the translated material. */
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published presentation and permitted content in the exact requested language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicComposition"];
+                };
+            };
+            /** @description Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The collection, language or published translation is unavailable. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A database serialization, deadlock or lock conflict interrupted the read. Codes version_conflict and route_conflict. Retry the request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "detail": "The published version has changed.",
+                     *       "code": "version_conflict"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
     getContentImage: {
         parameters: {
             query?: never;
@@ -771,6 +1942,12 @@ export interface operations {
                 limit?: number;
                 /** @description Number of ordered items to skip. Follow next_offset for subsequent pages. Defaults to zero. */
                 offset?: number;
+                /** @description Inclusive publication timestamp in RFC 3339 with a UTC offset. */
+                published_from?: string;
+                /** @description Exclusive publication timestamp in RFC 3339 with a UTC offset. */
+                published_before?: string;
+                /** @description newest (the default) or oldest. */
+                publication_order?: string;
             };
             header?: never;
             path: {
@@ -976,6 +2153,255 @@ export interface operations {
             };
         };
     };
+    getHome: {
+        parameters: {
+            query: {
+                /** @description Required BCP 47 language for the homepage and its cards, with no content fallback. */
+                language: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The introduction and ordered sections in the requested content language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResponse"];
+                };
+            };
+            /** @description Missing, repeated, empty, unsupported or malformed query parameters return code invalid_parameters. A malformed language tag returns code invalid_language. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The requested content language is unknown or disabled. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
+    getHomeIntro: {
+        parameters: {
+            query: {
+                /** @description Required BCP 47 content language, normalized by the server. The introduction uses this exact language. */
+                language: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The introduction and section order in the requested language. Intro is null when absent. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeIntroResponse"];
+                };
+            };
+            /** @description Missing, repeated, empty, unsupported or malformed query parameters return code invalid_parameters. A malformed language tag returns code invalid_language. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The requested content language is unknown or disabled. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
+    getHomeComposition: {
+        parameters: {
+            query: {
+                /** @description Required BCP 47 language for the homepage and its cards, with no content fallback. */
+                language: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Published presentation and permitted content in the exact requested language. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublicComposition"];
+                };
+            };
+            /** @description Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The collection, language or published translation is unavailable. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A database serialization, deadlock or lock conflict interrupted the read. Codes version_conflict and route_conflict. Retry the request. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Conflict",
+                     *       "status": 409,
+                     *       "detail": "The published version has changed.",
+                     *       "code": "version_conflict"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
     listLanguages: {
         parameters: {
             query?: never;
@@ -1104,6 +2530,87 @@ export interface operations {
                      *       "status": 503,
                      *       "detail": "A required dependency is unavailable.",
                      *       "code": "site_configuration_unavailable"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+        };
+    };
+    getSiteBrandImage: {
+        parameters: {
+            query?: {
+                /** @description Optional refresh key from the published image URL. */
+                v?: string;
+            };
+            header?: never;
+            path: {
+                /** @description Image slot from the current site publication. */
+                slot: "light" | "dark" | "favicon";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The current public brand image as static SVG. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /** @example <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><circle cx="10" cy="10" r="8"/></svg> */
+                    "image/svg+xml": string;
+                };
+            };
+            /** @description Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Bad Request",
+                     *       "status": 400,
+                     *       "detail": "The request parameters are invalid.",
+                     *       "code": "invalid_parameters"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description The collection, language or published translation is unavailable. Code content_not_found. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Not Found",
+                     *       "status": 404,
+                     *       "detail": "The requested resource was not found.",
+                     *       "code": "content_not_found"
+                     *     }
+                     */
+                    "application/problem+json": components["schemas"]["PublicProblem"];
+                };
+            };
+            /** @description A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "type": "about:blank",
+                     *       "title": "Service Unavailable",
+                     *       "status": 503,
+                     *       "detail": "A required dependency is unavailable.",
+                     *       "code": "database_unavailable"
                      *     }
                      */
                     "application/problem+json": components["schemas"]["PublicProblem"];

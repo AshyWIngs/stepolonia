@@ -1,0 +1,11 @@
+admin.registry_search_collections
+Find a collection
+Znajdź kolekcję
+Найти коллекцию
+Жинақты табу
+
+admin.registry_no_matches
+No matching collections.
+Brak pasujących kolekcji.
+Подходящих коллекций нет.
+Сәйкес жинақ табылмады.

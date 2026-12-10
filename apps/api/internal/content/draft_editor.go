@@ -27,8 +27,8 @@ func (e *DraftEditor) CreateDraftForType(ctx context.Context, req identity.AuthR
 		return DraftState{}, identity.ErrSecurityUnavailable
 	}
 	var receipt DraftState
-	err := e.auth.WithDraftCreate(ctx, req, typeKey, schemaNo, func(ctx context.Context, tx *sql.Tx, typeID, itemID string) error {
-		version, err := insertEmptyDraft(ctx, tx, typeID, itemID, schemaNo)
+	err := e.auth.WithDraftCreate(ctx, req, typeKey, schemaNo, func(ctx context.Context, tx *sql.Tx, typeID, itemID, authorID string) error {
+		version, err := insertEmptyDraft(ctx, tx, typeID, itemID, schemaNo, authorID)
 		if err != nil {
 			return err
 		}
@@ -200,6 +200,7 @@ func saveAuthorizedDraft(ctx context.Context, tx *sql.Tx, session identity.Sessi
 			writeOnly[field.Key] = true
 		}
 	}
+	patch.actorID = session.UserID()
 	if err := applyDraftPatch(ctx, tx, &state, schema, patch, writeOnly, func(relation Relation) (bool, error) {
 		return canReadRelation(ctx, tx, session, relation)
 	}); err != nil {
@@ -239,6 +240,11 @@ func checkDraftPatchFields(update identity.ContentItemAccess, schema TypeSchema,
 			return identity.ErrPermissionDenied
 		}
 	}
+	for _, list := range patch.RelationLists {
+		if !update.AllowsField(list.FieldID) {
+			return identity.ErrPermissionDenied
+		}
+	}
 	for _, change := range patch.RelationChanges {
 		if !update.AllowsField(change.FieldID) {
 			return identity.ErrPermissionDenied
@@ -252,5 +258,17 @@ func canReadRelation(ctx context.Context, tx *sql.Tx, session identity.Session, 
 	if errors.Is(err, identity.ErrNotFound) {
 		return false, nil
 	}
-	return access.TypeID == relation.TargetTypeID, err
+	if err != nil || access.TypeID != relation.TargetTypeID {
+		return false, err
+	}
+	if relation.Position == 0 {
+		return true, nil
+	}
+	// The selection picker presents the target by its title.
+	var titleID string
+	err = tx.QueryRowContext(ctx, `SELECT field_id::text FROM public.content_fields WHERE type_id=$1 AND key=$2`, access.TypeID, titleFieldKey).Scan(&titleID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	return err == nil && access.AllowsField(titleID), err
 }

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localDate } from '~/utils/formatting'
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { accountPageLimit, hasLaterAccountPage, listAudit } from '~/utils/admin-account'
 import type { AuditEntry } from '~/utils/admin-account'
@@ -39,6 +40,11 @@ const eventLabels = new Map([
   ['content.image_uploaded', 'admin.rich_image_uploaded_audit'],
   ['content.draft_ready', 'admin.permission.content.items.ready'],
   ['content.draft_published', 'admin.content_publish'],
+  ['content.publication_restored', 'admin.content_restore'],
+  ['content.draft_discarded', 'admin.content_discard'],
+  ['content.field_hidden', 'admin.registry_hide_field_on_site'],
+  ['content.field_shown', 'admin.registry_show_field_on_site'],
+  ['content.field_retired', 'admin.registry_retire_field'],
   ['content.draft_unpublished', 'admin.content_unpublish'],
   ['content.draft_schema_adopted', 'admin.content_adopt_schema'],
   ['content.collection_created', 'admin.registry_create'],
@@ -46,6 +52,7 @@ const eventLabels = new Map([
   ['content.collection_enabled', 'admin.registry_enable'],
   ['content.collection_disabled', 'admin.registry_disable'],
   ['settings.published', 'admin.settings_save_changes'],
+  ['settings.draft_saved', 'admin.save_draft'],
   ['settings.languages_changed', 'admin.language_directory'],
   ['security.session_policy_changed', 'admin.session_policy_save'],
   ['security.rate_policy_changed', 'admin.rate_policy_save'],
@@ -71,7 +78,7 @@ async function load(next = 0) {
 }
 
 function date(value: string) {
-  return Intl.DateTimeFormat(props.uiLanguage, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(value))
+  return localDate(value, props.uiLanguage, 'short')
 }
 
 function eventLabel(operation: string) {

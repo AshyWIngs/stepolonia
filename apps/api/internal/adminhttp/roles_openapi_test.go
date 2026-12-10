@@ -29,10 +29,14 @@ func TestPrivateRolesContract(t *testing.T) {
 		t.Fatal("role edit promises cookie mutation")
 	}
 	role := doc.Components.Schemas[roleSchema]
-	allowed := append([]string{"collection_keys", "display_names", "field_keys"}, requiredRoleReadFields...)
+	allowed := slices.Concat(requiredRoleReadFields, []string{
+		"collection_bound", "collection_keys", "collections", "display_names", "field_keys", "generated_collection_role",
+	})
+	slices.Sort(allowed)
 	if !slices.Equal(slices.Sorted(maps.Keys(role.Properties)), allowed) || *role.Properties["grants"].MaxItems != 64 {
 		t.Fatal("safe role projection or policy cap drifted")
 	}
+	assertCollectionRoleContract(t, role)
 	for _, name := range []string{roleSchema, "RoleMembershipOption"} {
 		schema := doc.Components.Schemas[name]
 		labels := schema.Properties["display_names"]
@@ -45,6 +49,14 @@ func TestPrivateRolesContract(t *testing.T) {
 		t.Fatal("role display name command drifted")
 	}
 	assertRoleMetadataContract(t, doc)
+}
+
+func assertCollectionRoleContract(t *testing.T, role *huma.Schema) {
+	t.Helper()
+	if role.Properties["collection_bound"].Type != huma.TypeBoolean || role.Properties["generated_collection_role"].Format != uuidSchema(exampleUUID).Format ||
+		slices.Contains(role.Required, "collection_bound") || slices.Contains(role.Required, "generated_collection_role") {
+		t.Fatal("collection role metadata must be optional and type-safe")
+	}
 }
 
 func assertRoleMetadataContract(t *testing.T, doc privateDocument) {
@@ -63,7 +75,7 @@ func assertRoleMetadataContract(t *testing.T, doc privateDocument) {
 	assertRoleFieldKeySchema(t, role, fieldKeys)
 	for _, operation := range []string{createRoleOperation, editRoleOperation} {
 		properties := doc.Components.Schemas[operation+"Request"].Properties
-		for _, field := range []string{collectionKeys, fieldKeys} {
+		for _, field := range []string{collectionKeys, "collections", fieldKeys} {
 			if _, ok := properties[field]; ok {
 				t.Fatal("read-only metadata present in role write schema", operation, field)
 			}

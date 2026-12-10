@@ -3,15 +3,17 @@ package identity
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 )
 
 type ReadableCollection struct {
-	TypeID      string `json:"type_id"`
-	TypeKey     string `json:"type_key"`
-	DisplayName string `json:"display_name"`
-	IconSVG     string `json:"icon_svg"`
-	SchemaNo    int64  `json:"schema_no,string"`
-	CanCreate   bool   `json:"can_create"`
+	TypeID       string            `json:"type_id"`
+	TypeKey      string            `json:"type_key"`
+	DisplayName  string            `json:"display_name"`
+	DisplayNames map[string]string `json:"display_names"`
+	IconSVG      string            `json:"icon_svg"`
+	SchemaNo     int64             `json:"schema_no,string"`
+	CanCreate    bool              `json:"can_create"`
 }
 
 type ReadableCollectionPage struct {
@@ -38,7 +40,7 @@ func (s *AuthService) ListReadableCollections(ctx context.Context, req AuthReque
 }
 
 func readCollectionPage(ctx context.Context, tx *sql.Tx, userID string, limit, offset int) (ReadableCollectionPage, error) {
-	rows, err := tx.QueryContext(ctx, `SELECT t.id::text, t.key, t.display_name, t.icon_svg, t.current_schema_no, grants.can_create
+	rows, err := tx.QueryContext(ctx, `SELECT t.id::text, t.key, t.display_name, t.display_names, t.icon_svg, t.current_schema_no, grants.can_create
  FROM public.content_types t
  JOIN public.content_schemas s ON s.type_id=t.id AND s.schema_no=t.current_schema_no AND s.sealed
  CROSS JOIN LATERAL (
@@ -62,7 +64,11 @@ func readCollectionPage(ctx context.Context, tx *sql.Tx, userID string, limit, o
 			break
 		}
 		var item ReadableCollection
-		if err := rows.Scan(&item.TypeID, &item.TypeKey, &item.DisplayName, &item.IconSVG, &item.SchemaNo, &item.CanCreate); err != nil {
+		var names []byte
+		if err := rows.Scan(&item.TypeID, &item.TypeKey, &item.DisplayName, &names, &item.IconSVG, &item.SchemaNo, &item.CanCreate); err != nil {
+			return ReadableCollectionPage{}, err
+		}
+		if err := json.Unmarshal(names, &item.DisplayNames); err != nil {
 			return ReadableCollectionPage{}, err
 		}
 		page.Items = append(page.Items, item)

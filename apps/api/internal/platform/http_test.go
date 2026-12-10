@@ -72,7 +72,7 @@ func TestPublishingOpenAPI(t *testing.T) {
 	}
 	registry := spec.Components.Schemas
 	item := registry.SchemaFromRef(detail.Responses["200"].Content["application/json"].Schema.Ref)
-	assertPublicFields(t, registry, item, "canonical_url", "field_labels", "item_id", "language", "localized", "publication_id", "relations", "schema_no", "shared", "slug", "translations", "type_key")
+	assertPublicFields(t, registry, item, "author", "canonical_url", "field_labels", "item_id", "language", "localized", "publication_date_label", "publication_id", "published_at", "relations", "schema_no", "shared", "slug", "translations", "type_key")
 	labels := item.Properties["field_labels"]
 	labelType, ok := labels.AdditionalProperties.(*huma.Schema)
 	if slices.Contains(item.Required, "field_labels") || labels.Type != "object" || !ok || labelType.Type != "string" {
@@ -82,7 +82,7 @@ func TestPublishingOpenAPI(t *testing.T) {
 	if field.Ref != "" {
 		field = registry.SchemaFromRef(field.Ref)
 	}
-	if len(field.OneOf) != 8 || field.Discriminator.PropertyName != "kind" {
+	if len(field.OneOf) != 9 || field.Discriminator.PropertyName != "kind" {
 		t.Fatal("missing discriminated field union")
 	}
 	for _, variant := range field.OneOf {

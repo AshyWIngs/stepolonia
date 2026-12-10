@@ -33,7 +33,7 @@ type Role struct {
 	Version         int64
 	Grants          []RoleGrant
 	DisplayNames    map[string]string
-	bound           bool
+	boundTypeID     string
 }
 
 // RoleGrant is one explicit grant; no field or type wildcard is supported.
@@ -43,21 +43,56 @@ type RoleGrant struct {
 	TargetScope, ObjectCeiling            string
 	MayDelegateContent                    bool
 	DelegateOperations, FieldIDs          []string
-	collectionKey                         string
+	collectionName                        GrantCollectionName
 	fieldKeys                             map[string]string
+}
+
+// GrantCollectionName describes a collection already visible through a policy or grant option.
+type GrantCollectionName struct {
+	Key          string            `json:"type_key"`
+	Name         string            `json:"display_name,omitempty"`
+	Translations map[string]string `json:"display_names,omitempty"`
+}
+
+func (r Role) CollectionNames() map[string]GrantCollectionName {
+	names := make(map[string]GrantCollectionName)
+	for _, grant := range r.Grants {
+		if grant.collectionName.Key != "" {
+			names[grant.TypeID] = grant.collectionName
+		}
+	}
+	return names
+}
+
+// IsCollectionBound reports whether this policy is restricted to one collection.
+func (r Role) IsCollectionBound() bool {
+	return r.boundTypeID != ""
+}
+
+// GeneratedCollectionRole identifies the collection through an already visible grant.
+func (r Role) GeneratedCollectionRole() string {
+	if !r.IsCollectionBound() || r.Name != generatedCollectionRoleName(r.ID) {
+		return ""
+	}
+	for _, grant := range r.Grants {
+		if grant.TypeID == r.boundTypeID && grant.collectionName.Key != "" {
+			return r.boundTypeID
+		}
+	}
+	return ""
 }
 
 // CollectionKeys identifies only the collections referenced by the role's grants.
 func (r Role) CollectionKeys() map[string]string {
 	var keys map[string]string
 	for _, grant := range r.Grants {
-		if grant.collectionKey == "" {
+		if grant.collectionName.Key == "" {
 			continue
 		}
 		if keys == nil {
 			keys = make(map[string]string)
 		}
-		keys[grant.TypeID] = grant.collectionKey
+		keys[grant.TypeID] = grant.collectionName.Key
 	}
 	return keys
 }
@@ -93,6 +128,7 @@ type RolePage struct{ Limit, Offset int }
 type RoleList struct {
 	Items      []Role
 	NextOffset *int
+	Actions    RoleDirectoryActions
 }
 
 func (p RolePage) normalize() (RolePage, error) {
@@ -121,6 +157,10 @@ func (s *AuthService) ListRoles(ctx context.Context, req AuthRequest, page RoleP
 			return err
 		}
 		out, err = queryRolePage(ctx, tx, page)
+		if err != nil {
+			return err
+		}
+		out.Actions, err = roleDirectoryActions(ctx, tx, x.user, out.Items)
 		return err
 	})
 	if err != nil {
@@ -131,13 +171,13 @@ func (s *AuthService) ListRoles(ctx context.Context, req AuthRequest, page RoleP
 
 func queryRolePage(ctx context.Context, tx *sql.Tx, page RolePage) (RoleList, error) {
 	out := RoleList{Items: []Role{}}
-	rows, err := tx.QueryContext(ctx, `SELECT id::text,name,state,version FROM public.roles ORDER BY name,id LIMIT $1 OFFSET $2`, page.Limit+1, page.Offset)
+	rows, err := tx.QueryContext(ctx, `SELECT id::text,name,state,version,COALESCE(self_access_type_id::text,'') FROM public.roles ORDER BY name,id LIMIT $1 OFFSET $2`, page.Limit+1, page.Offset)
 	if err != nil {
 		return out, err
 	}
 	for rows.Next() {
 		var role Role
-		if err = rows.Scan(&role.ID, &role.Name, &role.State, &role.Version); err != nil {
+		if err = rows.Scan(&role.ID, &role.Name, &role.State, &role.Version, &role.boundTypeID); err != nil {
 			_ = rows.Close()
 			return out, err
 		}
@@ -198,7 +238,7 @@ func findRole(ctx context.Context, tx *sql.Tx, id string) (Role, error) {
 	if !validGrantID(id) {
 		return out, ErrValidation
 	}
-	err := tx.QueryRowContext(ctx, `SELECT id::text,name,state,version,self_access_user_id IS NOT NULL FROM public.roles WHERE id=$1`, id).Scan(&out.ID, &out.Name, &out.State, &out.Version, &out.bound)
+	err := tx.QueryRowContext(ctx, `SELECT id::text,name,state,version,COALESCE(self_access_type_id::text,'') FROM public.roles WHERE id=$1`, id).Scan(&out.ID, &out.Name, &out.State, &out.Version, &out.boundTypeID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return out, ErrNotFound
 	}
@@ -326,15 +366,9 @@ func prepareRoleMutation(ctx context.Context, tx *sql.Tx, x Session, id string, 
 		return plan, err
 	}
 	actor := plan.before[x.user].active
-	if !withinEnvelope(actor, plan.policies[plan.role.ID]) {
-		return plan, ErrNotFound
-	}
-	plan.recipients, err = roleRecipients(ctx, tx, id)
+	plan.recipients, err = roleMutationRecipients(ctx, tx, plan.before, actor, plan.policies[plan.role.ID], id, nil)
 	if err != nil {
 		return plan, err
-	}
-	if !recipientsWithinEnvelope(actor, plan.before, plan.recipients) {
-		return plan, ErrNotFound
 	}
 	if version < 1 {
 		return plan, ErrValidation
@@ -345,10 +379,24 @@ func prepareRoleMutation(ctx context.Context, tx *sql.Tx, x Session, id string, 
 	return plan, nil
 }
 
+func roleMutationRecipients(ctx context.Context, tx *sql.Tx, snapshot accessSnapshot, actor, policy []accessGrant, id string, knownRecipients map[string]bool) ([]string, error) {
+	if !withinEnvelope(actor, policy) {
+		return nil, ErrNotFound
+	}
+	recipients, err := roleRecipients(ctx, tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !recipientsWithinEnvelope(actor, snapshot, recipients, knownRecipients) {
+		return nil, ErrNotFound
+	}
+	return recipients, nil
+}
+
 type roleGrantWriter func(context.Context, *sql.Tx, string, []RoleGrant) error
 
 func (s *AuthService) applyRoleEdit(ctx context.Context, tx *sql.Tx, x Session, plan roleMutation, input RoleInput, writeGrants roleGrantWriter) (Role, error) {
-	if plan.role.bound {
+	if plan.role.IsCollectionBound() {
 		return Role{}, ErrPermissionDenied
 	}
 	grants, err := validateRoleInput(ctx, tx, input)
@@ -370,7 +418,7 @@ func (s *AuthService) applyRoleEdit(ctx context.Context, tx *sql.Tx, x Session, 
 	if err != nil {
 		return Role{}, err
 	}
-	if !recipientsWithinEnvelope(plan.before[x.user].active, after, plan.recipients) || !ownAccessDoesNotGrow(plan.before[x.user], after[x.user]) {
+	if !recipientsWithinEnvelope(plan.before[x.user].active, after, plan.recipients, nil) || !ownAccessDoesNotGrow(plan.before[x.user], after[x.user]) {
 		return Role{}, ErrPermissionDenied
 	}
 	if err = s.requireAccessAdmin(ctx, tx, after); err != nil {

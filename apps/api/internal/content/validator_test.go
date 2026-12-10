@@ -59,16 +59,16 @@ func TestSchemaChangesAreAdditiveOptional(t *testing.T) {
 	schema := TypeSchema{Fields: input.Fields}
 	fields := append([]Definition{}, input.Fields...)
 	fields[0].DisplayLabels = []byte(`{"en":{"label":"Changed"}}`)
-	_, semantic, err := revisionFields(schema, fields)
+	_, semantic, err := revisionFields(schema, fields, false)
 	if err != nil || semantic {
 		t.Fatal("display-only change became semantic")
 	}
 	fields = append(fields, Definition{Key: "extra", Kind: kindBoolean, Scope: scopeShared, Visibility: visibilityPublic})
-	if _, semantic, err := revisionFields(schema, fields); err != nil || !semantic {
+	if _, semantic, err := revisionFields(schema, fields, false); err != nil || !semantic {
 		t.Fatal("optional addition rejected")
 	}
 	fields[0].Kind = kindText
-	if _, _, err := revisionFields(schema, fields); err == nil {
+	if _, _, err := revisionFields(schema, fields, false); err == nil {
 		t.Fatal("incompatible field edit accepted")
 	}
 }

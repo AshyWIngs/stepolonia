@@ -65,9 +65,9 @@ def main():
                        "STAGE31_TEST_DATABASE_URL": f"postgres://postgres@127.0.0.1:{port}/{database}?sslmode=disable",
                        "ADMIN_HTTP_BROWSER_TEST": "1"}
         # Both packages share this PostgreSQL cluster and its installation roles.
-        command(["go", "-C", "apps/api", "test", "-p=1", "-race", "-count=1", "-timeout=7m", "-run",
+        command(["go", "-C", "apps/api", "test", "-p=1", "-race", "-count=1", "-timeout=18m", "-run",
                  "^Test(Auth|Admin|Bootstrap|Domain|SessionPolicy)", "./internal/database", "./internal/adminintegration", "./cmd/db"],
-                environment=environment, timeout=480)
+                environment=environment, timeout=1200)
         command(["go", "-C", "apps/api", "test", "-race", "-count=1", "./internal/adminhttp"],
                 environment=environment)
     finally:

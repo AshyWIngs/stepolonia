@@ -124,7 +124,7 @@ func TestAuthRolesDispatchAndSafeProjection(t *testing.T) {
 			t.Fatal("GET consumed CSRF")
 		}
 		if tc.operation == listRolesOperation {
-			if service.page != (identity.RolePage{Limit: 2, Offset: 1}) || len(out) != 2 || out["next_offset"] != nil {
+			if service.page != (identity.RolePage{Limit: 2, Offset: 1}) || len(out) != 3 || out["next_offset"] != nil {
 				t.Fatal("role pagination drifted")
 			}
 			out = out["items"].([]any)[0].(map[string]any)

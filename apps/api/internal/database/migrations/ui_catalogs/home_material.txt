@@ -1,0 +1,95 @@
+admin.registry_portal_home
+Homepage
+Strona główna
+Главная страница
+Басты бет
+
+admin.home_material_collection
+Collection for the homepage material
+Kolekcja materiału strony głównej
+Коллекция материала главной страницы
+Басты бет материалының жинағы
+
+admin.home_material_pick_collection
+Choose a collection
+Wybierz kolekcję
+Выберите коллекцию
+Жинақты таңдаңыз
+
+admin.home_material_pick_item
+Choose a published material
+Wybierz opublikowany materiał
+Выберите опубликованный материал
+Жарияланған материалды таңдаңыз
+
+admin.home_material_heading
+Homepage material
+Materiał strony głównej
+Материал главной
+Басты бет материалы
+
+admin.home_material_published
+Published assignment
+Opublikowane przypisanie
+Сейчас на главной
+Басты бетте қазір
+
+admin.home_material_choice
+Material to show on the homepage
+Materiał do wyświetlenia na stronie głównej
+Какой материал показывать на главной
+Басты бетте көрсетілетін материал
+
+admin.home_material_feeds
+Feeds only
+Tylko kanały
+Только ленты
+Тек жаңалықтар таспалары
+
+admin.home_material_feeds_help
+The portal name and the configured feeds remain visible.
+Nazwa portalu i skonfigurowane kanały pozostaną widoczne.
+Название портала и настроенные ленты останутся на странице.
+Портал атауы мен бапталған таспалар бетте қала береді.
+
+admin.home_material_no_feed
+No feed
+Bez kanału
+Без ленты
+Таспа жоқ
+
+admin.home_material_hidden
+The assigned material is unpublished
+Przypisany materiał jest nieopublikowany
+Назначенный материал снят с публикации
+Тағайындалған материал жарияланбаған
+
+admin.home_material_empty
+Publish a material in the selected collection to choose it here.
+Opublikuj materiał w wybranej kolekcji, aby go tutaj wybrać.
+Опубликуйте материал в выбранной коллекции, чтобы назначить его главной.
+Материалды басты бетке тағайындау үшін оны таңдалған жинақта жариялаңыз.
+
+admin.home_material_no_collection
+In Structure, set up a collection with title and text fields. Then publish a material in that collection.
+W sekcji Struktura skonfiguruj kolekcję z polami tytułu i tekstu. Następnie opublikuj w niej materiał.
+В разделе «Структура» настройте коллекцию с полями заголовка и текста. Затем опубликуйте в ней материал.
+«Құрылым» бөлімінде тақырып пен мәтін өрістері бар жинақ баптаңыз. Содан кейін сол жинақта материал жариялаңыз.
+
+admin.home_material_more
+Load more materials
+Wczytaj więcej materiałów
+Показать ещё материалы
+Басқа материалдарды көрсету
+
+admin.home_material_unavailable
+The chosen material has no published translation with the selected title and body fields. Choose another material or review the bindings.
+Wybrany materiał nie ma opublikowanego tłumaczenia z wybranymi polami tytułu i treści. Wybierz inny materiał lub sprawdź przypisania.
+У выбранного материала нет опубликованного перевода с этими полями заголовка и текста. Выберите другой материал или проверьте привязки.
+Таңдалған материалда осы тақырып пен мәтін өрістері бар жарияланған аударма жоқ. Басқа материал таңдаңыз немесе байланыстарды тексеріңіз.
+
+admin.home_material_missing_translation
+The chosen material cannot be shown in this language with the current bindings. Visitors will see the portal name and feeds.
+Wybrany materiał nie może zostać wyświetlony w tym języku przy bieżących przypisaniach. Odwiedzający zobaczą nazwę portalu i kanały.
+С текущими привязками выбранный материал не отображается на этом языке. Посетители увидят название портала и ленты.
+Ағымдағы байланыстармен таңдалған материал бұл тілде көрсетілмейді. Келушілер портал атауы мен таспаларды көреді.

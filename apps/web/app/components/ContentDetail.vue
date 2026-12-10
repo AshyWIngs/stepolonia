@@ -4,7 +4,7 @@ import { usePublicContent } from '~/composables/usePublicContent'
 import { usePublicUi } from '~/composables/usePublicUi'
 import { contentTitle, contentBody } from '~/utils/content-fields'
 import { markdownDescription } from '~/utils/markdown'
-import { contentPath, contentSeoLinks, contentNamespace, publicError, routeSegment } from '~/utils/public-content'
+import { contentCollectionTitle, contentPath, contentSeoLinks, contentNamespace, publicError, routeSegment } from '~/utils/public-content'
 
 defineOptions({ name: 'PublishedContentDetail' })
 
@@ -12,7 +12,7 @@ const route = useRoute()
 const namespace = contentNamespace(route.params.namespace)
 const language = routeSegment(route.params.lang).toLowerCase()
 const slug = routeSegment(route.params.slug)
-const { publication } = usePublicUi()
+const { publication, t } = usePublicUi()
 const content = usePublicContent()
 const { data, error } = await useAsyncData(`content:${namespace}:${language}:${slug}`, () => content.detail(namespace, language, slug), {
   getCachedData: (key, app) => app.isHydrating ? app.payload.data[key] : undefined,
@@ -35,11 +35,8 @@ useHead(() => {
 
 <template>
   <section v-if="data?.kind === 'content'" :lang="publication?.language.code" :dir="publication?.language.direction">
-    <PublicSiteHeader :namespace="namespace" :languages="data.languages" :current="data.language" :translations="data.item.translations" />
-    <ContentCollectionNav :namespace="namespace" :language="data.language.code" detail />
-    <article :lang="data.item.language" :dir="data.language.direction">
-      <h1>{{ contentTitle(data.item) }}</h1>
-      <ContentFields :item="data.item" />
-    </article>
+    <PublicSiteHeader :namespace="namespace" :collection-name="data.composition.collection_name" :languages="data.languages" :current="data.language" :translations="data.item.translations" detail />
+    <MaterialComposition :composition="data.composition" :language="data.language.code" :dir="data.language.direction" :translate="t" />
+    <p><NuxtLink :to="contentPath(namespace, language)">{{ data.composition.collection_name || t(contentCollectionTitle(namespace)) }}</NuxtLink></p>
   </section>
 </template>

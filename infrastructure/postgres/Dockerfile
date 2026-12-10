@@ -14,9 +14,9 @@ RUN apk upgrade --no-cache \
     && apk add --no-cache \
         bash \
         icu-data-full \
-        'libcrypto3>=3.5.9-r2' \
+        'libcrypto3>=3.5.10-r0' \
         libpq=18.7-r0 \
-        'libssl3>=3.5.9-r2' \
+        'libssl3>=3.5.10-r0' \
         'libxml2>=2.13.9-r5' \
         postgresql18-client=18.7-r0 \
         postgresql18-contrib-jit=18.7-r0 \

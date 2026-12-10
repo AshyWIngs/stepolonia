@@ -15,7 +15,11 @@ import (
 var sources embed.FS
 
 func Provider(db *sql.DB) (*goose.Provider, error) {
-	files, err := withInitialUICatalog(sources)
+	files, err := withUICatalog(sources, initialSettingsMigration, initialCatalogPattern)
+	if err != nil {
+		return nil, err
+	}
+	files, err = withUICatalog(files, "00012_home_assignment.sql", initialCatalogPattern)
 	if err != nil {
 		return nil, err
 	}
@@ -24,41 +28,44 @@ func Provider(db *sql.DB) (*goose.Provider, error) {
 
 const (
 	initialSettingsMigration = "00007_initial_site_settings.sql"
-	initialCatalogMarker     = "<embedded UI catalog>"
+	initialCatalogPattern    = "ui_catalogs/*.txt"
+	uiCatalogMarker          = "<embedded UI catalog>"
 )
 
-func withInitialUICatalog(files fs.FS) (fs.FS, error) {
-	template, err := fs.ReadFile(files, initialSettingsMigration)
+func withUICatalog(files fs.FS, migration, pattern string) (fs.FS, error) {
+	template, err := fs.ReadFile(files, migration)
 	if err != nil {
 		return nil, err
 	}
-	if strings.Count(string(template), initialCatalogMarker) != 1 {
-		return nil, fmt.Errorf("initial settings migration requires one embedded UI catalog marker")
+	sql := string(template)
+	if strings.Count(sql, uiCatalogMarker) != 1 {
+		return nil, fmt.Errorf("%s requires one embedded UI catalog marker", migration)
 	}
 
-	catalog, err := readInitialUICatalog(files)
+	catalog, err := readUICatalog(files, pattern)
 	if err != nil {
 		return nil, err
 	}
-	info, err := fs.Stat(files, initialSettingsMigration)
+	info, err := fs.Stat(files, migration)
 	if err != nil {
 		return nil, err
 	}
-	settings := strings.Replace(string(template), initialCatalogMarker, catalog, 1)
+	sql = strings.Replace(sql, uiCatalogMarker, catalog, 1)
 	return catalogMigrationFS{
-		FS:       files,
-		settings: settings,
-		info:     catalogMigrationInfo{FileInfo: info, size: int64(len(settings))},
+		FS:        files,
+		migration: migration,
+		sql:       sql,
+		info:      catalogMigrationInfo{FileInfo: info, size: int64(len(sql))},
 	}, nil
 }
 
-func readInitialUICatalog(files fs.FS) (string, error) {
-	paths, err := fs.Glob(files, "ui_catalogs/*.txt")
+func readUICatalog(files fs.FS, pattern string) (string, error) {
+	paths, err := fs.Glob(files, pattern)
 	if err != nil {
 		return "", err
 	}
 	if len(paths) == 0 {
-		return "", fmt.Errorf("initial UI catalog files are missing")
+		return "", fmt.Errorf("UI catalog files are missing for %s", pattern)
 	}
 	fragments := make([]string, 0, len(paths))
 	for _, path := range paths {
@@ -68,7 +75,7 @@ func readInitialUICatalog(files fs.FS) (string, error) {
 		}
 		fragment := strings.Trim(string(data), "\n")
 		if strings.TrimSpace(fragment) == "" || hasMigrationDelimiters(fragment) {
-			return "", fmt.Errorf("invalid initial UI catalog file %s", path)
+			return "", fmt.Errorf("invalid UI catalog file %s", path)
 		}
 		fragments = append(fragments, fragment)
 	}
@@ -87,17 +94,18 @@ func hasMigrationDelimiters(fragment string) bool {
 	return false
 }
 
-// Goose parses the seed template with its embedded catalogs as a single SQL migration.
+// Goose parses each template with its embedded catalog as a single SQL migration.
 type catalogMigrationFS struct {
 	fs.FS
-	settings string
-	info     fs.FileInfo
+	migration string
+	sql       string
+	info      fs.FileInfo
 }
 
 func (files catalogMigrationFS) Open(name string) (fs.File, error) {
-	if name == initialSettingsMigration {
+	if name == files.migration {
 		return catalogMigrationFile{
-			Reader: strings.NewReader(files.settings),
+			Reader: strings.NewReader(files.sql),
 			info:   files.info,
 		}, nil
 	}
@@ -119,7 +127,7 @@ type catalogMigrationDir struct {
 func (d catalogMigrationDir) ReadDir(n int) ([]fs.DirEntry, error) {
 	entries, err := d.ReadDirFile.ReadDir(n)
 	for i, entry := range entries {
-		if entry.Name() == initialSettingsMigration {
+		if entry.Name() == d.info.Name() {
 			entries[i] = fs.FileInfoToDirEntry(d.info)
 		}
 	}

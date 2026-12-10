@@ -1,10 +1,13 @@
 <script setup lang="ts">
+import { isManagedImage } from '~/utils/markdown-urls'
+import type { CompositionMaterial } from '~/utils/public-composition'
 import { computed } from 'vue'
 import { usePublicUi } from '~/composables/usePublicUi'
-import { contentFields, formatContentValue, readableContentKey, relationPath, type PublicContent } from '~/utils/content-fields'
+import { contentFields, formatContentValue, readableContentKey, relationPath } from '~/utils/content-fields'
 
-const props = defineProps<{ item: PublicContent }>()
-const { t } = usePublicUi()
+const props = defineProps<{ item: CompositionMaterial, translate?: (key: string) => string, language?: string, draft?: boolean }>()
+const { publication, t: publicMessage } = usePublicUi()
+const t = (key: string) => props.translate?.(key) ?? publicMessage(key)
 const fields = computed(() => contentFields(props.item))
 const labels = computed(() => new Map(Object.entries(props.item.field_labels ?? {})))
 const narratives = computed(() => fields.value.filter(entry => entry.field.kind === 'markdown'))
@@ -20,13 +23,14 @@ const related = computed(() => props.item.relations.flatMap(relation => relation
   <div class="published-fields">
     <div v-for="{ key, field } in narratives" :key="key">
       <h2 v-if="key !== 'body'">{{ labels.get(key) ?? readableContentKey(key) }}</h2>
-      <ContentMarkdown v-if="field.kind === 'markdown'" :source="field.value" />
+      <ContentMarkdown v-if="field.kind === 'markdown'" :source="field.value" :draft="draft" />
     </div>
     <dl v-if="details.length" class="content-details">
       <div v-for="{ key, field } in details" :key="key">
         <dt>{{ labels.get(key) ?? readableContentKey(key) }}</dt>
         <dd :data-field="key">
-          <time v-if="field.kind === 'datetime'" :datetime="field.value">{{ formatContentValue(field, item.language) }}</time>
+          <ContentTime v-if="field.kind === 'datetime'" :datetime="field.value" :language="language ?? publication?.language.code ?? item.language" with-time />
+          <img v-else-if="typeof field.value === 'string' && String(field.kind) === 'image' && isManagedImage(field.value)" :src="field.value" :alt="labels.get(key) ?? ''" loading="lazy">
           <template v-else-if="field.kind === 'boolean'">{{ t(field.value ? 'common.yes' : 'common.no') }}</template>
           <template v-else>{{ formatContentValue(field, item.language) }}</template>
         </dd>
@@ -49,6 +53,8 @@ const related = computed(() => props.item.relations.flatMap(relation => relation
   padding-block: 1rem;
   border-block: 1px solid var(--public-border);
 }
+
+.content-details img { max-inline-size: 100%; height: auto; }
 
 .content-details dt {
   font-weight: 600;

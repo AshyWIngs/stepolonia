@@ -18,6 +18,9 @@ const (
 	shortSVGNamespace  = "http://w3.org"
 	svgWhitespace      = " \t\r\n"
 	svgRootElement     = "svg"
+	svgNamespaceAttr   = "xmlns"
+	svgPathElement     = "path"
+	svgPolylineElement = "polyline"
 	svgPolygonElement  = "polygon"
 	svgPointsAttribute = "points"
 	maxIconCoordinates = 512
@@ -30,8 +33,8 @@ var (
 )
 
 var iconGeometry = map[string]string{
-	"path": "d", "rect": "x y width height rx ry", "circle": "cx cy r", "ellipse": "cx cy rx ry",
-	"line": "x1 y1 x2 y2", svgPolygonElement: svgPointsAttribute, "polyline": svgPointsAttribute,
+	svgPathElement: "d", "rect": "x y width height rx ry", "circle": "cx cy r", "ellipse": "cx cy rx ry",
+	"line": "x1 y1 x2 y2", svgPolygonElement: svgPointsAttribute, svgPolylineElement: svgPointsAttribute,
 }
 
 // Normalize returns a static SVG document containing only bounded shapes.
@@ -116,7 +119,7 @@ func iconElement(element xml.StartElement, root bool) (xml.StartElement, bool) {
 	name := element.Name.Local
 	out := xml.StartElement{Name: xml.Name{Local: name}}
 	if root {
-		out.Attr = append(out.Attr, xml.Attr{Name: xml.Name{Local: "xmlns"}, Value: svgNamespace})
+		out.Attr = append(out.Attr, xml.Attr{Name: xml.Name{Local: svgNamespaceAttr}, Value: svgNamespace})
 	}
 	seen := make(map[string]bool, len(element.Attr))
 	for _, attr := range element.Attr {
@@ -125,7 +128,7 @@ func iconElement(element xml.StartElement, root bool) (xml.StartElement, bool) {
 			return out, false
 		}
 		seen[key] = true
-		if root && key == "xmlns" && supportedSVGNamespace(attr.Value) {
+		if root && key == svgNamespaceAttr && supportedSVGNamespace(attr.Value) {
 			continue
 		}
 		attr.Value = strings.TrimSpace(attr.Value)
@@ -145,9 +148,9 @@ func iconRequiredAttributes(element string, seen map[string]bool) bool {
 	switch element {
 	case svgRootElement:
 		return seen["viewBox"]
-	case "path":
+	case svgPathElement:
 		return seen["d"]
-	case "polyline", svgPolygonElement:
+	case svgPolylineElement, svgPolygonElement:
 		return seen[svgPointsAttribute]
 	case "rect":
 		return seen["width"] && seen["height"]

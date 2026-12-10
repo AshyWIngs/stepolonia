@@ -60,6 +60,11 @@ export async function openSection(page, name) {
   if (await trigger.getAttribute('aria-expanded') !== 'true') await trigger.click()
 }
 
+export async function openObjectActions(scope, name = 'Actions') {
+  const toggle = scope.getByRole('button', { name, exact: true })
+  if (await toggle.getAttribute('aria-expanded') !== 'true') await toggle.click()
+}
+
 export function collectionButton(page, domain, label) {
   return page.locator(`#admin-nav-${domain}`).getByRole('button', { name: label, exact: true })
 }

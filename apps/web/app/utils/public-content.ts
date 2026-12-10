@@ -35,8 +35,15 @@ export function contentType(namespace: ContentNamespace): string {
 export function contentCollectionTitle(namespace: ContentNamespace) {
   return namespace === 'articles' || namespace === 'events' ? namespace : 'collection'
 }
+export function homePath(language: string): string {
+  return `/${encodeURIComponent(language)}`
+}
+export function authorPath(language: string, profileID: string) {
+  return `${homePath(language)}/authors/${encodeURIComponent(profileID)}`
+}
+
 export function contentPath(namespace: ContentNamespace, language: string, slug?: string): string {
-  const path = `/${encodeURIComponent(language)}/${namespace}`
+  const path = `${homePath(language)}/${namespace}`
   return slug === undefined ? path : `${path}/${encodeURIComponent(slug)}`
 }
 export function contentRedirect(location: string | null, namespace: ContentNamespace, language: string, original: string): string {

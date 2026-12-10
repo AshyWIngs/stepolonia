@@ -49,7 +49,7 @@ func adoptAuthorizedSchema(ctx context.Context, tx *sql.Tx, state *DraftState, s
 	if state.SchemaNo == targetSchema {
 		return nil
 	}
-	return databaseError(adoptDraftSchema(ctx, tx, state, targetSchema))
+	return databaseError(adoptDraftSchema(ctx, tx, state, schema))
 }
 
 // UnpublishForType clears the public pointer and resets readiness. It can

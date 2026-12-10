@@ -17,6 +17,11 @@ export async function checkClientTypes(client: ReturnType<typeof createPublicCli
   // @ts-expect-error The public operation accepts no Cookie header.
   void client.getSite({ cookie: { session: 'private' } })
   void client.listLanguages()
+  const home = await client.getHomeIntro({ query: { language: 'pl' } })
+  const intro: { title: string; body: string } | null | undefined = home.data?.intro
+  const emptyHome: NonNullable<typeof home.data> = { intro: null, section_order: 'events_first' }
+  // @ts-expect-error Home intro requires the requested language.
+  void client.getHomeIntro({ query: {} })
   void client.listContent({ path: { type_key: 'article' }, query: { language: 'pl' } })
   void client.listContent({ path: { type_key: 'article' }, query: { language: 'pl', limit: 20, offset: 0 } })
   const detail = await client.getContent({ path: { type_key: 'article', slug: 'article' }, query: { language: 'pl' } })
@@ -28,7 +33,7 @@ export async function checkClientTypes(client: ReturnType<typeof createPublicCli
   void client.listContent({ path: { type_key: 'article' }, query: { language: 'pl', limit: '20' } })
   // @ts-expect-error The article slug is required.
   void client.getContent({ query: { language: 'pl' } })
-  return { article, problem, publication, siteProblem }
+  return { article, emptyHome, intro, problem, publication, siteProblem }
 }
 
 type Redirect = operations['getContent']['responses'][301]

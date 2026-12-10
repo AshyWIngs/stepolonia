@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { get } from 'node:http'
 import process from 'node:process'
 import { chromium } from 'playwright'
-import { assertStablePreferences, chooseTheme, headerGeometry } from './header-preferences.mjs'
+import { assertStablePreferences, headerGeometry } from './header-preferences.mjs'
+import { checkCollectionNavigation, checkPublicationFilterFocus, checkPublicHome } from './public-home.mjs'
 
 const mode = process.argv[2] ?? '--published'
 const endpoint = new URL(process.env.STAGE14_API_URL)
@@ -19,16 +20,19 @@ const seoOrigin = process.env.STAGE23_ORIGIN ?? ''
 // The standalone SDK scenario supports Go HTTP tests without Nuxt.
 if (['--published', '--unavailable', '--restored'].includes(mode)) await import('../../../packages/sdk/tests/live.mjs')
 
-async function documentResponse(path, status, headers) {
-  // Connect to the harness loopback port without following Location.
-  // Request the SSR document explicitly because Nitro also serves JSON errors.
+// Connect to the harness loopback port without following Location.
+async function loopbackResponse(path, headers, requestPort = port, signal = AbortSignal.timeout(15000)) {
   const incoming = await new Promise((resolve, reject) => {
-    // Allow the five-second API timeout and subsequent error page rendering.
-    get({ hostname: '127.0.0.1', port, path, headers: { Accept: 'text/html', ...headers }, signal: AbortSignal.timeout(15000) }, resolve).on('error', reject)
+    get({ hostname: '127.0.0.1', port: requestPort, path, headers, signal }, resolve).on('error', reject)
   })
   const chunks = []
   for await (const chunk of incoming) chunks.push(chunk)
-  const response = new Response(Buffer.concat(chunks), { status: incoming.statusCode, headers: incoming.headers })
+  return new Response(Buffer.concat(chunks), { status: incoming.statusCode, headers: incoming.headers })
+}
+
+async function documentResponse(path, status, headers) {
+  // Request the SSR document explicitly because Nitro also serves JSON errors.
+  const response = await loopbackResponse(path, { Accept: 'text/html', ...headers })
   const html = await response.text()
   assert.equal(response.status, status, `SSR ${path}: ${response.status}, expected ${status}`)
   assert.match(response.headers.get('x-robots-tag') ?? '', /noindex/u)
@@ -51,6 +55,7 @@ function publishedHTML(html) {
 }
 
 async function checkSSR() {
+  await checkPublicHome(loopbackResponse, documentResponse)
   const event = await documentResponse('/fr/events/stage32-event', 200)
   assert.ok(event.html.includes('Stage 3.2 Event'))
   assert.match(event.html, /aria-hidden="true"[^>]+data-current-language="fr"/u)
@@ -98,7 +103,7 @@ async function checkSSR() {
 async function checkBrowser() {
   const browser = await chromium.launch({ headless: true })
   try {
-    const context = await browser.newContext({ locale: 'fr-FR', viewport: { width: 1280, height: 900 } })
+    const context = await browser.newContext({ locale: 'fr-FR', timezoneId: 'Europe/Warsaw', viewport: { width: 1280, height: 900 } })
     await context.addCookies([{ name: 'stage21_private', value: 'browser-private', url: base }])
     const page = await context.newPage()
     const errors = []
@@ -143,71 +148,13 @@ async function checkBrowser() {
     await page.screenshot({ path: 'reports/ssr-preview.png', fullPage: true })
     const discoveryPage = await context.newPage()
     discoveryPage.on('pageerror', error => errors.push(error.message))
-    await checkCollectionNavigation(discoveryPage)
+    await checkCollectionNavigation(discoveryPage, base, currentPath, articleTitle)
+    await checkPublicationFilterFocus(discoveryPage, base)
     assert.deepEqual(errors, [])
   }
   finally {
     await browser.close()
   }
-}
-
-async function checkCollectionNavigation(page) {
-  const navigation = page.getByRole('navigation', { name: 'Fixture ru navigation', exact: true })
-  const events = navigation.getByRole('link', { name: 'Fixture ru events', exact: true })
-  const articles = navigation.getByRole('link', { name: 'Fixture ru articles', exact: true })
-  await page.goto(`${base}/`)
-  await page.waitForURL(`${base}/fr/articles`)
-  assert.equal(await articles.getAttribute('aria-current'), 'page')
-  await checkPublicTheme(page, events)
-  await events.focus()
-  assert.ok(await events.evaluate(link => link === document.activeElement && link.offsetHeight >= 44))
-  await events.press('Enter')
-  await page.waitForURL(`${base}/fr/events`)
-  await page.getByRole('heading', { name: 'Fixture ru events', level: 1, exact: true }).waitFor()
-  assert.equal(await events.getAttribute('aria-current'), 'page')
-  await page.getByRole('link', { name: 'Stage 3.2 Event', exact: true }).click()
-  await page.waitForURL(`${base}/fr/events/stage32-event`)
-  await page.getByRole('heading', { name: 'Stage 3.2 Event', level: 1, exact: true }).waitFor()
-  assert.ok(await page.locator('.site-content-language').getByText('Français', { exact: true }).isVisible())
-  assert.equal(await events.getAttribute('aria-current'), 'location')
-  await articles.click()
-  await page.waitForURL(`${base}/fr/articles`)
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
-  await page.getByRole('link', { name: articleTitle, exact: true }).click()
-  await page.waitForURL(`${base}${currentPath}`)
-  await page.getByRole('heading', { name: articleTitle, level: 1, exact: true }).waitFor()
-  assert.equal(await articles.getAttribute('aria-current'), 'location')
-  assert.equal(await events.getAttribute('href'), '/fr/events')
-  assert.equal(await page.locator('html').getAttribute('data-public-theme'), 'dark')
-}
-
-async function checkPublicTheme(page, events) {
-  await page.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__?.$nuxt?.isHydrating === false)
-  const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  await page.emulateMedia({ colorScheme: 'light' })
-  const light = await background()
-  await page.emulateMedia({ colorScheme: 'dark' })
-  const dark = await background()
-  assert.notEqual(light, dark)
-  const viewports = [[1440, 900], [768, 1024], [390, 844], [320, 844]]
-  const checkLayout = () => viewports.reduce(async (previous, [width, height]) => {
-    await previous
-    await page.setViewportSize({ width, height })
-    await headerGeometry(page)
-    assert.ok(await events.isVisible())
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
-  }, Promise.resolve())
-  await chooseTheme(page, 'light')
-  await page.waitForFunction(() => document.documentElement.dataset.publicTheme === 'light')
-  assert.equal(await background(), light)
-  await checkLayout()
-  await chooseTheme(page, 'dark')
-  await page.waitForFunction(() => document.documentElement.dataset.publicTheme === 'dark')
-  await page.emulateMedia({ colorScheme: 'light' })
-  await page.reload()
-  assert.equal(await page.getByTestId('theme-switcher').locator('summary').getAttribute('data-current-theme'), 'dark')
-  assert.equal(await background(), dark)
-  await checkLayout()
 }
 
 async function safeBrowserArticle(page) {
@@ -226,13 +173,10 @@ async function entryRedirect(origin, headers, language, signal = AbortSignal.tim
   assert.equal(target.protocol, 'http:')
   assert.equal(target.hostname, '127.0.0.1')
   assert.ok(Number.isInteger(entryPort) && entryPort > 0 && entryPort <= 65535)
-  const response = await new Promise((resolve, reject) => {
-    get({ hostname: '127.0.0.1', port: entryPort, path: '/', headers, signal }, resolve).on('error', reject)
-  })
-  response.resume()
-  assert.ok([302, 307].includes(response.statusCode), `Entry redirect: ${response.statusCode}`)
-  assert.equal(new URL(response.headers.location, origin).pathname, `/${language}/articles`)
-  assert.match(response.headers['cache-control'] ?? '', /no-store/u)
+  const response = await loopbackResponse('/', headers, entryPort, signal)
+  assert.ok([302, 307].includes(response.status), `Entry redirect: ${response.status}`)
+  assert.equal(new URL(response.headers.get('location'), origin).pathname, `/${language}`)
+  assert.match(response.headers.get('cache-control') ?? '', /no-store/u)
 }
 
 async function checkLanguageSelection() {
@@ -408,7 +352,7 @@ async function checkLanguageBrowser() {
     const resumed = await browser.newContext({ locale: 'ru-RU', storageState: await context.storageState() })
     const resumedPage = await resumed.newPage()
     await resumedPage.goto(`${base}/`)
-    await resumedPage.waitForURL(`${base}/en/articles`)
+    await resumedPage.waitForURL(`${base}/en`)
     await resumedPage.goto(`${base}${currentPath}`)
     await resumedPage.getByRole('heading', { name: articleTitle, exact: true }).waitFor()
     assert.equal(await resumedPage.locator('html').getAttribute('lang'), 'ru')
@@ -446,18 +390,19 @@ async function checkOtherInstallation() {
     const otherHost = new URL(origin)
     otherHost.hostname = 'localhost'
     await page.goto(otherHost.href)
-    await page.waitForURL(`${otherHost.origin}/pl/articles`)
+    await page.waitForURL(`${otherHost.origin}/pl`)
     assert.equal(await page.locator('html').getAttribute('lang'), 'pl')
     assert.ok(!(await page.content()).includes(articleTitle))
     const navigation = page.getByRole('navigation', { name: 'Fixture pl navigation', exact: true })
-    assert.deepEqual(await navigation.getByRole('link').allTextContents(), ['Fixture pl articles'])
+    assert.equal(await navigation.getByRole('link', { name: 'Fixture pl articles', exact: true }).count(), 1)
+    assert.equal(await navigation.locator('a[href="/pl/events"]').count(), 0)
     assert.equal(await page.getByTestId('language-switcher').locator('a[data-language="fr"]').count(), 0)
     await selectContentLanguage(page, 'pl')
     const saved = await context.cookies()
     assert.equal(saved.find(cookie => cookie.domain === 'localhost')?.value, 'pl')
     assert.equal(saved.find(cookie => cookie.domain === '127.0.0.1')?.value, 'en')
     await page.goto(`${base}/`)
-    await page.waitForURL(`${base}/en/articles`)
+    await page.waitForURL(`${base}/en`)
   }
   finally {
     await browser.close()
@@ -674,8 +619,7 @@ else if (mode === '--config-unavailable') {
   console.log('PASS: invalid language configuration is a safe 503')
 }
 else if (mode === '--unavailable' || mode === '--api-unavailable') {
-  await documentResponse(currentPath, 503)
-  await documentResponse('/fr/articles', 503)
+  await Promise.all([currentPath, '/fr/articles', '/fr'].map(path => documentResponse(path, 503)))
   console.log('PASS: SSR returns safe 503 when the API or database is unavailable')
 }
 else if (mode === '--restored') {

@@ -18,6 +18,9 @@ const props = defineProps<{
   removalIsPublished: boolean
   removalBusy: boolean
   removalBlocked: boolean
+  canSave: boolean
+  dirty: boolean
+  saveDisabled: boolean
   permissionTexts: boolean
   incompleteError?: string
   translate: (key: string) => string
@@ -195,6 +198,23 @@ defineExpose({ showMissing, focusActive, focusRemoval })
 
 <template>
   <div class="catalog-workspace" :class="{ 'catalog-workspace--editing': selected }">
+    <AdminDomainHeader
+      :save-label="canSave && (selected || dirty) ? translate('admin.settings_save_translations') : undefined"
+      :disabled="saveDisabled" :more-label="translate('admin.object_actions')"
+    >
+      <template v-if="dirty" #status><small>{{ translate('admin.draft_unsaved') }}</small></template>
+      <template v-if="(activeLanguage && props.messages && language !== props.referenceLanguage) || disabledCatalogs.length" #other-actions>
+        <button
+          v-if="activeLanguage && props.messages && language !== props.referenceLanguage" type="button" class="admin-danger"
+          :disabled="Boolean(removalTarget)" @click="openRemoval(language, $event)"
+        >
+          {{ translate(hasPublishedCatalog ? 'admin.settings_remove_catalog' : 'admin.remove_catalog') }}
+        </button>
+        <button v-for="code in disabledCatalogs" :key="code" type="button" class="admin-danger" :disabled="Boolean(removalTarget)" @click="openRemoval(code, $event)">
+          {{ translate('admin.settings_remove_catalog') }} ({{ code }})
+        </button>
+      </template>
+    </AdminDomainHeader>
     <div class="catalog-toolbar">
       <div v-if="props.messages" class="catalog-control catalog-search">
         <label for="portal-message-search">{{ translate('admin.settings_search_messages') }}</label>
@@ -215,7 +235,7 @@ defineExpose({ showMissing, focusActive, focusRemoval })
         </select>
       </div>
       <button
-        v-if="props.messages || disabledCatalogs.length" type="button" class="catalog-options-toggle"
+        v-if="props.messages" type="button" class="catalog-options-toggle"
         :aria-expanded="optionsOpen" aria-controls="portal-message-options" @click="optionsOpen = !optionsOpen"
       >
         <AdminIcon name="settings" />
@@ -226,7 +246,7 @@ defineExpose({ showMissing, focusActive, focusRemoval })
       </button>
       <small v-if="!optionsOpen && filteredOptions && props.messages" class="catalog-applied">{{ filteredOptions }}</small>
     </div>
-    <div v-show="optionsOpen && (props.messages || disabledCatalogs.length)" id="portal-message-options" class="catalog-options">
+    <div v-show="optionsOpen && props.messages" id="portal-message-options" class="catalog-options">
       <div v-if="props.messages" class="catalog-control">
         <label for="portal-message-group">{{ translate('admin.settings_message_group') }}</label>
         <select id="portal-message-group" v-model="group" @change="selected = ''">
@@ -238,15 +258,6 @@ defineExpose({ showMissing, focusActive, focusRemoval })
           <input v-model="missingOnly" type="checkbox" @change="selected = ''">
           {{ translate('admin.settings_missing_only') }}
         </label>
-        <button
-          v-if="activeLanguage && props.messages && language !== props.referenceLanguage" type="button"
-          :disabled="Boolean(removalTarget)" @click="openRemoval(language, $event)"
-        >
-          {{ translate(hasPublishedCatalog ? 'admin.settings_remove_catalog' : 'admin.remove_catalog') }}
-        </button>
-        <button v-for="code in disabledCatalogs" :key="code" type="button" :disabled="Boolean(removalTarget)" @click="openRemoval(code, $event)">
-          {{ translate('admin.settings_remove_catalog') }} ({{ code }})
-        </button>
       </div>
     </div>
     <Teleport v-if="removalTarget" to=".admin-shell">
@@ -292,7 +303,6 @@ defineExpose({ showMissing, focusActive, focusRemoval })
       <div v-if="selected" class="catalog-editor">
         <div class="admin-actions catalog-editor-actions">
           <button type="button" class="admin-back" @click="closeEditor">{{ translate('admin.settings_back_to_texts') }}</button>
-          <slot name="publication" :editing="true" />
         </div>
         <h3 :lang="messageLanguage(selected)" dir="auto">{{ messageName(selected) }}</h3>
         <small>{{ duplicateContexts.get(selected) ?? messageContext(selected) }}</small>
@@ -323,7 +333,6 @@ defineExpose({ showMissing, focusActive, focusRemoval })
       <p v-else class="catalog-empty-editor"><AdminIcon name="translations" />{{ translate('admin.settings_select_translation') }}</p>
     </div>
     <template v-if="!selected">
-      <slot name="publication" :editing="false" />
       <slot v-if="!removalTarget" name="feedback" />
     </template>
   </div>

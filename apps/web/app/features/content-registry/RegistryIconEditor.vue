@@ -5,6 +5,7 @@ import AdminIcon from '~/components/AdminIcon.vue'
 import { svgNamespace } from '~/composables/useSvgImagePreview'
 
 defineProps<{
+  changed: boolean
   existing: boolean
   busy: boolean
   saveBlocked: boolean
@@ -16,7 +17,7 @@ defineProps<{
   previewUnavailable: boolean
   translate: (key: string) => string
 }>()
-const emit = defineEmits<{ edited: [], save: [], reload: [] }>()
+const emit = defineEmits<{ edited: [], discard: [], save: [], reload: [] }>()
 const draft = defineModel<string>({ required: true })
 const input = ref<HTMLTextAreaElement>()
 const status = ref<HTMLOutputElement>()
@@ -63,9 +64,12 @@ defineExpose({ focusInput, focusStatus })
       </p>
       <p v-if="failure" role="alert">{{ translate(failure) }}</p>
       <output v-if="saved" ref="status" tabindex="-1">{{ translate('admin.registry_icon_saved') }}</output>
-      <div v-if="draft || conflict" class="admin-actions">
+      <div v-if="draft || changed || conflict" class="admin-actions">
         <button v-if="draft" type="button" :disabled="busy" @click="clear">
           {{ translate('admin.registry_icon_default') }}
+        </button>
+        <button v-if="changed && !conflict" type="button" class="admin-secondary" :disabled="busy" @click="emit('discard'); focusInput()">
+          {{ translate('admin.discard_changes') }}
         </button>
         <button v-if="conflict" type="button" :disabled="busy" @click="emit('reload')">
           {{ translate('admin.settings_scoped_reload') }}

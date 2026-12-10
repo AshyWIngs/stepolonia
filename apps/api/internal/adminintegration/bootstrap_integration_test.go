@@ -294,7 +294,7 @@ func TestBootstrapExactSeedGrantsIntegration(t *testing.T) {
 		count++
 	}
 	requireNoError(t, rows.Err())
-	if count != 36 {
+	if count != 37 {
 		t.Fatalf("seed grant count=%d", count)
 	}
 	for role, ops := range expected {
@@ -303,7 +303,7 @@ func TestBootstrapExactSeedGrantsIntegration(t *testing.T) {
 		}
 	}
 	var authority bool
-	requireNoError(t, db.QueryRow(`SELECT target_scope='installation' AND object_ceiling='any' AND may_delegate_content AND can_delegate AND cardinality(delegate_operations)=7 AND delegate_operations @> ARRAY['content.items.create','content.items.read','content.items.update','content.items.ready','content.items.publish','content.items.unpublish','content.items.assign']::text[] FROM public.role_grants WHERE operation='content.permissions.delegate'`).Scan(&authority))
+	requireNoError(t, db.QueryRow(`SELECT target_scope='installation' AND object_ceiling='any' AND may_delegate_content AND can_delegate AND cardinality(delegate_operations)=8 AND delegate_operations @> ARRAY['content.items.create','content.items.read','content.items.update','content.items.ready','content.items.publish','content.items.unpublish','content.items.assign','content.items.discard_draft']::text[] FROM public.role_grants WHERE operation='content.permissions.delegate'`).Scan(&authority))
 	if !authority {
 		t.Fatal("delegation authority incomplete")
 	}
@@ -351,7 +351,7 @@ func expectedBootstrapGrants() map[string]map[string]string {
 	expected := map[string]map[string]string{
 		"Author":     {bootstrapOpCreate: "type", bootstrapOpRead: bootstrapAssigned, bootstrapOpUpdate: bootstrapAssigned, bootstrapOpReady: bootstrapAssigned},
 		"Editor":     {bootstrapOpRead: bootstrapAny, bootstrapOpUpdate: bootstrapAny, bootstrapOpReady: bootstrapAny, bootstrapOpPublish: bootstrapAny, "content.items.unpublish": bootstrapAny},
-		"Site Admin": {bootstrapOpCreate: "type", bootstrapOpRead: bootstrapAny, bootstrapOpUpdate: bootstrapAny, bootstrapOpReady: bootstrapAny, bootstrapOpPublish: bootstrapAny, "content.items.unpublish": bootstrapAny, "content.items.assign": bootstrapAny},
+		"Site Admin": {bootstrapOpCreate: "type", bootstrapOpRead: bootstrapAny, bootstrapOpUpdate: bootstrapAny, bootstrapOpReady: bootstrapAny, bootstrapOpPublish: bootstrapAny, "content.items.unpublish": bootstrapAny, "content.items.assign": bootstrapAny, "content.items.discard_draft": bootstrapAny},
 	}
 	installation := []string{"content_types.manage", "content_types.initialize_access", "content.permissions.delegate", "users.create", "users.read", "users.activate", "users.disable", "roles.create", "roles.read", "roles.edit", "roles.assign", "roles.disable", "roles.enable", "roles.archive", "roles.restore", "roles.delete", "sessions.revoke_any", "audit.read", "settings.manage", "security_policy.manage"}
 	for _, op := range installation {
