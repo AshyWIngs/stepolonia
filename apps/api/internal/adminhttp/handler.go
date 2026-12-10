@@ -203,7 +203,11 @@ func (h *handler) serveOperation(w http.ResponseWriter, r *http.Request, rt rout
 func (h *handler) serveContentOperation(w http.ResponseWriter, r *http.Request, rt route, target routeTarget, ip string) bool {
 	path := target.path
 	if path == portalHomePath {
-		h.servePortalHome(w, r, ip)
+		if rt.operationID == changeHomeOperation {
+			h.changeHomeAssignment(w, r, rt, ip)
+		} else {
+			h.servePortalHome(w, r, ip)
+		}
 		return true
 	}
 	if path == portalHomeCandidatesPath {

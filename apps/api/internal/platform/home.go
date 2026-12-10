@@ -46,6 +46,7 @@ func registerHome(api huma.API, reader *content.PublicReader, logger *slog.Logge
 }
 
 func homeResponses(api huma.API) map[string]*huma.Response {
+	const articlesSection = "articles"
 	responses := homeProblemResponses(api)
 	responses["200"] = &huma.Response{
 		Description: "The introduction and ordered sections in the requested content language.",
@@ -58,14 +59,14 @@ func homeResponses(api huma.API) map[string]*huma.Response {
 							PublicHome: content.PublicHome{SectionOrder: content.HomeArticlesFirst, Intro: &content.PublicHomeIntro{
 								Title: "Polskie historie", Body: "Poznaj historie polskich rodzin.",
 							}},
-							Sections: []content.PublicHomeSection{{Namespace: "articles", Items: []content.PublicItem{apiexamples.Article()}}},
+							Sections: []content.PublicHomeSection{{Namespace: articlesSection, Slot: articlesSection, Items: []content.PublicItem{apiexamples.Article()}}},
 						},
 					},
 					emptyExampleName: {
 						Summary: "An active language with an empty section",
 						Value: homeResponse{
 							PublicHome: content.PublicHome{SectionOrder: content.HomeEventsFirst},
-							Sections:   []content.PublicHomeSection{{Namespace: "articles", Items: []content.PublicItem{}}},
+							Sections:   []content.PublicHomeSection{{Namespace: articlesSection, Slot: articlesSection, Items: []content.PublicItem{}}},
 						},
 					},
 				},

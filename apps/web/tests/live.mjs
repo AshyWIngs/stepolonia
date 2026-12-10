@@ -2,8 +2,8 @@ import assert from 'node:assert/strict'
 import { get } from 'node:http'
 import process from 'node:process'
 import { chromium } from 'playwright'
-import { assertStablePreferences, chooseTheme, headerGeometry } from './header-preferences.mjs'
-import { checkPublicationFilterFocus, checkPublicHome } from './public-home.mjs'
+import { assertStablePreferences, headerGeometry } from './header-preferences.mjs'
+import { checkCollectionNavigation, checkPublicationFilterFocus, checkPublicHome } from './public-home.mjs'
 
 const mode = process.argv[2] ?? '--published'
 const endpoint = new URL(process.env.STAGE14_API_URL)
@@ -148,79 +148,13 @@ async function checkBrowser() {
     await page.screenshot({ path: 'reports/ssr-preview.png', fullPage: true })
     const discoveryPage = await context.newPage()
     discoveryPage.on('pageerror', error => errors.push(error.message))
-    await checkCollectionNavigation(discoveryPage)
+    await checkCollectionNavigation(discoveryPage, base, currentPath, articleTitle)
     await checkPublicationFilterFocus(discoveryPage, base)
     assert.deepEqual(errors, [])
   }
   finally {
     await browser.close()
   }
-}
-
-async function checkCollectionNavigation(page) {
-  const navigation = page.getByRole('navigation', { name: 'Fixture ru navigation', exact: true })
-  const events = navigation.getByRole('link', { name: 'Fixture ru events', exact: true })
-  const articles = navigation.getByRole('link', { name: 'Fixture ru articles', exact: true })
-  await page.goto(`${base}/`)
-  await page.waitForURL(`${base}/fr`)
-  assert.equal(await navigation.locator('a[href="/fr"]').getAttribute('aria-current'), 'page')
-  assert.ok(await page.getByRole('link', { name: 'Stage 3.2 Event', exact: true }).isVisible())
-  await checkPublicTheme(page, events)
-  await events.focus()
-  assert.ok(await events.evaluate(link => link === document.activeElement && link.offsetHeight >= 44))
-  await events.press('Enter')
-  await page.waitForURL(`${base}/fr/events`)
-  await page.getByRole('heading', { name: 'Fixture ru events', level: 1, exact: true }).waitFor()
-  assert.equal(await events.getAttribute('aria-current'), 'page')
-  await page.getByRole('link', { name: 'Stage 3.2 Event', exact: true }).press('Enter')
-  await page.waitForURL(`${base}/fr/events/stage32-event`)
-  await page.getByRole('heading', { name: 'Stage 3.2 Event', level: 1, exact: true }).and(page.locator(':focus')).waitFor()
-  assert.ok(await page.locator('.site-content-language').getByText('Français', { exact: true }).isVisible())
-  assert.equal(await events.getAttribute('aria-current'), 'location')
-  const interrupted = page.waitForEvent('requestfailed', request => new URL(request.url()).pathname === '/api/v1/content/event')
-  await page.route(/\/api\/v1\/content\/event\?/u, route => route.abort(), { times: 1 })
-  await articles.click()
-  await page.waitForURL(`${base}/fr/articles`)
-  await interrupted
-  await articles.and(page.locator('[aria-current="page"]')).waitFor()
-  assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
-  await page.getByRole('link', { name: articleTitle, exact: true }).click()
-  await page.waitForURL(`${base}${currentPath}`)
-  await page.getByRole('heading', { name: articleTitle, level: 1, exact: true }).waitFor()
-  assert.equal(await articles.getAttribute('aria-current'), 'location')
-  assert.equal(await events.getAttribute('href'), '/fr/events')
-  assert.equal(await page.locator('html').getAttribute('data-public-theme'), 'dark')
-  await navigation.locator('a[href="/fr"]').click()
-  await page.waitForURL(`${base}/fr`)
-}
-
-async function checkPublicTheme(page, events) {
-  await page.waitForFunction(() => document.querySelector('#__nuxt')?.__vue_app__?.$nuxt?.isHydrating === false)
-  const background = () => page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)
-  await page.emulateMedia({ colorScheme: 'light' })
-  const light = await background()
-  await page.emulateMedia({ colorScheme: 'dark' })
-  const dark = await background()
-  assert.notEqual(light, dark)
-  const viewports = [[1440, 900], [768, 1024], [390, 844], [320, 844]]
-  const checkLayout = () => viewports.reduce(async (previous, [width, height]) => {
-    await previous
-    await page.setViewportSize({ width, height })
-    await headerGeometry(page)
-    assert.ok(await events.isVisible())
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
-  }, Promise.resolve())
-  await chooseTheme(page, 'light')
-  await page.waitForFunction(() => document.documentElement.dataset.publicTheme === 'light')
-  assert.equal(await background(), light)
-  await checkLayout()
-  await chooseTheme(page, 'dark')
-  await page.waitForFunction(() => document.documentElement.dataset.publicTheme === 'dark')
-  await page.emulateMedia({ colorScheme: 'light' })
-  await page.reload()
-  assert.equal(await page.getByTestId('theme-switcher').locator('summary').getAttribute('data-current-theme'), 'dark')
-  assert.equal(await background(), dark)
-  await checkLayout()
 }
 
 async function safeBrowserArticle(page) {

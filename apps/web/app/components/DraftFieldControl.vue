@@ -1,19 +1,19 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { EditorField, Scalar } from '~/utils/admin-content'
+import type { EditorField, DraftFieldValue } from '~/utils/admin-content'
 
 const props = defineProps<{
   field: EditorField
   label: string
   help?: string
-  value?: Scalar
+  value?: DraftFieldValue
   relationLanguage?: string
   locked?: boolean
   uploadImage?: (file: File, signal: AbortSignal) => Promise<string>
   invalid: boolean
   translate: (key: string) => string
 }>()
-const emit = defineEmits<{ change: [value: Scalar | undefined], 'clear-relation': [] }>()
+const emit = defineEmits<{ change: [value: DraftFieldValue | undefined], 'clear-relation': [] }>()
 const id = computed(() => `material-field-${props.field.field_id}`)
 const describedBy = computed(() => [
   props.help && `${id.value}-help`,
@@ -43,8 +43,14 @@ function change(event: Event) {
     </label>
     <span v-if="help" :id="`${id}-help`">{{ help }}</span>
     <span v-if="invalid" :id="`${id}-error`" class="field-error">{{ translate('admin.content_required') }}</span>
+    <DraftImageField
+      v-if="field.kind === 'image'" :id="id" :label="label" :value="String(value ?? '')" :disabled="!field.editable || locked"
+      :upload="uploadImage" :translate="translate" :described-by="describedBy" @change="emit('change', $event)" />
+    <DraftOrderedRelations
+      v-else-if="field.kind === 'relations'" :id="id" :described-by="describedBy" :editable="field.editable && !locked" :target="field.relation_target"
+      :value="Array.isArray(value) ? value : []" :language="relationLanguage" :translate="translate" @change="emit('change', $event)" />
     <DraftRelationControl
-      v-if="field.kind === 'relation'" :id="id" :described-by="describedBy" :editable="field.editable"
+      v-else-if="field.kind === 'relation'" :id="id" :described-by="describedBy" :editable="field.editable"
       :target="field.relation_target" :selected-id="typeof value === 'string' ? value : undefined"
       :language="relationLanguage" :translate="translate"
       @select="emit('change', $event)" @clear="emit('clear-relation')"

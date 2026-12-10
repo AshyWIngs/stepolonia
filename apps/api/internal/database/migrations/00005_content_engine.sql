@@ -4,14 +4,21 @@ CREATE TABLE public.content_items (
     type_id uuid NOT NULL,
     version bigint NOT NULL DEFAULT 1,
     published_id uuid,
+    discarded_at timestamptz,
     author_id uuid CONSTRAINT content_items_author_id_fkey
     REFERENCES public.users (id) ON DELETE RESTRICT,
     CONSTRAINT content_items_type_key UNIQUE (type_id, id),
     CONSTRAINT content_items_type_fkey FOREIGN KEY (
         type_id
     ) REFERENCES public.content_types (id) ON DELETE RESTRICT,
-    CONSTRAINT content_items_version_check CHECK (version > 0)
+    CONSTRAINT content_items_version_check CHECK (version > 0),
+    CONSTRAINT content_items_discarded_check CHECK (
+        discarded_at IS null OR published_id IS null
+    )
 );
+
+COMMENT ON COLUMN public.content_items.discarded_at IS
+'A discarded draft retains its item identity and cannot return to use.';
 
 CREATE TABLE public.content_drafts (
     item_id uuid CONSTRAINT content_drafts_pkey PRIMARY KEY,
@@ -315,9 +322,15 @@ BEGIN
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'content identities cannot be deleted' USING ERRCODE = '23514';
     END IF;
+    IF TG_OP = 'INSERT' AND NEW.discarded_at IS NOT NULL THEN
+        RAISE EXCEPTION 'a new item cannot be discarded' USING ERRCODE = '23514';
+    END IF;
     IF TG_OP <> 'INSERT' THEN
         IF (NEW.id,NEW.type_id) IS DISTINCT FROM (OLD.id,OLD.type_id) THEN
             RAISE EXCEPTION 'item identity is immutable' USING ERRCODE = '23514';
+        END IF;
+        IF OLD.discarded_at IS NOT NULL THEN
+            RAISE EXCEPTION 'discarded items cannot change' USING ERRCODE = '23514';
         END IF;
         -- Version-only commands have no access to publication data.
         IF NEW.published_id IS NOT DISTINCT FROM OLD.published_id THEN
@@ -328,6 +341,18 @@ BEGIN
         IF NOT EXISTS (SELECT 1 FROM public.content_publications p WHERE p.id=NEW.published_id AND p.item_id=NEW.id AND p.sealed) THEN
             RAISE EXCEPTION 'publication pointer requires sealed own revision' USING ERRCODE = '23514';
         END IF;
+    END IF;
+    RETURN NEW;
+END;
+$body$;
+-- +goose StatementEnd
+
+-- +goose StatementBegin
+CREATE FUNCTION public.guard_active_content_item() RETURNS trigger
+LANGUAGE plpgsql SET search_path = pg_catalog AS $body$
+BEGIN
+    IF EXISTS (SELECT 1 FROM public.content_items i WHERE i.id=NEW.item_id AND i.discarded_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'discarded items cannot gain dependents' USING ERRCODE = '23514';
     END IF;
     RETURN NEW;
 END;
@@ -410,6 +435,12 @@ LANGUAGE plpgsql SET search_path = pg_catalog AS $body$
 DECLARE
     definition public.content_field_definitions%ROWTYPE;
 BEGIN
+    IF EXISTS (
+        SELECT 1 FROM public.content_items i
+        WHERE i.id=NEW.target_item_id AND i.discarded_at IS NOT NULL
+    ) THEN
+        RAISE EXCEPTION 'relations cannot target a discarded item' USING ERRCODE = '23514';
+    END IF;
     SELECT * INTO definition FROM public.content_field_definitions
         WHERE type_id=NEW.type_id AND schema_no=NEW.schema_no AND field_id=NEW.field_id;
     IF NOT FOUND OR definition.kind <> 'relation' OR definition.target_type_id IS DISTINCT FROM NEW.target_type_id
@@ -460,6 +491,18 @@ BEFORE INSERT OR UPDATE OR DELETE
 ON public.content_items
 FOR EACH ROW EXECUTE FUNCTION public.guard_content_item_identity();
 
+CREATE TRIGGER content_drafts_active_item
+BEFORE INSERT OR UPDATE OF item_id ON public.content_drafts
+FOR EACH ROW EXECUTE FUNCTION public.guard_active_content_item();
+
+CREATE TRIGGER content_publications_active_item
+BEFORE INSERT ON public.content_publications
+FOR EACH ROW EXECUTE FUNCTION public.guard_active_content_item();
+
+CREATE TRIGGER content_routes_active_item
+BEFORE INSERT ON public.content_routes
+FOR EACH ROW EXECUTE FUNCTION public.guard_active_content_item();
+
 CREATE TRIGGER content_publications_guard
 BEFORE INSERT OR UPDATE OR DELETE
 ON public.content_publications
@@ -509,7 +552,9 @@ FOR EACH ROW EXECUTE FUNCTION public.guard_content_locale_relation();
 CREATE VIEW public.public_content_types WITH (security_barrier = true) AS
 SELECT
     key,
-    route_namespace
+    route_namespace,
+    display_name,
+    display_names
 FROM public.content_types;
 
 CREATE VIEW public.public_content_items WITH (security_barrier = true) AS
@@ -532,6 +577,7 @@ SELECT
             d.type_id = p.type_id AND d.schema_no = p.schema_no
             AND d.scope = 'shared'
             AND d.visibility = 'public'
+            AND NOT f.public_hidden
             AND d.kind <> 'relation'
             AND p.shared_values ? f.key
     ), '{}'::jsonb) AS shared_values,
@@ -545,6 +591,7 @@ SELECT
             d.type_id = p.type_id AND d.schema_no = p.schema_no
             AND d.scope = 'localized'
             AND d.visibility = 'public'
+            AND NOT f.public_hidden
             AND d.kind <> 'relation'
             AND l.scalar_values ? f.key
     ), '{}'::jsonb) AS localized_values,
@@ -556,7 +603,9 @@ SELECT
             ON d.type_id = f.type_id AND d.field_id = f.field_id
         WHERE
             d.type_id = p.type_id AND d.schema_no = p.schema_no
-            AND d.visibility = 'public' AND p.display_metadata ? f.key
+            AND d.visibility = 'public'
+            AND NOT f.public_hidden
+            AND p.display_metadata ? f.key
     ), '{}'::jsonb) AS display_metadata,
     coalesce((
         SELECT
@@ -581,6 +630,7 @@ SELECT
             d.type_id = p.type_id
             AND d.schema_no = p.schema_no
             AND d.visibility = 'public'
+            AND NOT f.public_hidden
     ), '{}'::jsonb) AS field_metadata
 FROM public.content_items AS i
 INNER JOIN public.content_types AS t ON i.type_id = t.id
@@ -708,6 +758,7 @@ INNER JOIN
     ON
         link.type_id = source_field.type_id
         AND link.field_id = source_field.field_id
+        AND NOT source_field.public_hidden
 INNER JOIN
     public.public_content_items AS visible_target
     ON
@@ -878,6 +929,7 @@ GRANT UPDATE (
 GRANT DELETE ON public.content_draft_relations TO sp_publisher;
 
 REVOKE ALL ON FUNCTION public.guard_content_item_identity() FROM public;
+REVOKE ALL ON FUNCTION public.guard_active_content_item() FROM public;
 
 -- +goose StatementBegin
 CREATE FUNCTION public.set_language_availability(
@@ -953,6 +1005,7 @@ DROP TABLE public.content_publications;
 DROP TABLE public.content_draft_locales;
 DROP TABLE public.content_drafts;
 DROP TABLE public.content_items;
+DROP FUNCTION public.guard_active_content_item();
 DROP FUNCTION public.guard_content_locale_relation();
 DROP FUNCTION public.guard_content_relation();
 DROP FUNCTION public.guard_content_route();

@@ -1,37 +1,22 @@
 import { usePublicApi } from './usePublicApi'
 import { usePublicSite } from './usePublicSite'
 import { contentRedirect, contentPath, contentType, contentPageSize, publicError, type ContentNamespace } from '~/utils/public-content'
-import type { HomeSection, HomeSectionName } from '~/utils/portal-home'
+import { feedNavigation } from '~/utils/public-composition'
+import { resolveHomeSections, type HomeSection, type HomeSectionName } from '~/utils/portal-home'
 import type { PublicationFilters } from '~/utils/publication-filters'
 
 export function usePublicContent() {
   const { client, request } = usePublicApi()
-  const { publication } = usePublicSite()
 
-  async function listLanguages() {
-    const defaultLanguage = publication.value?.settings.default_language
-    if (!defaultLanguage) throw publicError(503)
-    const { data, response } = await request(() => client.listLanguages())
-    if (!data) throw publicError(response.status)
-    if (!data.some(item => item.code === defaultLanguage)) throw publicError(503)
-    return data
-  }
-
-  async function language(code: string) {
-    const languages = await listLanguages()
-    const selected = languages.find(item => item.code === code)
-    if (!selected) throw publicError(404)
-    return { selected, languages }
-  }
-
+  const { listLanguages, language } = usePublishedLanguages()
   async function list(namespace: ContentNamespace, code: string, offset: number, filters: PublicationFilters) {
     const { selected, languages } = await language(code)
-    const { data, error, response } = await request(() => client.listContent({ path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: contentPageSize, offset, ...filters } }))
+    const { data, error, response } = await request(() => client.listCompositions({ path: { type_key: contentType(namespace) }, query: { language: selected.code, limit: contentPageSize, offset, ...filters } }))
     if (response.status === 400 && error?.code === 'publication_date_unavailable') {
-      return { staleDateFilters: true, items: [], publicationDateEnabled: false, nextOffset: null, language: selected, languages }
+      return { staleDateFilters: true, configured: false, sections: [], items: [], publicationDateEnabled: false, nextOffset: null, language: selected, languages }
     }
     if (!data) throw publicError(response.status)
-    return { staleDateFilters: false, items: data.items, publicationDateEnabled: data.publication_date_enabled, nextOffset: data.next_offset, language: selected, languages }
+    return { staleDateFilters: false, displayName: data.display_name, configured: data.configured, sections: data.sections, items: data.items, publicationDateEnabled: data.publication_date_enabled, nextOffset: data.next_offset, language: selected, languages }
   }
 
   async function authorProfile(profileID: string, code: string, offset: number) {
@@ -50,16 +35,21 @@ export function usePublicContent() {
       }))
       if (response.status === 404) return null
       if (!data) throw publicError(response.status)
-      return { namespace, items: data.items }
+      return { namespace, slot: namespace, items: data.items }
     }))
     return sections.filter(section => section !== null)
   }
 
   async function home(code: string) {
     const { selected, languages } = await language(code)
-    const { data, response } = await request(() => client.getHome({ query: { language: selected.code } }))
-    if (!data) throw publicError(response.status)
-    return { language: selected, languages, intro: data.intro, sectionOrder: data.section_order, sections: data.sections }
+    const composed = await request(() => client.getHomeComposition({ query: { language: selected.code } }))
+    if (!composed.data) throw publicError(composed.response.status)
+    const page = { language: selected, languages, composition: composed.data }
+    if (composed.data.item) return { ...page, navigation: feedNavigation(composed.data, selected.code), fallback: null }
+    const legacy = await request(() => client.getHome({ query: { language: selected.code } }))
+    if (!legacy.data) throw publicError(legacy.response.status)
+    const sections = resolveHomeSections(legacy.data.sections)
+    return { ...page, navigation: sections, fallback: { sections, order: legacy.data.section_order } }
   }
 
   async function collectionAvailable(namespace: ContentNamespace, language: string) {
@@ -67,6 +57,11 @@ export function usePublicContent() {
       path: { type_key: contentType(namespace) }, query: { language, limit: 1 },
     }))
     return Boolean(data)
+  }
+
+  async function homeOrder(language: string) {
+    const { data } = await request(() => client.getHomeIntro({ query: { language } }))
+    return data?.section_order ?? null
   }
 
   async function detail(namespace: ContentNamespace, code: string, slug: string) {
@@ -81,8 +76,34 @@ export function usePublicContent() {
       return { kind: 'redirect' as const, path: contentRedirect(result.response.headers.get('location'), namespace, selected.code, source) }
     }
     if (!result.data) throw publicError(result.response.status)
-    return { kind: 'content' as const, item: result.data, language: selected, languages }
+    const { data: composition, response } = await request(() => client.getComposition({
+      path: { type_key: contentType(namespace), slug }, query: { language: selected.code, view: 'detail' },
+    }))
+    if (!composition?.item) throw publicError(response.status)
+    return { kind: 'content' as const, item: composition.item, composition, language: selected, languages }
   }
 
-  return { list, detail, authorProfile, home, homeSections, listLanguages, collectionAvailable }
+  return { list, detail, authorProfile, home, homeSections, homeOrder, listLanguages, collectionAvailable }
+}
+
+function usePublishedLanguages() {
+  const { client, request } = usePublicApi()
+  const { publication } = usePublicSite()
+  async function listLanguages() {
+    const defaultLanguage = publication.value?.settings.default_language
+    if (!defaultLanguage) throw publicError(503)
+    const { data, response } = await request(() => client.listLanguages())
+    if (!data) throw publicError(response.status)
+    if (!data.some(item => item.code === defaultLanguage)) throw publicError(503)
+    return data
+  }
+
+  async function language(code: string) {
+    const languages = await listLanguages()
+    const selected = languages.find(item => item.code === code)
+    if (!selected) throw publicError(404)
+    return { selected, languages }
+  }
+
+  return { listLanguages, language }
 }

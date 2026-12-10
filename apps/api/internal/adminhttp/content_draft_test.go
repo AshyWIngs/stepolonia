@@ -30,10 +30,16 @@ type fakeDraftEditor struct {
 	err     error
 }
 
-func (f *fakeDraftEditor) ReadPortalHome(_ context.Context, req identity.AuthRequest) (string, error) {
+func (f *fakeDraftEditor) ChangeHomeAssignment(_ context.Context, req identity.AuthRequest, _ string, assigned bool, version int64) (content.HomeAssignment, error) {
 	f.calls++
 	f.req = req
-	return f.state.ItemID, f.err
+	return content.HomeAssignment{Version: version + 1, Assigned: assigned}, f.err
+}
+
+func (f *fakeDraftEditor) ReadPortalHome(_ context.Context, req identity.AuthRequest) (content.PortalHomeSelection, error) {
+	f.calls++
+	f.req = req
+	return content.PortalHomeSelection{ItemID: f.state.ItemID, CollectionKey: draftTestTypeKey}, f.err
 }
 
 func (f *fakeDraftEditor) ReadPortalHomeCandidates(_ context.Context, req identity.AuthRequest, section, language string, _ identity.DraftListQuery) (identity.PublishedCandidatePage, error) {
@@ -50,6 +56,15 @@ func (f *fakeDraftEditor) AdoptSchemaForType(_ context.Context, req identity.Aut
 
 func (f *fakeDraftEditor) UnpublishForType(ctx context.Context, req identity.AuthRequest, key, id string, version, schema int64) (content.DraftState, error) {
 	return f.AdoptSchemaForType(ctx, req, key, id, version, schema)
+}
+
+func (f *fakeDraftEditor) RestorePublicationForType(ctx context.Context, req identity.AuthRequest, key, id string, version, schema int64) (content.DraftState, error) {
+	return f.AdoptSchemaForType(ctx, req, key, id, version, schema)
+}
+
+func (f *fakeDraftEditor) DiscardDraftForType(ctx context.Context, req identity.AuthRequest, key, id string, version int64) error {
+	_, err := f.AdoptSchemaForType(ctx, req, key, id, version, 0)
+	return err
 }
 
 func (f *fakeDraftEditor) CreateDraftForType(_ context.Context, req identity.AuthRequest, key string, schemaNo int64) (content.DraftState, error) {
@@ -124,7 +139,7 @@ func TestDraftSaveForwardsVerifiedRequestAndReturnsProjection(t *testing.T) {
 func assertDraftProjection(t *testing.T, out map[string]any) {
 	t.Helper()
 	var want map[string]any
-	const example = `{"item_id":%q,"type_id":%q,"schema_no":"1","version":"3","shared":{},"shared_seq":"5","shared_ready_seq":"5","locales":{"en":{"values":{"title":"Changed"},"local_seq":"7","ready":null}},"relations":[]}`
+	const example = `{"item_id":%q,"type_id":%q,"schema_no":"1","version":"3","shared":{},"shared_seq":"5","shared_ready_seq":"5","locales":{"en":{"values":{"title":"Changed"},"local_seq":"7","ready":null}},"relations":[],"relation_lists":[]}`
 	if err := json.Unmarshal(fmt.Appendf(nil, example, exampleUUID, exampleUUID), &want); err != nil {
 		t.Fatal(err)
 	}

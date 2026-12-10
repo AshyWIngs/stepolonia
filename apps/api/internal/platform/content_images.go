@@ -13,6 +13,7 @@ import (
 )
 
 const contentImageRoute = content.ImagePath + "{image_id}"
+const pathParameter = "path"
 
 type draftImageReader interface {
 	ReadDraftImage(*http.Request, string) (content.Image, bool)
@@ -27,7 +28,7 @@ func registerImageContract(api huma.API) {
 	api.OpenAPI().AddOperation(&huma.Operation{
 		OperationID: "getContentImage", Path: contentImageRoute, Method: http.MethodGet, Tags: []string{publishedContentTag},
 		Summary: "Get an inline content image", Description: "Serves PNG or JPEG from a current published public field in an active language. A same-origin administration session with current draft field read permission may preview unpublished images at the same URL. Unavailable or unauthorized images return 404. Responses are never cached.",
-		Parameters: []*huma.Param{{Name: "image_id", In: "path", Required: true, Description: "Identifier from the published inline image URL.", Schema: &huma.Schema{Type: huma.TypeString, Format: "uuid", Examples: []any{"6bd6dbc5-5d4e-4dcb-b1b5-d7377b7e80b9"}}}},
+		Parameters: []*huma.Param{{Name: "image_id", In: pathParameter, Required: true, Description: "Identifier from the published inline image URL.", Schema: &huma.Schema{Type: huma.TypeString, Format: "uuid", Examples: []any{"6bd6dbc5-5d4e-4dcb-b1b5-d7377b7e80b9"}}}},
 		Responses:  responses,
 	})
 }
@@ -35,8 +36,7 @@ func registerImageContract(api huma.API) {
 func registerImageHandler(mux *http.ServeMux, api huma.API, reader *content.PublicReader, logger *slog.Logger, auth http.Handler) {
 	drafts, _ := auth.(draftImageReader)
 	mux.HandleFunc(http.MethodGet+" "+contentImageRoute, func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
+		setSameOriginImageHeaders(w)
 		if r.URL.RawQuery != "" || r.URL.ForceQuery {
 			writeImageProblem(w, api, http.StatusBadRequest, invalidParametersCode)
 			return
@@ -81,4 +81,9 @@ func writeImageProblem(w http.ResponseWriter, api huma.API, status int, code str
 	w.Header().Set(contentTypeHeader, problemJSONMediaType)
 	w.WriteHeader(status)
 	_ = api.Marshal(w, problemJSONMediaType, newProblem(status, code))
+}
+
+func setSameOriginImageHeaders(w http.ResponseWriter) {
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cross-Origin-Resource-Policy", "same-origin")
 }

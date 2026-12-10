@@ -149,10 +149,52 @@ Skróć etykietę do 512 bajtów w UTF-8.
 Атауды UTF-8 пішімінде 512 байтқа дейін қысқартыңыз.
 
 admin.registry_optional_grant_help
-Granting access to a relation also requires permission to read its target collection. Clear this option to save the definition without granting access.
-Nadanie dostępu do relacji wymaga też uprawnienia do odczytu kolekcji docelowej. Odznacz tę opcję, aby zapisać definicję bez nadawania dostępu.
-Чтобы выдать доступ к связи, требуется право чтения целевой коллекции. Снимите флажок, чтобы сохранить определение без выдачи прав.
-Байланысқа рұқсат беру үшін мақсатты жинақты оқу құқығы да қажет. Рұқсат бермей анықтаманы сақтау үшін құсбелгіні алып тастаңыз.
+These permissions apply to your account. A relation also requires permission to read the target collection.
+Te uprawnienia dotyczą Twojego konta. Relacja wymaga również prawa do odczytu kolekcji docelowej.
+Права получит ваша учётная запись. Для поля связи также нужен доступ на чтение целевой коллекции.
+Құқықтар сіздің тіркелгіңізге беріледі. Байланыс өрісі үшін мақсатты жинақты оқу құқығы да керек.
+
+admin.registry_editor_access
+Editor access
+Dostęp redaktorów
+Доступ редакторов
+Редакторлардың қолжетімділігі
+
+admin.registry_field_access_needed
+An administrator must grant access before editors can use new fields. Older drafts may require an update before publishing.
+Administrator musi nadać uprawnienia do nowych pól. Starsze szkice mogą wymagać aktualizacji przed publikacją.
+Чтобы редакторы увидели новые поля, администратор должен выдать права. Перед публикацией старых черновиков может потребоваться обновление полей.
+Редакторлар жаңа өрістерді көруі үшін әкімші құқық беруі керек. Ескі нобайларды жариялау алдында өрістерді жаңарту қажет болуы мүмкін.
+
+admin.registry_collection_access_needed
+An administrator must grant access before this collection appears in Content.
+Administrator musi nadać uprawnienia, aby kolekcja pojawiła się w Materiałach.
+Коллекция появится в «Материалах», когда администратор выдаст права.
+Әкімші құқық бергеннен кейін жинақ «Материалдар» бөлімінде көрінеді.
+
+admin.registry_confirm_without_access
+Save without granting editor access?
+Zapisać bez nadania dostępu redaktorom?
+Сохранить без выдачи прав редакторам?
+Редакторларға құқық бермей сақтау керек пе?
+
+admin.registry_save_structure_only
+Save structure only
+Zapisz tylko strukturę
+Сохранить только структуру
+Тек құрылымды сақтау
+
+admin.registry_saved_without_access
+Structure saved. Editor access still needs to be granted.
+Struktura zapisana. Nadal trzeba nadać dostęp redaktorom.
+Структура сохранена. Права редакторов ещё нужно назначить.
+Құрылым сақталды. Редакторларға құқық әлі берілуі керек.
+
+admin.registry_open_materials
+Open collection materials
+Otwórz materiały kolekcji
+Открыть материалы коллекции
+Жинақ материалдарын ашу
 
 admin.registry_name_controls
 Remove tabs and other control characters from the name.

@@ -85,7 +85,7 @@ func (r *PublicReader) List(ctx context.Context, typeKey, language string, page 
 		return PublicPage{}, err
 	}
 	if page.Limit < 1 || page.Limit > 100 || page.Offset < 0 || page.Offset > 10000 || !page.Publication.Valid() {
-		return PublicPage{}, problem(Validation, "invalid_page")
+		return PublicPage{}, problem(Validation, invalidPageCode)
 	}
 	tx, err := r.begin(ctx)
 	if err != nil {
@@ -99,7 +99,7 @@ func (r *PublicReader) List(ctx context.Context, typeKey, language string, page 
 	if !dateEnabled && page.Publication != (publication.Window{}) {
 		return PublicPage{}, problem(Validation, "publication_date_unavailable")
 	}
-	items, err := listPublishedItems(ctx, tx, typeKey, code, page.Limit+1, page.Offset, page.Publication)
+	items, err := listPublishedItems(ctx, tx, typeKey, code, page, false)
 	if err != nil {
 		return PublicPage{}, err
 	}
@@ -139,7 +139,7 @@ const publicPageCards = ` LIMIT $3 OFFSET $4),
  WHERE i.language_code=$2 AND i.item_id=ANY((SELECT array_agg(item_id) FROM page)::uuid[]))
  SELECT ` + publicItemColumns + ` FROM page m JOIN cards i USING(item_id,publication_id,language_code)`
 
-func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language string, limit, offset int, window publication.Window) ([]PublicItem, error) {
+func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language string, page Page, composition bool) ([]PublicItem, error) {
 	const filteredPage = `WITH page AS MATERIALIZED (SELECT m.* FROM public.public_content_feed m
  WHERE m.type_key=$1 AND m.language_code=$2
  AND ($5::timestamptz IS NULL OR m.published_at >= $5)
@@ -150,11 +150,12 @@ func listPublishedItems(ctx context.Context, tx *sql.Tx, typeKey, language strin
 	const oldestPage = filteredPage + oldestOrder + publicPageCards + oldestOrder
 
 	query := newestPage
-	if window.Sort == publication.Oldest {
+	if page.Publication.Sort == publication.Oldest {
 		query = oldestPage
 	}
-	from, before := window.SQLBounds()
-	return scanPublicItems(tx.QueryContext(ctx, query, typeKey, language, limit, offset, from, before))
+	from, before := page.Publication.SQLBounds()
+	rows, err := tx.QueryContext(ctx, query, typeKey, language, page.Limit+1, page.Offset, from, before)
+	return scanItemRows(rows, err, composition)
 }
 
 func publicCollectionDateEnabled(ctx context.Context, tx *sql.Tx, code, typeKey string) (bool, error) {
@@ -167,13 +168,16 @@ func publicCollectionDateEnabled(ctx context.Context, tx *sql.Tx, code, typeKey 
 	return enabled, databaseError(err)
 }
 func scanPublicItems(rows *sql.Rows, err error) ([]PublicItem, error) {
+	return scanItemRows(rows, err, false)
+}
+func scanItemRows(rows *sql.Rows, err error, composition bool) ([]PublicItem, error) {
 	if err != nil {
 		return nil, databaseError(err)
 	}
 	defer func() { _ = rows.Close() }()
 	items := []PublicItem{}
 	for rows.Next() {
-		item, err := scanPublicItem(rows, nil)
+		item, err := scanItem(rows, nil, composition)
 		if err != nil {
 			return nil, err
 		}
@@ -184,7 +188,7 @@ func scanPublicItems(rows *sql.Rows, err error) ([]PublicItem, error) {
 
 type publicScanner interface{ Scan(...any) error }
 
-func scanPublicItem(row publicScanner, displayMetadata *[]byte) (PublicItem, error) {
+func scanItem(row publicScanner, displayMetadata *[]byte, composition bool) (PublicItem, error) {
 	var item PublicItem
 	var namespace string
 	var schema int64
@@ -211,11 +215,15 @@ func scanPublicItem(row publicScanner, displayMetadata *[]byte) (PublicItem, err
 		item.Author = &author
 	}
 	item.CanonicalURL = publicPath(item.Language, namespace, item.Slug)
-	item.Shared, err = tagPublicValues(shared, metadata, scopeShared, item.TypeKey)
+	filterType := item.TypeKey
+	if composition {
+		filterType = ""
+	}
+	item.Shared, err = tagPublicValues(shared, metadata, scopeShared, filterType)
 	if err != nil {
 		return item, err
 	}
-	item.Localized, err = tagPublicValues(localized, metadata, scopeLocalized, item.TypeKey)
+	item.Localized, err = tagPublicValues(localized, metadata, scopeLocalized, filterType)
 	return item, err
 }
 func tagPublicValues(data, metadata []byte, scope, typeKey string) (map[string]PublicFieldValue, error) {
@@ -248,7 +256,7 @@ func validPublicScalar(kind string, value json.RawMessage) bool {
 	case kindBoolean:
 		var b bool
 		return json.Unmarshal(value, &b) == nil
-	case kindString, kindText, kindMarkdown, kindEnum, kindInteger, kindDecimal, kindDatetime:
+	case kindString, kindText, kindImage, kindMarkdown, kindEnum, kindInteger, kindDecimal, kindDatetime:
 		var s string
 		return json.Unmarshal(value, &s) == nil
 	default:
@@ -269,6 +277,14 @@ func (r *PublicReader) Resolve(ctx context.Context, typeKey, language, slug stri
 		return Resolution{}, err
 	}
 	defer func() { _ = tx.Rollback() }()
+	resolved, err := resolvePublicItem(ctx, tx, typeKey, code, slug, false)
+	if err != nil {
+		return Resolution{}, err
+	}
+	return resolved, databaseError(tx.Commit())
+}
+
+func resolvePublicItem(ctx context.Context, tx *sql.Tx, typeKey, code, slug string, composition bool) (Resolution, error) {
 	// Resolve the canonical route or alias before loading this translation's fields.
 	const resolveRoute = `WITH route AS MATERIALIZED (
  SELECT item_id,publication_id FROM public.public_content_routes
@@ -280,22 +296,19 @@ func (r *PublicReader) Resolve(ctx context.Context, typeKey, language, slug stri
  AND i.language_code=$2`
 	row := tx.QueryRowContext(ctx, resolveRoute, typeKey, code, slug)
 	var displayMetadata []byte
-	item, err := scanPublicItem(row, &displayMetadata)
+	item, err := scanItem(row, &displayMetadata, composition)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return Resolution{}, problem(NotFound, contentNotFoundCode)
 		}
 		return Resolution{}, err
 	}
-	if err = completePublicItem(ctx, tx, &item); err != nil {
+	if err = completeItem(ctx, tx, &item, composition); err != nil {
 		return Resolution{}, err
 	}
 	item.FieldLabels, err = publicFieldLabels(displayMetadata, item)
 	if err != nil {
 		return Resolution{}, err
-	}
-	if err = tx.Commit(); err != nil {
-		return Resolution{}, databaseError(err)
 	}
 	return Resolution{Item: item, Redirect: item.Slug != slug}, nil
 }
@@ -325,6 +338,9 @@ func publicFieldLabels(metadata []byte, item PublicItem) (map[string]string, err
 	return labels, nil
 }
 func completePublicItem(ctx context.Context, tx *sql.Tx, item *PublicItem) error {
+	return completeItem(ctx, tx, item, false)
+}
+func completeItem(ctx context.Context, tx *sql.Tx, item *PublicItem, composition bool) error {
 	item.Translations = []PublicTranslation{}
 	rows, err := tx.QueryContext(ctx, `SELECT language_code,slug,route_namespace FROM public.public_content_items WHERE item_id=$1 AND publication_id=$2 ORDER BY language_code COLLATE "C"`, item.ItemID, item.PublicationID)
 	if err != nil {
@@ -349,15 +365,15 @@ func completePublicItem(ctx context.Context, tx *sql.Tx, item *PublicItem) error
 	if err != nil {
 		return databaseError(err)
 	}
-	return completePublicRelations(ctx, tx, item)
+	return completeRelations(ctx, tx, item, composition)
 }
 
-func completePublicRelations(ctx context.Context, tx *sql.Tx, item *PublicItem) error {
+func completeRelations(ctx context.Context, tx *sql.Tx, item *PublicItem, composition bool) error {
 	item.Relations = []PublicRelation{}
 	const itemRelations = `SELECT field_key,target_item_id,target_route_namespace,target_slug
- FROM public.public_content_relations WHERE publication_id=$1 AND language_code=$2
- ORDER BY field_key COLLATE "C"`
-	rows, err := tx.QueryContext(ctx, itemRelations, item.PublicationID, item.Language)
+ FROM public.public_composition_relations WHERE publication_id=$1 AND language_code=$2 AND ($3 OR position=0)
+ ORDER BY field_key COLLATE "C",position`
+	rows, err := tx.QueryContext(ctx, itemRelations, item.PublicationID, item.Language, composition)
 	if err != nil {
 		return databaseError(err)
 	}
@@ -367,14 +383,14 @@ func completePublicRelations(ctx context.Context, tx *sql.Tx, item *PublicItem) 
 			_ = rows.Close()
 			return databaseError(err)
 		}
-		if item.TypeKey == portalHomeTypeKey && isHomePresentationField(key) {
+		if !composition && item.TypeKey == portalHomeTypeKey && isHomePresentationField(key) {
 			continue
 		}
 		if !registeredNamespace(namespace) {
 			_ = rows.Close()
 			return problem(Unavailable, invalidPublicProjectionCode)
 		}
-		item.Relations = append(item.Relations, PublicRelation{FieldKey: key, Targets: []PublicTarget{{ItemID: id, CanonicalURL: publicPath(item.Language, namespace, slug)}}})
+		item.Relations = appendOrderedTarget(item.Relations, key, PublicTarget{ItemID: id, CanonicalURL: publicPath(item.Language, namespace, slug)})
 	}
 	err = rows.Err()
 	_ = rows.Close()

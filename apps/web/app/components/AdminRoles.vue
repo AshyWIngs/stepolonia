@@ -83,7 +83,6 @@ const namesButton = ref<HTMLButtonElement>()
 const confirmCommand = ref<RoleAction>()
 let confirmationOpener: HTMLButtonElement | undefined
 const namesOpen = ref(false)
-const commandsOpen = ref(false)
 const namesState = ref({ dirty: false, busy: false })
 const controlsLocked = computed(() => busy.value || Boolean(mode.value) || namesOpen.value)
 watch([() => Boolean(mode.value) || namesState.value.dirty, () => busy.value || namesState.value.busy], ([edited, saving]) => {
@@ -143,7 +142,6 @@ async function loadSavedRole(id: string, page = 0) {
 
 async function select(role: AccessRole) {
   selected.value = role
-  commandsOpen.value = false
   mode.value = undefined
   clearConflict()
   confirmCommand.value = undefined
@@ -395,27 +393,21 @@ onMounted(() => { void run(() => load()) })
       <div class="admin-actions access-context">
         <button type="button" class="admin-back" :disabled="controlsLocked || Boolean(confirmCommand)" @click="backToDirectory">{{ translate('admin.roles_back') }}</button>
       </div>
-      <header class="access-detail-header">
-        <h2 id="access-role-title" ref="heading" tabindex="-1"><bdi>{{ displayRole(selected) }}</bdi></h2>
-        <span class="admin-state">{{ translate(`admin.access_state_${selected.state}`) }}</span>
-      </header>
-      <div v-if="policyCommands.length" v-show="!namesOpen" class="role-commands">
-        <div class="admin-actions">
+      <AdminDomainHeader :key="selected.id" :more-label="translate('admin.object_actions')">
+        <template #heading><h2 id="access-role-title" ref="heading" tabindex="-1"><bdi>{{ displayRole(selected) }}</bdi></h2></template>
+        <template #status><span class="admin-state">{{ translate(`admin.access_state_${selected.state}`) }}</span></template>
+        <template v-if="policyCommands.length && !namesOpen" #actions>
           <button v-if="canEdit" type="button" class="access-primary" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('edit')">{{ translate('admin.roles_edit') }}</button>
           <button v-if="actions.includes('enable')" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition('enable', $event)">{{ translate('admin.access_enable') }}</button>
-          <button
-            v-if="hasOtherActions" type="button" class="admin-disclosure-trigger" :aria-expanded="commandsOpen" aria-controls="role-other-commands"
-            :disabled="busy || Boolean(confirmCommand)" @click="commandsOpen = !commandsOpen"
-          >{{ translate('admin.roles_actions') }}</button>
-        </div>
-        <div v-if="hasOtherActions" v-show="commandsOpen" id="role-other-commands" class="admin-actions role-other-commands">
+        </template>
+        <template v-if="hasOtherActions && !namesOpen" #other-actions>
           <button v-if="canEdit" ref="namesButton" type="button" :disabled="busy || Boolean(confirmCommand)" @click="namesOpen = true">{{ translate('admin.role_names_title') }}</button>
           <button v-if="canCopy" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startEdit('copy')">{{ translate('admin.roles_copy') }}</button>
           <template v-for="action in actions" :key="action">
-            <button v-if="action !== 'enable'" type="button" :disabled="busy || Boolean(confirmCommand)" @click="startTransition(action, $event)">{{ translate(`admin.access_${action}`) }}</button>
+            <button v-if="action !== 'enable'" type="button" class="admin-danger" :disabled="busy || Boolean(confirmCommand)" @click="startTransition(action, $event)">{{ translate(`admin.access_${action}`) }}</button>
           </template>
-        </div>
-      </div>
+        </template>
+      </AdminDomainHeader>
       <AdminConfirmationDialog
         v-if="confirmCommand" :title="translate(`admin.access_${confirmCommand}`)" :cancel-label="translate('admin.cancel')"
         :busy="busy" :error="error && translate(error)" @confirm="transition" @cancel="cancelTransition"
@@ -526,9 +518,7 @@ onMounted(() => { void run(() => load()) })
 
 .role-directory h2, .role-summary h3, .role-editor h4 { margin-block: .25rem; }
 .role-directory h2 { font-size: 1.125rem; }
-.role-commands, .role-summary { margin-block: .75rem; }
-.role-commands .admin-actions { align-items: flex-start; }
-.role-other-commands { margin-block-start: .5rem; }
+.role-summary { margin-block: .75rem; }
 .role-summary section + section { margin-block-start: 1rem; }
 .role-summary ul { list-style: none; margin: 0; padding: 0; }
 .role-summary li { border-block-end: 1px solid var(--admin-border); padding-block: .5rem; }

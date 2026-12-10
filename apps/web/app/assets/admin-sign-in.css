@@ -66,6 +66,18 @@
   }
 }
 
+.admin-shell.admin-shell--themed {
+  --admin-bg: var(--theme-background);
+  --admin-card: var(--theme-surface);
+  --admin-text: var(--theme-text);
+  --admin-muted: var(--theme-muted);
+  --admin-border: var(--theme-border);
+  --admin-field-border: var(--theme-muted);
+  --admin-action: var(--theme-link);
+  --admin-action-text: var(--theme-surface);
+  --admin-focus: var(--theme-link);
+}
+
 .admin-header {
   display: grid;
   grid-template-columns: minmax(0, 1fr) max-content;
@@ -92,6 +104,12 @@
 
 .admin-brand small { color: #c7ded3; font-size: .8125rem; }
 
+.admin-shell--themed .admin-header { background: var(--admin-card); color: var(--admin-text); }
+.admin-shell--themed .admin-brand { align-items: center; }
+.admin-shell--themed .admin-brand small { color: var(--admin-muted); }
+.admin-shell--themed .admin-name { min-inline-size: 0; max-inline-size: 100%; }
+.admin-shell--themed .admin-name :deep(img) { inline-size: 9rem; block-size: 2.75rem; object-position: center; }
+
 .admin-preferences {
   position: relative;
   display: grid;
@@ -116,6 +134,12 @@
 .admin-preferences :deep(.header-preference-trigger:hover), .admin-preferences .admin-header-action:hover,
 .admin-preferences .admin-header-action[aria-current="page"] { background: #386251; color: white; }
 .admin-shell .admin-header :deep(:focus-visible) { outline-color: #bfddff; }
+.admin-shell--themed .admin-header :deep(:focus-visible) { outline-color: var(--admin-focus); }
+.admin-shell--themed .admin-preferences :deep(.header-preference-trigger:hover),
+.admin-shell--themed .admin-header-action:is(:hover, [aria-current="page"]) {
+  background: var(--admin-tint);
+  color: var(--admin-action);
+}
 
 .admin-header-action {
   box-sizing: border-box;

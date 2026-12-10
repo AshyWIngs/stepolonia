@@ -13,11 +13,12 @@ const (
 )
 
 type homeCurationFields struct {
-	Mode         Definition
-	Slots        [homeCurationLimit]Definition
-	TargetTypeID string
-	targetKey    string
-	namespace    string
+	Mode            Definition
+	Slots           [homeCurationLimit]Definition
+	TargetTypeID    string
+	targetKey       string
+	namespace       string
+	targetNamespace string
 }
 
 func homeCurationKeys(namespace string) (string, [homeCurationLimit]string, string) {
@@ -45,20 +46,19 @@ func isHomeCurationKey(key string) bool {
 	return false
 }
 
-func homeCurationSection(schema TypeSchema, namespace string) (homeCurationFields, bool) {
-	mode, slots, targetKey := homeCurationKeys(namespace)
-	if schema.Key != portalHomeTypeKey || targetKey == "" {
+func homeCurationSection(schema TypeSchema, source HomeSectionSource) (homeCurationFields, bool) {
+	if source.Collection == "" || len(source.Pins) != homeCurationLimit {
 		return homeCurationFields{}, false
 	}
-	group := homeCurationFields{targetKey: targetKey, namespace: namespace}
+	group := homeCurationFields{targetKey: source.Collection, namespace: source.Slot}
 	for _, field := range schema.Fields {
-		if field.Required || field.Scope != scopeLocalized || field.Visibility != visibilityPublic {
+		if field.Required || field.Scope != scopeLocalized || field.Visibility != visibilityPublic || field.PublicHidden {
 			continue
 		}
-		if field.Key == mode && homeCurationModeDefinition(field) {
+		if field.Key == source.ModeField && homeCurationModeDefinition(field) {
 			group.Mode = field
 		}
-		if index := slices.Index(slots[:], field.Key); index >= 0 && homeCurationSlotDefinition(field) {
+		if index := slices.Index(source.Pins, field.Key); index >= 0 && homeCurationSlotDefinition(field) {
 			group.Slots[index] = field
 		}
 	}
@@ -82,16 +82,6 @@ func homeCurationModeDefinition(field Definition) bool {
 		slices.Contains(config.Codes, homeCurationLatest) && slices.Contains(config.Codes, homeCurationManual)
 }
 
-func (group homeCurationFields) containsSlot(fieldID string) bool {
-	return slices.ContainsFunc(group.Slots[:], func(slot Definition) bool { return slot.ID == fieldID })
-}
-
-func homeCurationRelation(groups []homeCurationFields, relation Relation) bool {
-	return relation.Locale != "" && slices.ContainsFunc(groups, func(group homeCurationFields) bool {
-		return relation.TargetTypeID == group.TargetTypeID && group.containsSlot(relation.FieldID)
-	})
-}
-
 func (group homeCurationFields) allowsFields(allows func(string) bool) bool {
 	if allows == nil || !allows(group.Mode.ID) {
 		return false
@@ -105,29 +95,36 @@ func (group homeCurationFields) allowsFields(allows func(string) bool) bool {
 }
 
 func boundHomeCuration(ctx context.Context, tx *sql.Tx, itemID string, schema TypeSchema) ([]homeCurationFields, bool, error) {
-	if schema.Key != portalHomeTypeKey || !slices.ContainsFunc(schema.Fields, func(field Definition) bool { return isHomeCurationKey(field.Key) }) {
-		return nil, false, nil
+	bound, err := designatedHomeMaterial(ctx, tx, itemID)
+	if err != nil || !bound {
+		return nil, false, err
 	}
-	var bound bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM public.portal_home WHERE item_id=$1)`, itemID).Scan(&bound); err != nil || !bound {
+	layout, err := readHomeLayout(ctx, tx)
+	if err != nil {
 		return nil, false, err
 	}
 	groups := make([]homeCurationFields, 0, 2)
-	for _, namespace := range []string{articlesNamespace, eventsNamespace} {
-		if group, ok := homeCurationSection(schema, namespace); ok {
+	for _, source := range layout.Sections {
+		if group, ok := homeCurationSection(schema, source); ok {
 			groups = append(groups, group)
 		}
 	}
 	valid := groups[:0]
 	for _, group := range groups {
-		var target bool
-		if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM public.content_types WHERE id=$1 AND key=$2)`,
-			group.TargetTypeID, group.targetKey).Scan(&target); err != nil {
+		err := tx.QueryRowContext(ctx, `SELECT route_namespace FROM public.content_types WHERE id=$1 AND key=$2`,
+			group.TargetTypeID, group.targetKey).Scan(&group.targetNamespace)
+		if err != nil && err != sql.ErrNoRows {
 			return nil, false, err
 		}
-		if target {
+		if err == nil {
 			valid = append(valid, group)
 		}
 	}
 	return valid, true, nil
+}
+
+func designatedHomeMaterial(ctx context.Context, tx *sql.Tx, itemID string) (bool, error) {
+	var bound bool
+	err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM public.portal_home WHERE item_id=$1)`, itemID).Scan(&bound)
+	return bound, err
 }

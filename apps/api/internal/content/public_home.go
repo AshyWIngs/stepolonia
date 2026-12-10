@@ -13,7 +13,9 @@ type PublicHomepage struct {
 }
 
 type PublicHomeSection struct {
-	Namespace string       `json:"namespace" enum:"events,articles" doc:"Public route namespace for the section."`
+	Namespace string       `json:"namespace" pattern:"^(articles|events|collection-[a-z][a-z0-9-]*)$" maxLength:"64" doc:"Public route namespace of the selected collection."`
+	Slot      string       `json:"slot" enum:"events,articles" doc:"Homepage section slot used for presentation and links."`
+	Name      string       `json:"name,omitempty" doc:"Localized name of a replacement collection, when available."`
 	Items     []PublicItem `json:"items" nullable:"false" maxItems:"12" doc:"Published cards up to the section limit. Pinned materials appear first in editorial order, followed by the section feed."`
 }
 
@@ -48,11 +50,11 @@ func (r *PublicReader) GetHome(ctx context.Context, language string) (PublicHome
 	return PublicHomepage{PublicHome: home, Sections: sections}, nil
 }
 
-const defaultHomeCardCount = 3
+const maxHomeCardCount = 12
 
 type homeSectionOption struct {
-	typeKey, namespace string
-	cardLimit          int
+	typeKey, namespace, slot, name string
+	cardLimit                      int
 }
 
 func homeSectionOptions(ctx context.Context, tx *sql.Tx, language string, order HomeSectionOrder) ([]homeSectionOption, error) {
@@ -61,11 +63,16 @@ func homeSectionOptions(ctx context.Context, tx *sql.Tx, language string, order 
 		first = articlesNamespace
 	}
 	rows, err := tx.QueryContext(ctx, `
- SELECT t.key,t.route_namespace,coalesce(l.card_limit,$7)
- FROM public.public_content_types t
- LEFT JOIN public.public_home_section_limits l ON l.route_namespace=t.route_namespace AND l.language_code=$6
- WHERE (t.key,t.route_namespace) IN (($1,$2),($3,$4))
- ORDER BY (t.route_namespace=$5) DESC`, articleTypeKey, articlesNamespace, eventTypeKey, eventsNamespace, first, language, defaultHomeCardCount)
+ SELECT t.key,t.route_namespace,section.slot,
+ CASE WHEN t.route_namespace=ANY($3::text[]) THEN ''
+      ELSE coalesce(nullif(t.display_names->>$2,''),nullif(t.display_name,''),t.key) END,
+ coalesce(l.card_limit,section.default_limit)
+ FROM public.public_home_layout layout
+ CROSS JOIN LATERAL jsonb_to_recordset(layout.bindings->'sections')
+  AS section(slot text,collection text,default_limit int)
+ JOIN public.public_content_types t ON t.key=section.collection
+ LEFT JOIN public.public_home_section_limits l ON l.route_namespace=t.route_namespace AND l.language_code=$2
+ ORDER BY (section.slot=$1) DESC`, first, language, []string{articlesNamespace, eventsNamespace})
 	if err != nil {
 		return nil, databaseError(err)
 	}
@@ -73,7 +80,7 @@ func homeSectionOptions(ctx context.Context, tx *sql.Tx, language string, order 
 	options := make([]homeSectionOption, 0, 2)
 	for rows.Next() {
 		var option homeSectionOption
-		if err = rows.Scan(&option.typeKey, &option.namespace, &option.cardLimit); err != nil {
+		if err = rows.Scan(&option.typeKey, &option.namespace, &option.slot, &option.name, &option.cardLimit); err != nil {
 			return nil, databaseError(err)
 		}
 		options = append(options, option)
@@ -97,19 +104,29 @@ func readPublicHomeSections(ctx context.Context, tx *sql.Tx, language string, or
 				return nil, err
 			}
 		}
-		sections = append(sections, PublicHomeSection{Namespace: option.namespace, Items: items})
+		sections = append(sections, PublicHomeSection{Namespace: option.namespace, Slot: option.slot, Name: option.name, Items: items})
 	}
 	return sections, nil
 }
 
 func readHomeSectionItems(ctx context.Context, tx *sql.Tx, language string, option homeSectionOption) ([]PublicItem, error) {
-	var pins string
+	pins, direct, err := readDirectHomePinArray(ctx, tx, option.typeKey, language)
+	if err != nil {
+		return nil, databaseError(err)
+	}
+	if direct {
+		return readHomeCards(ctx, tx, language, option, pins)
+	}
 	// Fetch the bounded pin list once before ranking this section.
-	err := tx.QueryRowContext(ctx, `SELECT coalesce(array_agg(target_item_id ORDER BY card_position)::text, '{}')
+	err = tx.QueryRowContext(ctx, `SELECT coalesce(array_agg(target_item_id ORDER BY card_position)::text, '{}')
  FROM public.public_home_curation WHERE target_type_key=$1 AND language_code=$2 AND target_item_id IS NOT NULL`, option.typeKey, language).Scan(&pins)
 	if err != nil {
 		return nil, databaseError(err)
 	}
+	return readHomeCards(ctx, tx, language, option, pins)
+}
+
+func readHomeCards(ctx context.Context, tx *sql.Tx, language string, option homeSectionOption, pins string) ([]PublicItem, error) {
 	const sectionOrder = " ORDER BY card_position ASC NULLS LAST, m.published_at DESC, m.item_id DESC"
 	const sectionPage = `WITH page AS MATERIALIZED (SELECT m.*,array_position($5::uuid[],m.item_id) AS card_position
  FROM public.public_content_feed m WHERE m.language_code=$2 AND m.type_key=$1` + sectionOrder + publicPageCards + sectionOrder

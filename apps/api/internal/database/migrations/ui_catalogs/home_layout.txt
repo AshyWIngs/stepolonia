@@ -1,0 +1,347 @@
+admin.settings_home_layout
+Homepage
+Strona główna
+Главная страница
+Басты бет
+
+admin.home_layout_intro
+Introduction fields
+Pola wprowadzenia
+Поля первого экрана
+Алғашқы экран өрістері
+
+admin.home_layout_title
+Title
+Tytuł
+Заголовок
+Тақырып
+
+admin.home_layout_body
+Introduction text
+Tekst wprowadzenia
+Текст вступления
+Кіріспе мәтіні
+
+admin.home_layout_eyebrow
+Text above the title
+Tekst nad tytułem
+Текст над заголовком
+Тақырып үстіндегі мәтін
+
+admin.home_layout_lead
+Lead
+Zapowiedź
+Краткое вступление
+Қысқаша кіріспе
+
+admin.home_layout_cover
+Cover field
+Pole okładki
+Поле обложки
+Мұқаба өрісі
+
+admin.home_layout_date
+Date
+Data
+Дата
+Күн
+
+admin.home_layout_primary_label
+Primary link label
+Etykieta głównego odnośnika
+Текст основной ссылки
+Негізгі сілтеме мәтіні
+
+admin.home_layout_primary_section
+Primary link destination field
+Pole celu głównego odnośnika
+Поле назначения основной ссылки
+Негізгі сілтеме мақсатының өрісі
+
+admin.home_layout_secondary_label
+Secondary link label
+Etykieta dodatkowego odnośnika
+Текст дополнительной ссылки
+Қосымша сілтеме мәтіні
+
+admin.home_layout_secondary_section
+Secondary link destination field
+Pole celu dodatkowego odnośnika
+Поле назначения дополнительной ссылки
+Қосымша сілтеме мақсатының өрісі
+
+admin.home_layout_no_field
+No field
+Bez pola
+Без поля
+Өріссіз
+
+admin.home_layout_sections
+Homepage sections
+Sekcje strony głównej
+Разделы главной страницы
+Басты бет бөлімдері
+
+admin.home_layout_order_field
+Section order field
+Pole kolejności sekcji
+Поле порядка разделов
+Бөлімдер ретінің өрісі
+
+admin.home_layout_section_order
+Section order
+Kolejność sekcji
+Порядок разделов
+Бөлімдердің реті
+
+admin.home_layout_order_from_material
+Use the order from the material
+Użyj kolejności z materiału
+Используется порядок из материала
+Материалдағы рет қолданылады
+
+admin.home_layout_current_order
+Keep the current order
+Zachowaj bieżącą kolejność
+Сохранить текущий порядок
+Ағымдағы ретті сақтау
+
+admin.home_layout_events_first
+Events first
+Najpierw wydarzenia
+Сначала события
+Алдымен оқиғалар
+
+admin.home_layout_articles_first
+Articles first
+Najpierw artykuły
+Сначала статьи
+Алдымен мақалалар
+
+admin.home_layout_collection
+Source collection
+Kolekcja źródłowa
+Коллекция-источник
+Дереккөз жинақ
+
+admin.home_layout_default_limit
+Default card count
+Domyślna liczba kart
+Число карточек по умолчанию
+Әдепкі карточкалар саны
+
+admin.home_layout_limit_from_material
+The material currently supplies the number of cards.
+Liczba kart pochodzi obecnie z materiału.
+Сейчас число карточек берётся из материала.
+Карточкалар саны қазір материалдан алынады.
+
+admin.home_layout_use_limit
+Use the count from settings
+Użyj liczby z ustawień
+Применить число из настроек
+Параметрлердегі санды қолдану
+
+admin.home_layout_inherit_limit
+Use the homepage default
+Użyj domyślnej liczby
+Использовать значение главной
+Басты беттің әдепкі мәнін қолдану
+
+admin.home_layout_section_rules
+Card selection rules
+Reguły wyboru kart
+Правила отбора карточек
+Карточкаларды іріктеу ережелері
+
+admin.home_layout_limit_field
+Card count field
+Pole liczby kart
+Поле числа карточек
+Карточкалар санының өрісі
+
+admin.home_layout_mode_field
+Selection mode field
+Pole trybu wyboru
+Поле режима отбора
+Іріктеу режимінің өрісі
+
+admin.home_layout_pin_field
+Pinned item field
+Pole przypiętego materiału
+Поле закреплённого материала
+Бекітілген материал өрісі
+
+admin.home_layout_pins_reset
+Choose pin fields for the new collection. Previous pins remain in the homepage material.
+Wybierz pola przypięć dla nowej kolekcji. Poprzednie przypięcia pozostają w materiale strony głównej.
+Выберите поля закрепления для новой коллекции. Прежние закрепления остаются в материале главной страницы.
+Жаңа жинақтың бекіту өрістерін таңдаңыз. Бұрынғы бекітпелер басты бет материалында сақталады.
+
+admin.home_layout_sources_swapped
+The two collections switched places.
+Kolekcje zamieniły się miejscami.
+Коллекции поменялись местами.
+Екі жинақ орын ауыстырды.
+
+admin.home_layout_preview_language
+Preview language
+Język podglądu
+Язык предпросмотра
+Алдын ала қарау тілі
+
+admin.home_layout_preview_notice
+Preview uses published materials. These bindings are visible to visitors after publication.
+Podgląd korzysta z opublikowanych materiałów. Te powiązania będą widoczne po publikacji.
+В предпросмотре используются опубликованные материалы. Посетители увидят эти привязки после публикации.
+Алдын ала қарау жарияланған материалдарды қолданады. Келушілер бұл байланыстарды жариялаудан кейін көреді.
+
+admin.home_layout_empty_cover
+The cover field is empty in this language. Fill it in the homepage material and publish that translation.
+Pole okładki w tym języku jest puste. Uzupełnij je w materiale strony głównej i opublikuj tłumaczenie.
+Поле обложки пустое на этом языке. Заполните его в материале главной страницы и опубликуйте перевод.
+Бұл тілде мұқаба өрісі бос. Басты бет материалында оны толтырып, аударманы жариялаңыз.
+
+admin.home_layout_no_home
+Assign a homepage material before configuring its fields.
+Przypisz materiał strony głównej przed konfiguracją jego pól.
+Назначьте материал главной страницы, чтобы настроить его поля.
+Өрістерді баптау үшін басты бет материалын тағайындаңыз.
+
+admin.home_layout_invalid
+Check that the selected fields match the slots and pins belong to the selected collection.
+Sprawdź, czy pola pasują do miejsc, a przypięcia należą do wybranej kolekcji.
+Проверьте, подходят ли поля для выбранных элементов и относятся ли закрепления к этой коллекции.
+Өрістердің таңдалған орындарға, бекітпелердің осы жинаққа сәйкестігін тексеріңіз.
+
+admin.home_layout_failed
+The homepage settings request failed.
+Żądanie dotyczące ustawień strony głównej nie powiodło się.
+Не удалось выполнить запрос настроек главной страницы.
+Басты бет баптауларын сұрау орындалмады.
+
+admin.home_layout_review
+Published settings have been refreshed. Review your changes before publishing again.
+Opublikowane ustawienia odświeżono. Sprawdź zmiany przed ponowną publikacją.
+Опубликованные настройки перечитаны. Проверьте свои изменения перед публикацией.
+Жарияланған баптаулар жаңартылды. Жариялар алдында өзгерістеріңізді тексеріңіз.
+
+admin.home_layout_publish
+Publish homepage settings
+Opublikuj ustawienia strony głównej
+Опубликовать настройки главной
+Басты бет баптауларын жариялау
+
+admin.home_layout_published
+The homepage settings are published.
+Ustawienia strony głównej zostały opublikowane.
+Настройки главной страницы опубликованы.
+Басты бет баптаулары жарияланды.
+
+admin.home_layout_open
+Open the public homepage
+Otwórz publiczną stronę główną
+Открыть публичную главную
+Жария басты бетті ашу
+
+admin.home_pins_section
+Homepage section
+Sekcja strony głównej
+Раздел главной
+Басты бет бөлімі
+
+admin.home_pins_publish_layout_first
+Publish the homepage settings before editing its pinned materials.
+Opublikuj ustawienia strony głównej przed zmianą przypiętych materiałów.
+Сначала опубликуйте настройки главной, затем измените закреплённые материалы.
+Бекітілген материалдарды өңдеу алдында басты бет параметрлерін жариялаңыз.
+
+admin.home_pins_locked
+The current selection contains materials you cannot read.
+Bieżący wybór zawiera materiały, których nie możesz odczytać.
+В текущей подборке есть материалы, к которым у вас нет доступа.
+Ағымдағы таңдауда сізге оқуға рұқсат етілмеген материалдар бар.
+
+admin.home_pins_unavailable
+A selected material is no longer available for this section or language.
+Wybrany materiał jest już niedostępny w tej sekcji lub języku.
+Один из выбранных материалов больше недоступен для этого раздела или языка.
+Таңдалған материал осы бөлімде немесе тілде енді қолжетімсіз.
+
+admin.home_pins_manage_here
+Edit pinned materials here
+Edytuj przypięte materiały tutaj
+Настроить закрепления здесь
+Бекітілген материалдарды осында реттеу
+
+admin.home_pins_move_up
+Move up
+Przenieś w górę
+Поднять выше
+Жоғары жылжыту
+
+admin.home_pins_move_down
+Move down
+Przenieś w dół
+Опустить ниже
+Төмен жылжыту
+
+admin.home_pins_remove
+Remove from selection
+Usuń z wyboru
+Убрать из подборки
+Таңдаудан алып тастау
+
+admin.home_pins_search
+Search published materials
+Szukaj opublikowanych materiałów
+Поиск опубликованных материалов
+Жарияланған материалдарды іздеу
+
+admin.home_pins_find
+Search
+Szukaj
+Найти
+Іздеу
+
+admin.home_pins_search_empty
+No published materials match your search.
+Nie znaleziono opublikowanych materiałów pasujących do wyszukiwania.
+По запросу ничего не найдено среди опубликованных материалов.
+Іздеу сұрауына сай жарияланған материал табылмады.
+
+admin.home_pins_choose
+Material to pin
+Materiał do przypięcia
+Материал для закрепления
+Бекітілетін материал
+
+admin.home_pins_add
+Pin material
+Przypnij materiał
+Закрепить материал
+Материалды бекіту
+
+admin.home_pins_publish
+Publish pinned selection
+Opublikuj przypięte materiały
+Опубликовать подборку
+Бекітілген топтаманы жариялау
+
+admin.home_pins_published
+Pinned selection published.
+Przypięte materiały opublikowano.
+Подборка опубликована.
+Бекітілген топтама жарияланды.
+
+admin.home_pins_preview
+Preview card order
+Podejrzyj kolejność kart
+Предпросмотр порядка карточек
+Карточка ретін алдын ала қарау
+
+admin.home_pins_preview_empty
+There are no published materials for this section and language.
+W tej sekcji i języku nie ma opublikowanych materiałów.
+Для этого раздела и языка нет опубликованных материалов.
+Бұл бөлім мен тілде жарияланған материалдар жоқ.

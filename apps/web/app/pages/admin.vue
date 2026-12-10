@@ -5,7 +5,7 @@ import { AdminAuthError, isAdminPreauthConflict, restoreAdminSession, submitAdmi
 import type { AdminSessionKind } from '~/utils/admin-auth'
 import { portalSettingsPages } from '~/utils/admin-site-settings'
 import { useAdminUI, type AdminEntryCatalog, type AdminWorkspaceCatalog } from '~/composables/useAdminUI'
-import { themeModes, type ThemeMode } from '~/composables/usePublicTheme'
+import { usePublicTheme } from '~/composables/usePublicTheme'
 import { usePortalAcceptLanguage, usePortalLanguagePreference } from '~/composables/usePortalLanguagePreference'
 import { preferredLanguage } from '~/utils/language'
 import { publicError } from '~/utils/public-content'
@@ -14,6 +14,7 @@ import { AdminWorkspaceNavigation, isPortalTool } from '~/features/admin-workspa
 import AdminWorkspaceSidebar from '~/features/admin-workspace/AdminWorkspaceSidebar.vue'
 import { collectionChoiceNames, collectionDisplayName, type CollectionIdentity } from '~/utils/collection-label'
 import { compileUiMessage } from '~/utils/ui-message'
+import { themeImageURL, themeVariables } from '~/utils/theme-appearance'
 
 defineOptions({ name: 'AdminSignInPage' })
 
@@ -70,7 +71,7 @@ async function activateWorkspace(next: AdminWorkspaceCatalog) {
   phase.value = 'full'
 }
 
-const theme = ref<ThemeMode>('system')
+const theme = usePublicTheme(true)
 const phase = ref<AdminSessionKind | null>(null)
 const pending = ref(true)
 const notice = ref('')
@@ -118,6 +119,8 @@ const catalogs: AdminCatalogs = new AdminCatalogs(initialCatalog.value, adminUI,
   sessionChanged: () => refresh(true),
 })
 const { workspaceCatalog, catalog, changingLanguage, catalogFailure } = catalogs
+const appearance = computed(() => catalog.value.theme)
+const favicon = computed(() => themeImageURL(appearance.value?.favicon))
 let workspaceFocus: HTMLElement | undefined
 let identityReturnFocus: HTMLElement | undefined
 
@@ -163,21 +166,9 @@ const localizedTitle = computed(() => {
 useHeadSafe(() => ({
   title: `${localizedTitle.value} · ${catalog.value.title}`,
   htmlAttrs: { lang: locale.value, dir: catalog.value.language.direction, 'data-admin-theme': theme.value },
+  link: favicon.value ? [{ rel: 'icon', href: favicon.value }] : [],
 }))
 useResponseHeader('Cache-Control').value = 'no-store'
-
-function savePreference(key: string, value: string) {
-  try { localStorage.setItem(key, value) }
-  catch { /* The preference still applies for this visit. */ }
-}
-
-function loadPreferences() {
-  try {
-    const savedTheme = localStorage.getItem('admin-theme')
-    theme.value = themeModes.find(value => value === savedTheme) ?? 'system'
-  }
-  catch { /* Preferences are optional when browser storage is unavailable. */ }
-}
 
 async function focusHeading() {
   await nextTick()
@@ -439,7 +430,6 @@ function revalidateWorkspaceOnFocus() {
 
 onMounted(() => {
   stopObservingHistory = navigation.observeHistory(() => workspaceOpen.value)
-  loadPreferences()
   window.addEventListener('focus', revalidateWorkspaceOnFocus)
   void refresh()
 })
@@ -455,10 +445,10 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="admin-shell">
+  <div class="admin-shell" :class="{ 'admin-shell--themed': appearance }" :style="themeVariables(appearance)">
     <header class="admin-header" :class="{ 'admin-header--signed-in': workspaceOpen }">
       <div class="admin-brand">
-        <span class="admin-name">{{ catalog.title }}</span>
+        <span class="admin-name"><ThemeBrand :name="catalog.title" :theme="appearance" :mode="theme" /></span>
         <small>{{ t('admin.name') }}</small>
       </div>
       <div class="admin-preferences">
@@ -467,7 +457,7 @@ onBeforeUnmount(() => {
           :flags="catalog.language_flags"
           :busy="pending || changingLanguage" @select="catalogs.selectLanguage"
         />
-        <ThemeSwitcher v-model="theme" :translate="t" @update:model-value="savePreference('admin-theme', $event)" />
+        <ThemeSwitcher v-model="theme" :translate="t" />
         <template v-if="workspaceOpen">
           <button
             type="button" class="admin-header-action"

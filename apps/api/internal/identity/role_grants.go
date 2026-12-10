@@ -59,6 +59,9 @@ func (g RoleGrant) validate() error {
 		if g.Scope != grantScopeContent || !validGrantID(g.TypeID) || !g.validContentObject() || g.hasAuthorityMetadata() {
 			return ErrValidation
 		}
+		if g.Operation == string(OpContentDiscardDraft) && len(g.FieldIDs) != 0 {
+			return ErrValidation
+		}
 		return nil
 	}
 	return g.validateInstallation()

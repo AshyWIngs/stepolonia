@@ -32,6 +32,1302 @@
         ],
         "type": "object"
       },
+      "CardSection": {
+        "additionalProperties": false,
+        "description": "An ordered section on a card or a collection listing without nested feeds.",
+        "properties": {
+          "blocks": {
+            "description": "Ordered blocks ready for safe rendering.",
+            "items": {
+              "$ref": "#/components/schemas/DisplayBlock"
+            },
+            "type": "array"
+          },
+          "layout": {
+            "description": "Placement of blocks along the reading order.",
+            "enum": [
+              "flow",
+              "columns",
+              "feature"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "layout",
+          "blocks"
+        ],
+        "type": "object"
+      },
+      "ComposedBlock": {
+        "additionalProperties": false,
+        "description": "A page block can also contain a bounded feed of published material cards.",
+        "properties": {
+          "card_style": {
+            "description": "Arrangement of the cards in this feed.",
+            "enum": [
+              "grid",
+              "compact"
+            ],
+            "type": "string"
+          },
+          "cards": {
+            "description": "Feed cards with their published layouts applied.",
+            "items": {
+              "$ref": "#/components/schemas/ComposedCard"
+            },
+            "type": [
+              "array",
+              "null"
+            ]
+          },
+          "field_key": {
+            "description": "Public key of the resolved field.",
+            "type": "string"
+          },
+          "format": {
+            "description": "Optional display format for this field.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Component used to display this block.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Caption resolved in the requested language.",
+            "type": "string"
+          },
+          "tone": {
+            "description": "Presentation of a text field or link.",
+            "enum": [
+              "eyebrow",
+              "lead",
+              "prose",
+              "primary",
+              "secondary"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Relative URL of the permitted target.",
+            "type": "string"
+          },
+          "value": {
+            "description": "Tagged value from the current public projection.",
+            "discriminator": {
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "description": "A public string value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "string"
+                    ],
+                    "examples": [
+                      "string"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public text value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "text"
+                    ],
+                    "examples": [
+                      "text"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public markdown value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "markdown"
+                    ],
+                    "examples": [
+                      "markdown"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public image value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "image"
+                    ],
+                    "examples": [
+                      "image"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public enum value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "enum"
+                    ],
+                    "examples": [
+                      "enum"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public integer value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "integer"
+                    ],
+                    "examples": [
+                      "integer"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public decimal value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "decimal"
+                    ],
+                    "examples": [
+                      "decimal"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public datetime value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "datetime"
+                    ],
+                    "examples": [
+                      "datetime"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public boolean value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "boolean"
+                    ],
+                    "examples": [
+                      "boolean"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
+      "ComposedCard": {
+        "additionalProperties": false,
+        "description": "A published material and its resolved blocks in the collection card layout.",
+        "properties": {
+          "configured": {
+            "description": "Whether an explicit published layout applies.",
+            "type": "boolean"
+          },
+          "item": {
+            "$ref": "#/components/schemas/CompositionItem",
+            "description": "Published material represented by this card."
+          },
+          "sections": {
+            "description": "Visible sections in the published reading order.",
+            "items": {
+              "$ref": "#/components/schemas/CardSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "item",
+          "configured",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "ComposedSection": {
+        "additionalProperties": false,
+        "description": "A section groups visible blocks in the published reading order.",
+        "properties": {
+          "blocks": {
+            "description": "Ordered blocks ready for safe rendering.",
+            "items": {
+              "$ref": "#/components/schemas/ComposedBlock"
+            },
+            "type": "array"
+          },
+          "layout": {
+            "description": "Placement of blocks along the reading order.",
+            "enum": [
+              "flow",
+              "columns",
+              "feature"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "layout",
+          "blocks"
+        ],
+        "type": "object"
+      },
+      "CompositionItem": {
+        "additionalProperties": false,
+        "description": "A published material in the requested language with its public field values and ordered selections for composition.",
+        "properties": {
+          "author": {
+            "$ref": "#/components/schemas/PublicAuthor",
+            "description": "Present when the collection shows authors. Anonymous translations have no login or public profile."
+          },
+          "canonical_url": {
+            "description": "Relative public website path, including language and route namespace.",
+            "type": "string"
+          },
+          "field_labels": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Detail only. Nonblank labels copied from the sealed publication for returned public values and relations in this exact language.",
+            "type": "object"
+          },
+          "item_id": {
+            "description": "Stable item UUID shared by all translations.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "language": {
+            "description": "Normalized BCP 47 content language. Only published translations in active languages are exposed.",
+            "examples": [
+              "pl"
+            ],
+            "type": "string"
+          },
+          "localized": {
+            "additionalProperties": {
+              "description": "One public scalar value tagged by Registry kind. Each variant has exactly kind and value. Field-specific constraints come from the pinned Registry schema. Markdown remains source text and must be rendered safely.",
+              "discriminator": {
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "description": "A public string value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "string"
+                      ],
+                      "examples": [
+                        "string"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public text value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "text"
+                      ],
+                      "examples": [
+                        "text"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public markdown value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "markdown"
+                      ],
+                      "examples": [
+                        "markdown"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public image value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "image"
+                      ],
+                      "examples": [
+                        "image"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public enum value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "enum"
+                      ],
+                      "examples": [
+                        "enum"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public integer value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "integer"
+                      ],
+                      "examples": [
+                        "integer"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public decimal value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "decimal"
+                      ],
+                      "examples": [
+                        "decimal"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public datetime value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "datetime"
+                      ],
+                      "examples": [
+                        "datetime"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public boolean value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "boolean"
+                      ],
+                      "examples": [
+                        "boolean"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "description": "Public scalar values for this exact language, keyed by pinned Registry field key. No language fallback. Absent optional values have no entry.",
+            "type": "object"
+          },
+          "publication_date_label": {
+            "description": "Collection-specific publication date label in this content language.",
+            "type": "string"
+          },
+          "publication_id": {
+            "description": "UUID of the immutable publication supplying this response.",
+            "format": "uuid",
+            "type": "string"
+          },
+          "published_at": {
+            "description": "Publication timestamp when the collection exposes it. Older snapshots use the snapshot date.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "relations": {
+            "description": "Public relations with a published target in this language, ordered by field key. Unavailable targets are omitted. Empty arrays are serialized as [].",
+            "items": {
+              "$ref": "#/components/schemas/CompositionRelation"
+            },
+            "type": "array"
+          },
+          "schema_no": {
+            "description": "Pinned Registry schema version as a positive base-10 string, preserving int64 precision.",
+            "examples": [
+              "1"
+            ],
+            "pattern": "^[1-9][0-9]*$",
+            "type": "string"
+          },
+          "shared": {
+            "additionalProperties": {
+              "description": "One public scalar value tagged by Registry kind. Each variant has exactly kind and value. Field-specific constraints come from the pinned Registry schema. Markdown remains source text and must be rendered safely.",
+              "discriminator": {
+                "propertyName": "kind"
+              },
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "description": "A public string value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "string"
+                      ],
+                      "examples": [
+                        "string"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public text value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "text"
+                      ],
+                      "examples": [
+                        "text"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public markdown value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "markdown"
+                      ],
+                      "examples": [
+                        "markdown"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public image value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "image"
+                      ],
+                      "examples": [
+                        "image"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public enum value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "enum"
+                      ],
+                      "examples": [
+                        "enum"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public integer value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "integer"
+                      ],
+                      "examples": [
+                        "integer"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public decimal value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "decimal"
+                      ],
+                      "examples": [
+                        "decimal"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public datetime value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "datetime"
+                      ],
+                      "examples": [
+                        "datetime"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public boolean value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "boolean"
+                      ],
+                      "examples": [
+                        "boolean"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "description": "Public scalar values shared across languages, keyed by pinned Registry field key. Absent optional values have no entry. An empty map is {}.",
+            "type": "object"
+          },
+          "slug": {
+            "description": "Current canonical slug in this language.",
+            "type": "string"
+          },
+          "translations": {
+            "description": "Available published translations, including the current language, ordered by language code. Empty arrays are serialized as [].",
+            "items": {
+              "$ref": "#/components/schemas/PublicTranslation"
+            },
+            "type": "array"
+          },
+          "type_key": {
+            "description": "Public collection key from the Registry.",
+            "examples": [
+              "article"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "type_key",
+          "schema_no",
+          "publication_id",
+          "language",
+          "slug",
+          "canonical_url",
+          "translations",
+          "shared",
+          "localized",
+          "relations"
+        ],
+        "type": "object"
+      },
+      "CompositionPage": {
+        "additionalProperties": false,
+        "description": "A page of cards together with the resolved translated collection listing layout.",
+        "properties": {
+          "configured": {
+            "description": "Whether an explicit published layout applies.",
+            "type": "boolean"
+          },
+          "display_name": {
+            "description": "Collection heading resolved in the requested language.",
+            "type": "string"
+          },
+          "items": {
+            "description": "Publications selected for this collection page or feed.",
+            "items": {
+              "$ref": "#/components/schemas/ComposedCard"
+            },
+            "type": "array"
+          },
+          "next_offset": {
+            "description": "Next list offset, or null at the end.",
+            "format": "int64",
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "publication_date_enabled": {
+            "description": "Whether this collection supports publication date filters.",
+            "type": "boolean"
+          },
+          "sections": {
+            "description": "Visible sections in the published reading order.",
+            "items": {
+              "$ref": "#/components/schemas/CardSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "display_name",
+          "configured",
+          "sections",
+          "publication_date_enabled",
+          "items",
+          "next_offset"
+        ],
+        "type": "object"
+      },
+      "CompositionRelation": {
+        "additionalProperties": false,
+        "description": "A publicly visible selection omits targets whose publication or translation is unavailable.",
+        "properties": {
+          "field_key": {
+            "description": "Public field key from the material’s pinned schema.",
+            "type": "string"
+          },
+          "targets": {
+            "description": "Visible published targets in selection order and in the source language.",
+            "items": {
+              "$ref": "#/components/schemas/PublicTarget"
+            },
+            "maxItems": 64,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "field_key",
+          "targets"
+        ],
+        "type": "object"
+      },
+      "DisplayBlock": {
+        "additionalProperties": false,
+        "description": "A resolved field, caption, image or link containing visible display values.",
+        "properties": {
+          "card_style": {
+            "description": "Arrangement of the cards in this feed.",
+            "enum": [
+              "grid",
+              "compact"
+            ],
+            "type": "string"
+          },
+          "field_key": {
+            "description": "Public key of the resolved field.",
+            "type": "string"
+          },
+          "format": {
+            "description": "Optional display format for this field.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "Component used to display this block.",
+            "type": "string"
+          },
+          "label": {
+            "description": "Caption resolved in the requested language.",
+            "type": "string"
+          },
+          "tone": {
+            "description": "Presentation of a text field or link.",
+            "enum": [
+              "eyebrow",
+              "lead",
+              "prose",
+              "primary",
+              "secondary"
+            ],
+            "type": "string"
+          },
+          "url": {
+            "description": "Relative URL of the permitted target.",
+            "type": "string"
+          },
+          "value": {
+            "description": "Tagged value from the current public projection.",
+            "discriminator": {
+              "propertyName": "kind"
+            },
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "description": "A public string value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "string"
+                    ],
+                    "examples": [
+                      "string"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public text value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "text"
+                    ],
+                    "examples": [
+                      "text"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public markdown value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "markdown"
+                    ],
+                    "examples": [
+                      "markdown"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public image value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "image"
+                    ],
+                    "examples": [
+                      "image"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public enum value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "enum"
+                    ],
+                    "examples": [
+                      "enum"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public integer value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "integer"
+                    ],
+                    "examples": [
+                      "integer"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public decimal value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "decimal"
+                    ],
+                    "examples": [
+                      "decimal"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public datetime value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "datetime"
+                    ],
+                    "examples": [
+                      "datetime"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "description": "A public boolean value encoded according to the pinned Registry field definition.",
+                "properties": {
+                  "kind": {
+                    "description": "Registry scalar kind selecting this variant.",
+                    "enum": [
+                      "boolean"
+                    ],
+                    "examples": [
+                      "boolean"
+                    ],
+                    "type": "string"
+                  },
+                  "value": {
+                    "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "value"
+                ],
+                "type": "object"
+              }
+            ]
+          }
+        },
+        "required": [
+          "kind"
+        ],
+        "type": "object"
+      },
       "ErrorDetail": {
         "additionalProperties": false,
         "description": "One structured framework error identifying a failed input location and its rejected value when available.",
@@ -314,6 +1610,68 @@
         },
         "type": "object"
       },
+      "PublicComposition": {
+        "additionalProperties": false,
+        "description": "A material page resolved in one language from the published presentation and publicly available snapshot.",
+        "properties": {
+          "collection_name": {
+            "description": "Localized collection name for navigation to the material list.",
+            "type": "string"
+          },
+          "configured": {
+            "description": "True for an explicit published layout, including an intentionally empty one.",
+            "type": "boolean"
+          },
+          "item": {
+            "$ref": "#/components/schemas/CompositionItem",
+            "description": "Published material for this page. Absent when there is no homepage translation."
+          },
+          "sections": {
+            "description": "Visible sections in the published reading order.",
+            "items": {
+              "$ref": "#/components/schemas/ComposedSection"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "configured",
+          "sections"
+        ],
+        "type": "object"
+      },
+      "PublicHomeHero": {
+        "additionalProperties": false,
+        "description": "Optional editorial display fields read from the current public homepage translation. Older publications may omit every field.",
+        "properties": {
+          "cover": {
+            "description": "Markdown image reference to managed media with alternative text.",
+            "type": "string"
+          },
+          "date": {
+            "description": "Date and time of the localized public field bound to the introduction.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "eyebrow": {
+            "description": "Short line displayed above the title.",
+            "type": "string"
+          },
+          "lead": {
+            "description": "Plain text shown beneath the title.",
+            "type": "string"
+          },
+          "primary": {
+            "$ref": "#/components/schemas/PublicHomeLink",
+            "description": "Primary link to a registered public collection."
+          },
+          "secondary": {
+            "$ref": "#/components/schemas/PublicHomeLink",
+            "description": "Secondary link to a registered public collection."
+          }
+        },
+        "type": "object"
+      },
       "PublicHomeIntro": {
         "additionalProperties": false,
         "description": "The published homepage introduction for the requested content language.",
@@ -321,6 +1679,14 @@
           "body": {
             "description": "Published Markdown source for safe rendering in the requested language.",
             "type": "string"
+          },
+          "disable_cover": {
+            "description": "Whether the installation leaves the cover slot unbound, including the body-image fallback.",
+            "type": "boolean"
+          },
+          "hero": {
+            "$ref": "#/components/schemas/PublicHomeHero",
+            "description": "Optional editorial introduction fields in the requested language."
           },
           "title": {
             "description": "Published introduction title in the requested language.",
@@ -330,6 +1696,29 @@
         "required": [
           "title",
           "body"
+        ],
+        "type": "object"
+      },
+      "PublicHomeLink": {
+        "additionalProperties": false,
+        "description": "One optional editorial link. A complete label and supported destination are required before the response includes the link.",
+        "properties": {
+          "label": {
+            "description": "Published label in the requested content language.",
+            "type": "string"
+          },
+          "section": {
+            "description": "Destination collection in the same content language.",
+            "enum": [
+              "articles",
+              "events"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "label",
+          "section"
         ],
         "type": "object"
       },
@@ -345,8 +1734,18 @@
             "maxItems": 12,
             "type": "array"
           },
+          "name": {
+            "description": "Localized name of a replacement collection, when available.",
+            "type": "string"
+          },
           "namespace": {
-            "description": "Public route namespace for the section.",
+            "description": "Public route namespace of the selected collection.",
+            "maxLength": 64,
+            "pattern": "^(articles|events|collection-[a-z][a-z0-9-]*)$",
+            "type": "string"
+          },
+          "slot": {
+            "description": "Homepage section slot used for presentation and links.",
             "enum": [
               "events",
               "articles"
@@ -356,13 +1755,14 @@
         },
         "required": [
           "namespace",
+          "slot",
           "items"
         ],
         "type": "object"
       },
       "PublicItem": {
         "additionalProperties": false,
-        "description": "A published content snapshot for one exact language and pinned Registry schema. Only public fields and publicly resolvable relations are returned. Detail responses may include their sealed display labels. Optional absent scalar values are omitted from maps, and values never use JSON null.",
+        "description": "A published content snapshot for one exact language and pinned Registry schema. Only fields marked public by the pinned schema and currently shown by the Registry are returned. Relations also require a publicly resolvable target. Detail responses may include sealed labels for returned fields. Optional absent scalar values are omitted, and values never use JSON null.",
         "examples": [
           {
             "item_id": "11111111-1111-4111-8111-111111111111",
@@ -498,6 +1898,31 @@
                       ],
                       "examples": [
                         "markdown"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public image value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "image"
+                      ],
+                      "examples": [
+                        "image"
                       ],
                       "type": "string"
                     },
@@ -739,6 +2164,31 @@
                       ],
                       "examples": [
                         "markdown"
+                      ],
+                      "type": "string"
+                    },
+                    "value": {
+                      "description": "Boolean uses a JSON boolean. All other kinds use strings. Integer and decimal preserve exact precision. Datetime uses RFC 3339 with an explicit UTC offset.",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "value"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "additionalProperties": false,
+                  "description": "A public image value encoded according to the pinned Registry field definition.",
+                  "properties": {
+                    "kind": {
+                      "description": "Registry scalar kind selecting this variant.",
+                      "enum": [
+                        "image"
+                      ],
+                      "examples": [
+                        "image"
                       ],
                       "type": "string"
                     },
@@ -1178,6 +2628,10 @@
             "$ref": "#/components/schemas/Settings",
             "description": "Site settings from the same atomic publication as messages."
           },
+          "theme": {
+            "$ref": "#/components/schemas/ThemeConfiguration",
+            "description": "Published appearance. Omitted for the built-in appearance."
+          },
           "version": {
             "description": "Opaque UUID of this atomic settings and catalog publication. Supply it as version to detect publication changes.",
             "examples": [
@@ -1264,6 +2718,115 @@
           "description",
           "default_language",
           "fallback_language"
+        ],
+        "type": "object"
+      },
+      "ThemeConfiguration": {
+        "additionalProperties": false,
+        "description": "The public layout, light and dark palettes, and image URLs selected by the installation's settings publication.",
+        "properties": {
+          "dark": {
+            "$ref": "#/components/schemas/ThemePalette",
+            "description": "Colors applied in dark mode or with a dark system preference."
+          },
+          "dark_logo": {
+            "description": "Published dark logo URL. Leave empty in theme writes.",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "favicon": {
+            "description": "Published favicon URL. Leave empty in theme writes.",
+            "maxLength": 2048,
+            "type": "string"
+          },
+          "layout": {
+            "description": "Registered public page layout.",
+            "enum": [
+              "classic",
+              "editorial"
+            ],
+            "type": "string"
+          },
+          "light": {
+            "$ref": "#/components/schemas/ThemePalette",
+            "description": "Colors applied in light mode or with a light system preference."
+          },
+          "light_logo": {
+            "description": "Published light logo URL. Leave empty in theme writes.",
+            "maxLength": 2048,
+            "type": "string"
+          }
+        },
+        "required": [
+          "layout",
+          "light",
+          "dark",
+          "light_logo",
+          "dark_logo",
+          "favicon"
+        ],
+        "type": "object"
+      },
+      "ThemePalette": {
+        "additionalProperties": false,
+        "description": "The color roles used to render public text, links, backgrounds and focus in one browser color mode.",
+        "properties": {
+          "background": {
+            "description": "Background color of the public page outside cards and controls.",
+            "examples": [
+              "#f5f7f8"
+            ],
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "border": {
+            "description": "Border and separator color.",
+            "examples": [
+              "#7f92a7"
+            ],
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "link": {
+            "description": "Link and keyboard focus color.",
+            "examples": [
+              "#a30d2b"
+            ],
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "muted": {
+            "description": "Secondary text color for descriptions and metadata.",
+            "examples": [
+              "#475569"
+            ],
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "surface": {
+            "description": "Card and control background color.",
+            "examples": [
+              "#ffffff"
+            ],
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          },
+          "text": {
+            "description": "Primary text color on the page and on cards.",
+            "examples": [
+              "#0b2545"
+            ],
+            "pattern": "^#[0-9a-fA-F]{6}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "background",
+          "surface",
+          "text",
+          "muted",
+          "border",
+          "link"
         ],
         "type": "object"
       }
@@ -1449,6 +3012,449 @@
           }
         },
         "summary": "Read a public author profile",
+        "tags": [
+          "published-content"
+        ]
+      }
+    },
+    "/api/v1/composition/{type_key}": {
+      "get": {
+        "description": "Resolves one visible page of material cards in the requested language with the collection list or card layout. Pagination uses the public listing order.",
+        "operationId": "listCompositions",
+        "parameters": [
+          {
+            "description": "Public Registry collection key. Unknown or non-public collections return 404.",
+            "in": "path",
+            "name": "type_key",
+            "required": true,
+            "schema": {
+              "description": "Public Registry collection key. Unknown or non-public collections return 404.",
+              "examples": [
+                "article"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Required BCP 47 content language, normalized by the server. No content fallback is performed.",
+            "explode": false,
+            "in": "query",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "description": "Required BCP 47 content language, normalized by the server. No content fallback is performed.",
+              "examples": [
+                "pl"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Maximum number of items returned. Defaults to 20.",
+            "explode": false,
+            "in": "query",
+            "name": "limit",
+            "schema": {
+              "default": 20,
+              "description": "Maximum number of items returned. Defaults to 20.",
+              "examples": [
+                20
+              ],
+              "format": "int64",
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of ordered items to skip. Follow next_offset for subsequent pages. Defaults to zero.",
+            "explode": false,
+            "in": "query",
+            "name": "offset",
+            "schema": {
+              "default": 0,
+              "description": "Number of ordered items to skip. Follow next_offset for subsequent pages. Defaults to zero.",
+              "examples": [
+                0
+              ],
+              "format": "int64",
+              "maximum": 10000,
+              "minimum": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Inclusive publication timestamp in RFC 3339 with a UTC offset.",
+            "explode": false,
+            "in": "query",
+            "name": "published_from",
+            "schema": {
+              "description": "Inclusive publication timestamp in RFC 3339 with a UTC offset.",
+              "examples": [
+                "2026-11-30T00:00:00Z"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exclusive publication timestamp in RFC 3339 with a UTC offset.",
+            "explode": false,
+            "in": "query",
+            "name": "published_before",
+            "schema": {
+              "description": "Exclusive publication timestamp in RFC 3339 with a UTC offset.",
+              "examples": [
+                "2026-12-03T00:00:00Z"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "newest (the default) or oldest.",
+            "explode": false,
+            "in": "query",
+            "name": "publication_order",
+            "schema": {
+              "description": "newest (the default) or oldest.",
+              "examples": [
+                "newest"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "standard": {
+                    "summary": "Published material using the standard presentation",
+                    "value": {
+                      "display_name": "Artykuły",
+                      "configured": false,
+                      "sections": [],
+                      "publication_date_enabled": false,
+                      "items": [
+                        {
+                          "item": {
+                            "item_id": "11111111-1111-4111-8111-111111111111",
+                            "type_key": "article",
+                            "schema_no": "1",
+                            "publication_id": "22222222-2222-4222-8222-222222222222",
+                            "published_at": "2026-12-01T10:30:00Z",
+                            "author": {
+                              "login": "redakcja",
+                              "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+                            },
+                            "language": "pl",
+                            "slug": "welcome-to-stepolonia",
+                            "canonical_url": "/pl/articles/welcome-to-stepolonia",
+                            "translations": [
+                              {
+                                "language": "pl",
+                                "slug": "welcome-to-stepolonia",
+                                "canonical_url": "/pl/articles/welcome-to-stepolonia"
+                              }
+                            ],
+                            "shared": {},
+                            "localized": {
+                              "body": {
+                                "kind": "markdown",
+                                "value": "Historie polskiej społeczności i zapowiedzi **wydarzeń**."
+                              },
+                              "slug": {
+                                "kind": "string",
+                                "value": "welcome-to-stepolonia"
+                              },
+                              "title": {
+                                "kind": "string",
+                                "value": "Polska społeczność w Kazachstanie"
+                              }
+                            },
+                            "relations": []
+                          },
+                          "configured": false,
+                          "sections": []
+                        }
+                      ],
+                      "next_offset": null
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/CompositionPage"
+                }
+              }
+            },
+            "description": "Published presentation and permitted content in the exact requested language."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "The request parameters are invalid.",
+                  "code": "invalid_parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "The requested resource was not found.",
+                  "code": "content_not_found"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "The collection, language or published translation is unavailable. Code content_not_found."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "The published version has changed.",
+                  "code": "version_conflict"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "A database serialization, deadlock or lock conflict interrupted the read. Codes version_conflict and route_conflict. Retry the request."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": "A required dependency is unavailable.",
+                  "code": "database_unavailable"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery."
+          }
+        },
+        "summary": "Read a composed collection page",
+        "tags": [
+          "published-content"
+        ]
+      }
+    },
+    "/api/v1/composition/{type_key}/{slug}": {
+      "get": {
+        "description": "Returns the visible blocks of the selected publication in the requested language. Language overrides take precedence over the shared collection template.",
+        "operationId": "getComposition",
+        "parameters": [
+          {
+            "description": "Registry key of the collection that owns the material.",
+            "in": "path",
+            "name": "type_key",
+            "required": true,
+            "schema": {
+              "description": "Registry key of the collection that owns the material.",
+              "examples": [
+                "article"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Current or historical slug of the translated material.",
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "description": "Current or historical slug of the translated material.",
+              "examples": [
+                "welcome"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Requested language of the published material and its layout.",
+            "explode": false,
+            "in": "query",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "description": "Requested language of the published material and its layout.",
+              "examples": [
+                "pl"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Material or card presentation to resolve for this publication.",
+            "explode": false,
+            "in": "query",
+            "name": "view",
+            "schema": {
+              "default": "detail",
+              "description": "Material or card presentation to resolve for this publication.",
+              "enum": [
+                "detail",
+                "card"
+              ],
+              "examples": [
+                "detail"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "standard": {
+                    "summary": "Published material using the standard presentation",
+                    "value": {
+                      "configured": false,
+                      "item": {
+                        "item_id": "11111111-1111-4111-8111-111111111111",
+                        "type_key": "article",
+                        "schema_no": "1",
+                        "publication_id": "22222222-2222-4222-8222-222222222222",
+                        "published_at": "2026-12-01T10:30:00Z",
+                        "author": {
+                          "login": "redakcja",
+                          "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+                        },
+                        "language": "pl",
+                        "slug": "welcome-to-stepolonia",
+                        "canonical_url": "/pl/articles/welcome-to-stepolonia",
+                        "translations": [
+                          {
+                            "language": "pl",
+                            "slug": "welcome-to-stepolonia",
+                            "canonical_url": "/pl/articles/welcome-to-stepolonia"
+                          }
+                        ],
+                        "shared": {},
+                        "localized": {
+                          "body": {
+                            "kind": "markdown",
+                            "value": "Historie polskiej społeczności i zapowiedzi **wydarzeń**."
+                          },
+                          "slug": {
+                            "kind": "string",
+                            "value": "welcome-to-stepolonia"
+                          },
+                          "title": {
+                            "kind": "string",
+                            "value": "Polska społeczność w Kazachstanie"
+                          }
+                        },
+                        "relations": []
+                      },
+                      "sections": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicComposition"
+                }
+              }
+            },
+            "description": "Published presentation and permitted content in the exact requested language."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "The request parameters are invalid.",
+                  "code": "invalid_parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "The requested resource was not found.",
+                  "code": "content_not_found"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "The collection, language or published translation is unavailable. Code content_not_found."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "The published version has changed.",
+                  "code": "version_conflict"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "A database serialization, deadlock or lock conflict interrupted the read. Codes version_conflict and route_conflict. Retry the request."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": "A required dependency is unavailable.",
+                  "code": "database_unavailable"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery."
+          }
+        },
+        "summary": "Resolve a material presentation",
         "tags": [
           "published-content"
         ]
@@ -2208,6 +4214,7 @@
                       "sections": [
                         {
                           "namespace": "articles",
+                          "slot": "articles",
                           "items": []
                         }
                       ]
@@ -2224,6 +4231,7 @@
                       "sections": [
                         {
                           "namespace": "articles",
+                          "slot": "articles",
                           "items": [
                             {
                               "item_id": "11111111-1111-4111-8111-111111111111",
@@ -2436,6 +4444,158 @@
           }
         },
         "summary": "Get the published homepage introduction and section order",
+        "tags": [
+          "published-content"
+        ]
+      }
+    },
+    "/api/v1/home/composition": {
+      "get": {
+        "description": "Uses the same detail presentation and translated publication as the assigned material's canonical page. The material is absent if its translation is unavailable.",
+        "operationId": "getHomeComposition",
+        "parameters": [
+          {
+            "description": "Required BCP 47 language for the homepage and its cards, with no content fallback.",
+            "explode": false,
+            "in": "query",
+            "name": "language",
+            "required": true,
+            "schema": {
+              "description": "Required BCP 47 language for the homepage and its cards, with no content fallback.",
+              "examples": [
+                "pl"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "examples": {
+                  "standard": {
+                    "summary": "Published material using the standard presentation",
+                    "value": {
+                      "configured": false,
+                      "item": {
+                        "item_id": "11111111-1111-4111-8111-111111111111",
+                        "type_key": "article",
+                        "schema_no": "1",
+                        "publication_id": "22222222-2222-4222-8222-222222222222",
+                        "published_at": "2026-12-01T10:30:00Z",
+                        "author": {
+                          "login": "redakcja",
+                          "profile_id": "dc9d9dc6-ffcd-40ba-9748-9ff6a566c7d7"
+                        },
+                        "language": "pl",
+                        "slug": "welcome-to-stepolonia",
+                        "canonical_url": "/pl/articles/welcome-to-stepolonia",
+                        "translations": [
+                          {
+                            "language": "pl",
+                            "slug": "welcome-to-stepolonia",
+                            "canonical_url": "/pl/articles/welcome-to-stepolonia"
+                          }
+                        ],
+                        "shared": {},
+                        "localized": {
+                          "body": {
+                            "kind": "markdown",
+                            "value": "Historie polskiej społeczności i zapowiedzi **wydarzeń**."
+                          },
+                          "slug": {
+                            "kind": "string",
+                            "value": "welcome-to-stepolonia"
+                          },
+                          "title": {
+                            "kind": "string",
+                            "value": "Polska społeczność w Kazachstanie"
+                          }
+                        },
+                        "relations": []
+                      },
+                      "sections": []
+                    }
+                  }
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicComposition"
+                }
+              }
+            },
+            "description": "Published presentation and permitted content in the exact requested language."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "The request parameters are invalid.",
+                  "code": "invalid_parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "The requested resource was not found.",
+                  "code": "content_not_found"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "The collection, language or published translation is unavailable. Code content_not_found."
+          },
+          "409": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Conflict",
+                  "status": 409,
+                  "detail": "The published version has changed.",
+                  "code": "version_conflict"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "A database serialization, deadlock or lock conflict interrupted the read. Codes version_conflict and route_conflict. Retry the request."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": "A required dependency is unavailable.",
+                  "code": "database_unavailable"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery."
+          }
+        },
+        "summary": "Resolve the assigned homepage",
         "tags": [
           "published-content"
         ]
@@ -2689,6 +4849,111 @@
           }
         },
         "summary": "Read published site settings and visitor messages",
+        "tags": [
+          "site-publication"
+        ]
+      }
+    },
+    "/api/v1/site/brand/{slot}": {
+      "get": {
+        "description": "Serves the selected SVG from the currently published installation theme without a session. An optional image version from the settings response refreshes the browser URL. Historical versions are unavailable. An unset slot returns 404. Invalid query parameters return 400.",
+        "operationId": "getSiteBrandImage",
+        "parameters": [
+          {
+            "description": "Image slot from the current site publication.",
+            "in": "path",
+            "name": "slot",
+            "required": true,
+            "schema": {
+              "enum": [
+                "light",
+                "dark",
+                "favicon"
+              ],
+              "examples": [
+                "light"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional refresh key from the published image URL.",
+            "in": "query",
+            "name": "v",
+            "schema": {
+              "examples": [
+                "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              ],
+              "pattern": "^[0-9a-f]{64}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "image/svg+xml": {
+                "example": "\u003csvg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 20 20\"\u003e\u003ccircle cx=\"10\" cy=\"10\" r=\"8\"/\u003e\u003c/svg\u003e",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The current public brand image as static SVG."
+          },
+          "400": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Bad Request",
+                  "status": 400,
+                  "detail": "The request parameters are invalid.",
+                  "code": "invalid_parameters"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "Invalid, missing, repeated, empty or unsupported query parameters, malformed language, type key, slug or pagination. Codes include invalid_parameters, invalid_language, invalid_type_key, invalid_slug, invalid_page and invalid_value."
+          },
+          "404": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Not Found",
+                  "status": 404,
+                  "detail": "The requested resource was not found.",
+                  "code": "content_not_found"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "The collection, language or published translation is unavailable. Code content_not_found."
+          },
+          "503": {
+            "content": {
+              "application/problem+json": {
+                "example": {
+                  "type": "about:blank",
+                  "title": "Service Unavailable",
+                  "status": 503,
+                  "detail": "A required dependency is unavailable.",
+                  "code": "database_unavailable"
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/PublicProblem"
+                }
+              }
+            },
+            "description": "A dependency or public projection is unavailable. Code database_unavailable. Retry after service recovery."
+          }
+        },
+        "summary": "Read a published brand image",
         "tags": [
           "site-publication"
         ]

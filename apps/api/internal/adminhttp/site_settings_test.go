@@ -10,6 +10,16 @@ import (
 func checkSettingsRequestExample(t *testing.T, op privateOperation, rt route) {
 	t.Helper()
 	body, err := json.Marshal(op.RequestBody.Content[jsonMediaType].Example)
+	if rt.operationID == saveThemeOperation || rt.operationID == publishThemeOperation {
+		var input any = new(themeSaveInput)
+		if rt.operationID == publishThemeOperation {
+			input = new(themePublishInput)
+		}
+		if err != nil || !decodeClosedCommand(body, settingsRequestSchema(rt.operationID), input) {
+			t.Fatalf("theme example rejected: %s: %v", rt.operationID, err)
+		}
+		return
+	}
 	if rt.method == http.MethodPost {
 		var input scopedSettingsInput
 		if err != nil || !decodeClosedCommand(body, settingsRequestSchema(rt.operationID), &input) {

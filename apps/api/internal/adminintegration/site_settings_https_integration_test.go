@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"stepolonia/apps/api/internal/adminhttp"
+	"stepolonia/apps/api/internal/content"
 	"stepolonia/apps/api/internal/database"
 	"stepolonia/apps/api/internal/identity"
 	"stepolonia/apps/api/internal/platform"
@@ -41,33 +42,49 @@ type settingsHTTPFixture struct {
 	server       *httptest.Server
 	owner        *sql.DB
 	editorLogin  *sql.DB
+	runtime      *sql.DB
 	manager      identity.AuthRequest
 	withoutGrant identity.AuthRequest
 }
 
+const settingsObserverLogin = "support-observer@example.test"
+
 func newSettingsHTTPFixture(t *testing.T) settingsHTTPFixture {
+	t.Helper()
+	return newSettingsFixture(t, false)
+}
+
+func newSettingsFixture(t *testing.T, browser bool) settingsHTTPFixture {
 	t.Helper()
 	ctx := context.Background()
 	state := authFixture(t)
 	publishTestSiteCatalog(t, state.db)
 	manager := authFull(t, state)
 	role := fixturePublicationRole(t, state.db, "Support observer")
-	observer := fixturePublicationAccount(t, state, manager, "support-observer@example.test", role)
+	observer := fixturePublicationAccount(t, state, manager, settingsObserverLogin, role)
 	login := openDraftEditorLogin(t, state.db)
 	editor, err := database.NewDraftEditor(ctx, login, state.config)
 	requireNoError(t, err)
 	auth, err := identity.NewAuthService(login, state.config)
 	requireNoError(t, err)
-	reader := siteconfig.NewReader(openPublicationRuntimeLogin(t, state.db))
+	runtime := openPublicationRuntimeLogin(t, state.db)
+	reader := siteconfig.NewReader(runtime)
 	server := httptest.NewUnstartedServer(nil)
 	t.Cleanup(server.Close)
 	adapter, err := adminhttp.NewHandlerWithEditors(adminhttp.Config{
 		CanonicalOrigin: "https://" + server.Listener.Addr().String(), PublishedSite: reader,
 	}, auth, editor, auth)
 	requireNoError(t, err)
-	server.Config.Handler = platform.HandlerWithAuth(nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), adapter, reader)
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+	api := platform.HandlerWithAuth(nil, content.NewPublicReader(runtime), logger, adapter, reader)
+	server.Config.Handler = api
+	if browser {
+		ssrBackend := httptest.NewServer(api)
+		t.Cleanup(ssrBackend.Close)
+		server.Config.Handler = adminBrowserProxy(startAdminFrontend(t, ssrBackend.URL), api, logger)
+	}
 	server.StartTLS()
-	return settingsHTTPFixture{server: server, owner: state.db, editorLogin: login, manager: authReq(manager), withoutGrant: observer}
+	return settingsHTTPFixture{server: server, owner: state.db, editorLogin: login, runtime: runtime, manager: authReq(manager), withoutGrant: observer}
 }
 
 func (f settingsHTTPFixture) request(t *testing.T, actor identity.AuthRequest, method, endpoint, body string, status int) string {

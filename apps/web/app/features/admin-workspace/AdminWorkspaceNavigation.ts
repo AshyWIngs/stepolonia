@@ -1,7 +1,7 @@
 import type { useRouter } from '#imports'
 import { computed, ref } from 'vue'
 import type { LocationQuery, LocationQueryRaw } from 'vue-router'
-import { listCollections, listRegistryRenderers, portalHomeTypeKey, readPortalHomeItem, type CollectionChoice, type RegistryCollection } from '~/utils/admin-content'
+import { listCollections, listRegistryRenderers, readPortalHomeAssignment, type CollectionChoice, type RegistryCollection } from '~/utils/admin-content'
 import { AdminContentError } from '~/utils/admin-request'
 import { portalSettingsPages, type PortalSettingsPage } from '~/utils/admin-site-settings'
 
@@ -53,7 +53,6 @@ export class AdminWorkspaceNavigation {
   readonly returningToDraftList = ref(false)
   readonly noCollectionsOnEntry = ref(false)
   private collectionNavigationRequest = 0
-  private contentSelectionRequest = 0
   private openingDefault = false
   readonly portalPage = ref<PortalSettingsPage>('identity')
   readonly permissionTexts = ref(false)
@@ -194,6 +193,10 @@ export class AdminWorkspaceNavigation {
   restoreWorkspace(query = this.router.currentRoute.value.query, fromHistory = false) {
     const { section, view, draft } = query
     const tool = section === 'account' ? section : domains.find(entry => entry === section)
+    if (tool === 'settings' && view === 'home-layout') {
+      void this.openFormerHomeSettings()
+      return
+    }
     if (tool && isPortalTool(tool)) {
       this.restorePortal(tool, query, fromHistory)
       return
@@ -209,6 +212,24 @@ export class AdminWorkspaceNavigation {
     if (tool === 'content' && this.restoreContent(collectionFromView(view), draft)) return
     if (tool === 'registry') this.restoreRegistry(view)
     this.openTool(tool, fromHistory, 'replace')
+  }
+
+  private async openFormerHomeSettings() {
+    const previous = this.router.currentRoute.value.fullPath
+    let home: Awaited<ReturnType<typeof readPortalHomeAssignment>>
+    try { home = await readPortalHomeAssignment() }
+    catch (error) {
+      if (error instanceof AdminContentError && error.status === 401) { await this.sessionChanged(); return }
+      if (this.router.currentRoute.value.fullPath === previous) this.collectionPageError.value = 'admin.unavailable'
+    }
+    if (!this.isActive() || this.router.currentRoute.value.fullPath !== previous) return
+    if (home) {
+      this.restoreRegistry(home.collection_key)
+      this.openTool('registry', true, 'replace')
+      return
+    }
+    this.restoreContent('', undefined)
+    this.openTool('content', true, 'replace')
   }
 
   private restorePortal(tool: 'settings' | 'localization', { view, group }: LocationQuery, fromHistory: boolean) {
@@ -369,27 +390,7 @@ export class AdminWorkspaceNavigation {
 
   selectContent = (key: string) => {
     if (this.locked()) return
-    if (key === this.contentSelection.value && key !== portalHomeTypeKey) return
-    const request = ++this.contentSelectionRequest
-    if (key === portalHomeTypeKey) void this.openPortalHome(request)
-    else this.navigate(() => { this.openContentSelection(key) })
-  }
-
-  private async openPortalHome(request: number) {
-    const from = this.router.currentRoute.value.fullPath
-    const current = () => this.isActive() && this.activeTool.value === 'content' &&
-      this.router.currentRoute.value.fullPath === from && this.contentSelectionRequest === request
-    this.collectionPageError.value = ''
-    try {
-      const itemID = await readPortalHomeItem() ?? ''
-      if (this.contentSelection.value === portalHomeTypeKey && this.contentDraft.value === itemID) return
-      if (current()) this.navigate(() => { this.openContentSelection(portalHomeTypeKey, itemID) })
-    }
-    catch (error: unknown) {
-      if (!current()) return
-      if (error instanceof AdminContentError && error.status === 401) await this.sessionChanged()
-      else this.collectionPageError.value = 'admin.unavailable'
-    }
+    this.navigate(() => this.openContentSelection(key))
   }
 
   private openContentSelection(key: string, itemID = '') {

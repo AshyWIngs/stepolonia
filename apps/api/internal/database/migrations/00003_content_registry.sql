@@ -64,12 +64,16 @@ CREATE TABLE public.content_fields (
     field_id uuid NOT NULL,
     key text COLLATE "C" NOT NULL,
     display_labels jsonb NOT NULL DEFAULT '{}',
+    public_hidden boolean NOT NULL DEFAULT false,
     CONSTRAINT content_fields_pkey PRIMARY KEY (type_id, field_id),
     CONSTRAINT content_fields_type_fkey FOREIGN KEY (
         type_id
     ) REFERENCES public.content_types (id) ON DELETE RESTRICT,
     CONSTRAINT content_fields_type_key UNIQUE (type_id, key),
     CONSTRAINT content_fields_key_check CHECK (key ~ '^[a-z][a-z0-9_]{0,63}$'),
+    CONSTRAINT content_fields_public_hidden_check CHECK (
+        NOT public_hidden OR key NOT IN ('title', 'slug')
+    ),
     CONSTRAINT content_fields_labels_check CHECK (
         jsonb_typeof(display_labels) = 'object'
         AND octet_length(display_labels::text) <= 8192
@@ -252,10 +256,14 @@ COMMENT ON TABLE public.content_schemas IS
 'Semantic versions assembled and sealed atomically before commit.';
 
 COMMENT ON TABLE public.content_fields IS
-'Immutable field identities with independently editable display labels.';
+'Immutable field identities with independently editable display labels '
+'and visibility.';
 
 COMMENT ON COLUMN public.content_fields.display_labels IS
 'Bounded locale label/help map; display edits never change semantic schema.';
+
+COMMENT ON COLUMN public.content_fields.public_hidden IS
+'Suppresses the field from all public projections without revising snapshots.';
 
 COMMENT ON TABLE public.content_field_definitions IS
 'Pinned scalar or optional relation definitions; executable options are '
@@ -304,7 +312,8 @@ GRANT UPDATE (
 
 GRANT UPDATE (sealed) ON public.content_schemas TO sp_publisher;
 
-GRANT UPDATE (display_labels) ON public.content_fields TO sp_publisher;
+GRANT UPDATE (display_labels, public_hidden)
+ON public.content_fields TO sp_publisher;
 
 CREATE VIEW public.public_content_system_fields
 WITH (security_barrier = true) AS

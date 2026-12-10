@@ -1,10 +1,8 @@
 import type { components } from '@stepolonia/sdk'
 import { computed, ref, type Ref } from 'vue'
-import type { EditableDraft, EditorField, EditorMetadata, Scalar } from '~/utils/admin-content'
+import type { EditableDraft, EditorField, EditorMetadata, DraftFieldValue } from '~/utils/admin-content'
 import { ownValue, savedFieldValue, type FieldEdit } from '~/utils/draft-edit-buffer'
-import type { HomeSectionName } from '~/utils/portal-home'
 import { suggestSlug, type SlugRule } from '~/utils/slug-suggestion'
-import { canEditHomeCuration, homePinLimit, isHomeCurationLocked, savedHomeCurationSelection, type HomeCurationGroup } from './home-curation'
 
 type DraftFieldContext = {
   uiLanguage: string
@@ -82,11 +80,12 @@ export class DraftFields {
         ? this.context.translate(`admin.content_field_${field.key}`)
         : field.key),
       help: labels?.help || this.fieldHelp(field, builtIn),
-      relationLanguage: field.kind === 'relation' ? this.selectedLanguage.value || this.context.defaultLanguage : undefined,
+      relationLanguage: ['relation', 'relations'].includes(field.kind) ? this.selectedLanguage.value || this.context.defaultLanguage : undefined,
     }
   }
 
   private fieldHelp(field: EditorField, builtIn: boolean) {
+    if (field.kind === 'relations' && field.editable) return this.context.translate('admin.layout_ordered_help')
     if (field.kind === 'relation' && field.editable && field.relation_target) return this.context.translate('admin.content_relation_help')
     if (builtIn && field.key === 'slug' && field.config.slug) return this.context.translate('admin.content_field_slug_help')
     return undefined
@@ -102,10 +101,11 @@ export class DraftFields {
     return this.draft.value ? savedFieldValue(this.draft.value, field, locale) : undefined
   }
 
-  private writeEdit(field: EditorField, locale: string, value: Scalar | undefined) {
+  private writeEdit(field: EditorField, locale: string, value: DraftFieldValue | undefined) {
     if (!this.draft.value || !field.editable) return
     const key = editKey(field, locale)
-    if (value === savedFieldValue(this.draft.value, field, locale)) this.edits.value.delete(key)
+    const before = savedFieldValue(this.draft.value, field, locale)
+    if (value === before || (Array.isArray(value) && JSON.stringify(value) === JSON.stringify(before ?? []))) this.edits.value.delete(key)
     else this.edits.value.set(key, { field, locale, value })
     this.invalid.value.delete(field.field_id)
   }
@@ -114,7 +114,7 @@ export class DraftFields {
     return suggestSlug(title, locale, this.context.slugRules, field.config.max_length, field.config.min_length)
   }
 
-  edit(field: EditorField, locale: string, value: Scalar | undefined) {
+  edit(field: EditorField, locale: string, value: DraftFieldValue | undefined) {
     this.writeEdit(field, locale, value)
     const slug = this.addressField.value
     if (!locale || !this.draft.value?.locales || !field.editable || field.key !== 'title' || !slug?.editable) return
@@ -125,28 +125,6 @@ export class DraftFields {
     this.writeEdit(slug, locale, this.suggestAddress(slug, locale, value))
   }
 
-  homeCurationLocked(section: HomeSectionName, locale: string) {
-    return isHomeCurationLocked(this.metadata.value, locale, section)
-  }
-
-  editHomeCuration(group: HomeCurationGroup, locale: string, items: string[]) {
-    const draft = this.draft.value
-    if (!draft || !this.activeLanguage(locale) || !canEditHomeCuration(group) || this.homeCurationLocked(group.section, locale)) return
-    if (items.length > homePinLimit || new Set(items).size !== items.length) return
-    const saved = savedHomeCurationSelection(draft, group, locale)
-    const unchanged = items.length === saved.length && items.every((id, index) => id === saved.at(index))
-    // The stored mode and slots also represent selections from earlier homepage versions.
-    const mode = items.length ? 'manual' : 'latest'
-    for (const [index, field] of [group.mode, ...group.slots].entries()) {
-      const value = index === 0 ? mode : items[index - 1]
-      const key = editKey(field, locale)
-      // A changed curated list replaces all of its slots in one authorized patch.
-      if (unchanged) this.edits.value.delete(key)
-      else this.edits.value.set(key, { field, locale, value })
-      this.invalid.value.delete(field.field_id)
-    }
-  }
-
   clearRelation(field: EditorField, locale: string) {
     if (this.draft.value && field.editable && field.kind === 'relation') {
       this.edits.value.set(editKey(field, locale), { field, locale, value: undefined })
@@ -154,6 +132,9 @@ export class DraftFields {
   }
 
   missingFields(fields: EditorField[], locale: string) {
-    return fields.filter(field => field.required && this.valueFor(field, locale) === undefined)
+    return fields.filter(field => {
+      const value = this.valueFor(field, locale)
+      return field.required && (value === undefined || (Array.isArray(value) && !value.length))
+    })
   }
 }

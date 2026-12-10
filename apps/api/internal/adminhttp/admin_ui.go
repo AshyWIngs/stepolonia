@@ -161,13 +161,19 @@ func adminUIOperation(rt route, example any) *huma.Operation {
 }
 
 func addAdminUISchemas(schemas map[string]*huma.Schema) {
+	appearance := exampleTheme.Configuration.ThemeConfiguration
+	appearance.LightLogo, appearance.DarkLogo, appearance.Favicon = siteconfig.BrandPath+"light", siteconfig.BrandPath+"dark", siteconfig.BrandPath+"favicon"
 	entry := siteconfig.AdminEntry{
 		Version: exampleUUID, Title: apiexamples.PortalSettings().Title, Language: languageExample,
 		Languages: []siteconfig.Language{languageExample}, Messages: map[string]string{"admin.sign_in": "Zaloguj się"},
+		Theme: &appearance,
 	}
 	catalog := siteconfig.AdminCatalog{AdminEntry: entry, DefaultLanguage: "pl", SlugRules: []siteconfig.SlugRule{slugRuleExample()}}
 	catalog.Messages = map[string]string{"admin.sign_in": "Zaloguj się", "articles": "Materiały"}
-	schemas[adminEntrySchema] = responseDTOSchema("Published interface texts used before a full session. This example shows one key.", entry)
-	schemas[adminCatalogSchema] = responseDTOSchema("Published workspace catalog, naming defaults and verified account. This example shows two keys.",
+	schemas[adminEntrySchema] = responseDTOSchema("Published interface texts and appearance used before a full session. This example shows one key.", entry)
+	schemas[adminCatalogSchema] = responseDTOSchema("Published workspace catalog, appearance, naming defaults and verified account. This example shows two keys.",
 		adminCatalogResponse{AdminCatalog: catalog, AccountID: exampleUUID})
+	schema := themeSchema("Published palette and brand image URLs from the same revision as the interface catalog.", appearance)
+	schemas[adminEntrySchema].Properties["theme"] = schema
+	schemas[adminCatalogSchema].Properties["theme"] = schema
 }

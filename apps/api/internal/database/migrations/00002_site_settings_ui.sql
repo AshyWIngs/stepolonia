@@ -31,6 +31,24 @@ CREATE TABLE public.initial_site_defaults (
     )
 );
 
+CREATE TABLE public.site_themes (
+    id uuid CONSTRAINT site_themes_pkey PRIMARY KEY,
+    version uuid NOT NULL,
+    name text NOT NULL,
+    theme_configuration jsonb NOT NULL,
+    CONSTRAINT site_themes_name_check CHECK (
+        length(btrim(name)) BETWEEN 1 AND 80
+    ),
+    CONSTRAINT site_themes_configuration_check CHECK (
+        jsonb_typeof(theme_configuration) = 'object'
+    )
+);
+
+CREATE UNIQUE INDEX site_themes_name_key ON public.site_themes (lower(name));
+
+COMMENT ON TABLE public.site_themes IS
+'Editable themes for this installation. Published revisions hold copies.';
+
 CREATE TABLE public.site_revisions (
     tagline text NOT NULL,
     notice text NOT NULL,
@@ -44,6 +62,15 @@ CREATE TABLE public.site_revisions (
     default_language text NOT NULL,
     fallback_language text NOT NULL,
     sealed boolean NOT NULL DEFAULT false,
+    theme_snapshot jsonb,
+    home_layout jsonb,
+    CONSTRAINT site_revisions_theme_snapshot_check CHECK (
+        jsonb_typeof(theme_snapshot) = 'object'
+    ),
+    CONSTRAINT site_revisions_home_layout_check CHECK (
+        jsonb_typeof(home_layout) = 'object'
+        AND octet_length(home_layout::text) <= 8192
+    ),
     CONSTRAINT site_revisions_description_check CHECK (
         length(description) <= 2000
     ),
@@ -366,7 +393,8 @@ SELECT
     r.fallback_language,
     r.tagline,
     r.notice,
-    r.accent
+    r.accent,
+    r.theme_snapshot -> 'configuration' AS theme
 FROM public.site_state AS s
 INNER JOIN public.site_revisions AS r ON s.published_id = r.id AND r.sealed
 INNER JOIN public.languages AS d ON r.default_language = d.code AND d.is_enabled
@@ -541,6 +569,7 @@ REVOKE ALL ON public.initial_site_defaults,
 public.initial_ui_messages,
 public.initial_slug_rules,
 public.ui_message_keys,
+public.site_themes,
 public.site_revisions,
 public.site_state,
 public.site_revision_keys,
@@ -552,6 +581,8 @@ public.site_revision_slug_rules FROM public;
 GRANT SELECT ON public.ui_message_keys TO sp_publisher;
 
 GRANT SELECT ON public.initial_slug_rules TO sp_publisher;
+
+GRANT SELECT, INSERT, UPDATE ON public.site_themes TO sp_publisher;
 
 GRANT SELECT,
 INSERT,
@@ -585,6 +616,13 @@ COMMENT ON COLUMN public.site_revisions.notice IS
 COMMENT ON COLUMN public.site_revisions.accent IS
 'Theme accent as a hexadecimal RGB color (#RRGGBB).';
 
+COMMENT ON COLUMN public.site_revisions.theme_snapshot IS
+'Published copy of a library theme. NULL selects the built-in appearance.';
+
+COMMENT ON COLUMN public.site_revisions.home_layout IS
+'Homepage field and collection bindings. '
+'NULL selects the installation baseline.';
+
 -- +goose Down
 DROP VIEW public.public_language_flags;
 DROP VIEW public.public_slug_rules;
@@ -598,6 +636,7 @@ DROP TABLE public.site_revision_language_flags;
 DROP TABLE public.site_revision_languages;
 DROP TABLE public.site_revision_keys;
 DROP TABLE public.site_revisions;
+DROP TABLE public.site_themes;
 DROP TABLE public.initial_site_defaults;
 DROP TABLE public.initial_ui_messages;
 DROP TABLE public.initial_slug_rules;

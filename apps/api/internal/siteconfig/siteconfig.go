@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/rand"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"maps"
 	"slices"
@@ -32,13 +33,14 @@ type Language struct {
 	Direction  string `json:"direction" enum:"ltr,rtl" doc:"Text direction for this language." example:"ltr"`
 }
 type Publication struct {
-	Version           string            `json:"version" format:"uuid" doc:"Opaque UUID of this atomic settings and catalog publication. Supply it as version to detect publication changes." example:"33333333-3333-4333-8333-333333333333"`
-	Settings          Settings          `json:"settings" doc:"Site settings from the same atomic publication as messages."`
-	RequestedLanguage string            `json:"requested_language" doc:"Normalized requested UI language; empty when omitted."`
-	Language          Language          `json:"language" doc:"Language of the complete returned UI catalog, after fallback."`
-	Languages         []Language        `json:"languages" nullable:"false" doc:"Published active UI languages ordered by code. Each has a complete catalog in this publication."`
-	Messages          map[string]string `json:"messages" doc:"Visitor catalog keyed by public UI message key. Values are templates in language.code and may contain named placeholders."`
-	LanguageFlags     map[string]string `json:"language_flags,omitempty" doc:"Static SVG flags for enabled languages, keyed by exact language code. Missing entries use the standard globe."`
+	Version           string              `json:"version" format:"uuid" doc:"Opaque UUID of this atomic settings and catalog publication. Supply it as version to detect publication changes." example:"33333333-3333-4333-8333-333333333333"`
+	Settings          Settings            `json:"settings" doc:"Site settings from the same atomic publication as messages."`
+	RequestedLanguage string              `json:"requested_language" doc:"Normalized requested UI language; empty when omitted."`
+	Language          Language            `json:"language" doc:"Language of the complete returned UI catalog, after fallback."`
+	Languages         []Language          `json:"languages" nullable:"false" doc:"Published active UI languages ordered by code. Each has a complete catalog in this publication."`
+	Messages          map[string]string   `json:"messages" doc:"Visitor catalog keyed by public UI message key. Values are templates in language.code and may contain named placeholders."`
+	LanguageFlags     map[string]string   `json:"language_flags,omitempty" doc:"Static SVG flags for enabled languages, keyed by exact language code. Missing entries use the standard globe."`
+	Theme             *ThemeConfiguration `json:"theme,omitempty" doc:"Published appearance. Omitted for the built-in appearance."`
 }
 type Draft struct {
 	Settings      Settings
@@ -146,12 +148,28 @@ func readPublication(ctx context.Context, tx *sql.Tx, result *publicationSnapsho
 	if err := checkPublicRole(ctx, tx); err != nil {
 		return err
 	}
-	err := tx.QueryRowContext(ctx, `SELECT id::text,title,description,default_language,fallback_language,tagline,notice,accent FROM public.public_site`).Scan(&result.Version, &result.Settings.Title, &result.Settings.Description, &result.Settings.DefaultLanguage, &result.Settings.FallbackLanguage, &result.Settings.Tagline, &result.Settings.Notice, &result.Settings.Accent)
+	var theme []byte
+	var light, dark, favicon string
+	err := tx.QueryRowContext(ctx, `
+SELECT id::text,title,description,default_language,fallback_language,tagline,notice,accent,
+ theme - ARRAY['light_logo_svg','dark_logo_svg','favicon_svg'],
+ coalesce(encode(sha256(convert_to(theme ->> 'light_logo_svg', 'UTF8')), 'hex'), ''),
+ coalesce(encode(sha256(convert_to(theme ->> 'dark_logo_svg', 'UTF8')), 'hex'), ''),
+ coalesce(encode(sha256(convert_to(theme ->> 'favicon_svg', 'UTF8')), 'hex'), '')
+FROM public.public_site`).Scan(&result.Version, &result.Settings.Title, &result.Settings.Description, &result.Settings.DefaultLanguage, &result.Settings.FallbackLanguage, &result.Settings.Tagline, &result.Settings.Notice, &result.Settings.Accent, &theme, &light, &dark, &favicon)
 	if err != nil {
 		return dbError(err)
 	}
 	if version != "" && !strings.EqualFold(version, result.Version) {
 		return failure(409, versionConflictCode)
+	}
+	if theme != nil {
+		var configuration ThemeConfiguration
+		if err := json.Unmarshal(theme, &configuration); err != nil {
+			return dbError(err)
+		}
+		configuration.setPublishedBrandURLs(light, dark, favicon)
+		result.Theme = &configuration
 	}
 	if err = readLocalization(ctx, tx, &result.Publication, audience); err != nil {
 		return err
@@ -199,7 +217,9 @@ func normalizeDraft(input Draft) (Draft, error) {
 
 func storeDraft(ctx context.Context, tx *sql.Tx, id string, input Draft) error {
 	v := input.Settings
-	_, err := tx.ExecContext(ctx, `INSERT INTO public.site_revisions(id,title,description,default_language,fallback_language,tagline,notice,accent) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, id, v.Title, v.Description, v.DefaultLanguage, v.FallbackLanguage, v.Tagline, v.Notice, v.Accent)
+	_, err := tx.ExecContext(ctx, `INSERT INTO public.site_revisions(id,title,description,default_language,fallback_language,tagline,notice,accent,theme_snapshot,home_layout)
+ SELECT $1,$2,$3,$4,$5,$6,$7,$8,r.theme_snapshot,r.home_layout
+ FROM public.site_state s LEFT JOIN public.site_revisions r ON r.id=s.published_id WHERE s.singleton`, id, v.Title, v.Description, v.DefaultLanguage, v.FallbackLanguage, v.Tagline, v.Notice, v.Accent)
 	if err != nil {
 		return dbError(err)
 	}

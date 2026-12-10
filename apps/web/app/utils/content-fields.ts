@@ -4,7 +4,7 @@ import { isContentNamespace, publicError } from './public-content'
 
 export type PublicContent = components['schemas']['PublicItem']
 export type PublicField = PublicContent['shared'][string]
-export function contentTitle(item: PublicContent): string {
+export function contentTitle(item: Pick<PublicContent, 'localized'>): string {
   const title = item.localized.title
   if (title?.kind !== 'string' || typeof title.value !== 'string') throw publicError(503)
   return title.value
@@ -13,10 +13,10 @@ export function contentBody(item: PublicContent): string {
   const body = item.localized.body
   return body?.kind === 'markdown' ? body.value : ''
 }
-export function contentFields(item: PublicContent) {
+export function contentFields(item: Pick<PublicContent, 'localized' | 'shared'>) {
   const fields = [...Object.entries(item.shared), ...Object.entries(item.localized)]
   for (const [, field] of fields) {
-    if (!['string', 'text', 'markdown', 'enum', 'integer', 'decimal', 'datetime', 'boolean'].includes(field.kind)
+    if (!['string', 'text', 'markdown', 'enum', 'integer', 'decimal', 'datetime', 'boolean', 'image'].includes(field.kind)
       || (field.kind === 'boolean' ? typeof field.value !== 'boolean' : typeof field.value !== 'string')) throw publicError(503)
   }
   return fields.filter(([key]) => !['title', 'slug'].includes(key)).map(([key, field]) => ({ key, field }))

@@ -165,20 +165,24 @@ onMounted(() => { void load() })
           {{ translate('admin.account_change_password') }}
         </button>
         <form v-if="confirmation === 'password'" class="account-password-form" aria-labelledby="account-password-heading" @submit.prevent="confirmAction">
+          <AdminDomainHeader :save-label="translate('admin.account_change_password')" :disabled="busy">
+            <template #actions><button type="button" class="admin-secondary" :disabled="busy" @click="cancel">{{ translate('admin.cancel') }}</button></template>
+          </AdminDomainHeader>
           <p>{{ translate('admin.account_logout_warning') }}</p>
           <label for="account-new-password">{{ translate('admin.account_new_password') }}</label>
           <input id="account-new-password" ref="passwordField" v-model="password" type="password" required :readonly="busy" autocomplete="new-password" aria-describedby="account-password-hint">
           <p id="account-password-hint">{{ translate('admin.users_initial_password_hint') }}</p>
           <p v-if="errorKey" role="alert">{{ translate(errorKey) }}</p>
-          <div class="admin-actions">
-            <button type="submit" :disabled="busy">{{ translate('admin.account_change_password') }}</button>
-            <button type="button" class="admin-secondary" :disabled="busy" @click="cancel">{{ translate('admin.cancel') }}</button>
-          </div>
         </form>
       </section>
 
       <section class="account-section" aria-labelledby="account-sessions-heading">
-        <h2 id="account-sessions-heading" ref="sessionsHeading" tabindex="-1">{{ translate('admin.account_sessions') }}</h2>
+        <AdminDomainHeader :more-label="translate('admin.object_actions')">
+          <template #heading><h2 id="account-sessions-heading" ref="sessionsHeading" tabindex="-1">{{ translate('admin.account_sessions') }}</h2></template>
+          <template #other-actions>
+            <button type="button" class="admin-danger" :disabled="busy || sessionsFailed || Boolean(confirmation)" @click="selectAction('all', $event)">{{ translate('admin.account_revoke_all') }}</button>
+          </template>
+        </AdminDomainHeader>
         <output v-if="sessionNotice">{{ translate(sessionNotice) }}</output>
         <p v-if="errorKey && !confirmation" role="alert">{{ translate(errorKey) }}</p>
         <button v-if="sessionsFailed" type="button" class="admin-secondary" :disabled="busy || Boolean(confirmation)" @click="run(() => loadSessions(offset))">{{ translate('admin.retry') }}</button>
@@ -211,7 +215,6 @@ onMounted(() => { void load() })
         <div class="admin-actions">
           <button v-if="offset" type="button" class="admin-secondary" :disabled="busy || Boolean(confirmation)" @click="run(() => loadSessions(offset - accountPageLimit))">{{ translate('previous') }}</button>
           <button v-if="hasLaterAccountPage(offset, sessions.length)" type="button" class="admin-secondary" :disabled="busy || Boolean(confirmation)" @click="run(() => loadSessions(offset + accountPageLimit))">{{ translate('next') }}</button>
-          <button type="button" class="access-quiet" :disabled="busy || sessionsFailed || Boolean(confirmation)" @click="selectAction('all', $event)">{{ translate('admin.account_revoke_all') }}</button>
         </div>
       </section>
     </template>

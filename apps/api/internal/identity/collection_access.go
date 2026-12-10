@@ -10,6 +10,9 @@ import (
 const (
 	collectionCreatedEvent  = "content.collection_created"
 	collectionRevisedEvent  = "content.collection_revised"
+	fieldHiddenEvent        = "content.field_hidden"
+	fieldShownEvent         = "content.field_shown"
+	fieldRetiredEvent       = "content.field_retired"
 	collectionEnabledEvent  = "content.collection_enabled"
 	collectionDisabledEvent = "content.collection_disabled"
 	initialAccessEvent      = "content.initial_access_granted"
@@ -54,6 +57,30 @@ func (s *AuthService) WithCollectionCreate(ctx context.Context, req AuthRequest,
 
 func (s *AuthService) WithCollectionRevision(ctx context.Context, req AuthRequest, initialize bool, revise collectionWriter) (CollectionAccess, error) {
 	return s.withCollectionMutation(ctx, req, collectionRevisedEvent, initialize, revise)
+}
+
+// WithFieldPublicVisibility audits a projection change against its stable field ID.
+func (s *AuthService) WithFieldPublicVisibility(ctx context.Context, req AuthRequest, hidden bool, write func(context.Context, *sql.Tx) (string, error)) error {
+	event := fieldShownEvent
+	if hidden {
+		event = fieldHiddenEvent
+	}
+	return s.withFieldRegistryChange(ctx, req, event, write)
+}
+
+// WithFieldRetirement commits a schema change and audits the retained field identity.
+func (s *AuthService) WithFieldRetirement(ctx context.Context, req AuthRequest, write func(context.Context, *sql.Tx) (string, error)) error {
+	return s.withFieldRegistryChange(ctx, req, fieldRetiredEvent, write)
+}
+
+func (s *AuthService) withFieldRegistryChange(ctx context.Context, req AuthRequest, event string, write func(context.Context, *sql.Tx) (string, error)) error {
+	return s.authorizedCommandWithFreshness(ctx, req, []string{string(OpContentTypesManage)}, event, false, func(ctx context.Context, tx *sql.Tx, session Session) error {
+		fieldID, err := write(ctx, tx)
+		if err != nil {
+			return err
+		}
+		return securityAudit(ctx, tx, event, session.user, fieldID, "")
+	})
 }
 
 // WithCollectionAvailability commits the availability change and its audit
@@ -191,7 +218,9 @@ func newCollectionGrants(active []accessGrant, change CollectionMutation, fresh 
 	fieldOperations := []string{string(OpContentRead), string(OpContentUpdate), string(OpContentReady), string(OpContentPublish)}
 	grants := []RoleGrant{}
 	if fresh {
-		grants = append(grants, RoleGrant{Operation: opContentCreate, Scope: grantScopeContent, TypeID: change.TypeID, ObjectScope: objectScopeType})
+		grants = append(grants,
+			RoleGrant{Operation: opContentCreate, Scope: grantScopeContent, TypeID: change.TypeID, ObjectScope: objectScopeType},
+			RoleGrant{Operation: string(OpContentDiscardDraft), Scope: grantScopeContent, TypeID: change.TypeID, ObjectScope: objectScopeAssigned})
 		fieldOperations = append(fieldOperations, string(OpContentUnpublish))
 	}
 	for _, operation := range fieldOperations {

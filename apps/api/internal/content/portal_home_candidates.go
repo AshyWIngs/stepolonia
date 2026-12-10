@@ -17,7 +17,7 @@ func (e *DraftEditor) ReadPortalHomeCandidates(ctx context.Context, req identity
 	if err != nil {
 		return identity.PublishedCandidatePage{}, identity.ErrValidation
 	}
-	if _, _, typeKey := homeCurationKeys(section); typeKey == "" {
+	if section != articlesNamespace && section != eventsNamespace {
 		return identity.PublishedCandidatePage{}, identity.ErrValidation
 	}
 
@@ -29,7 +29,7 @@ func (e *DraftEditor) ReadPortalHomeCandidates(ctx context.Context, req identity
 		if err != nil {
 			return err
 		}
-		target := identity.PublishedCandidateTarget{TypeID: group.TargetTypeID, TypeKey: group.targetKey, Namespace: section, TitleKey: titleFieldKey}
+		target := identity.PublishedCandidateTarget{TypeID: group.TargetTypeID, TypeKey: group.targetKey, Namespace: group.targetNamespace, TitleKey: titleFieldKey}
 		page, err = session.ReadPublishedCandidates(ctx, tx, target, locale, query)
 		return err
 	})
@@ -54,16 +54,21 @@ func readableHomeCurationSection(ctx context.Context, tx *sql.Tx, session identi
 	if err != nil {
 		return homeCurationFields{}, err
 	}
-	if access.TypeID != typeID || access.TypeKey != portalHomeTypeKey {
+	if access.TypeID != typeID {
 		return homeCurationFields{}, identity.ErrNotFound
 	}
 	schema, err := loadSchema(ctx, tx, typeID, schemaNo)
 	if err != nil {
 		return homeCurationFields{}, err
 	}
-	group, ok := homeCurationSection(schema, section)
-	if !ok || !group.allowsFields(access.AllowsField) {
-		return homeCurationFields{}, identity.ErrNotFound
+	groups, _, err := boundHomeCuration(ctx, tx, itemID, schema)
+	if err != nil {
+		return homeCurationFields{}, err
 	}
-	return group, nil
+	for _, group := range groups {
+		if group.namespace == section && group.allowsFields(access.AllowsField) {
+			return group, nil
+		}
+	}
+	return homeCurationFields{}, identity.ErrNotFound
 }

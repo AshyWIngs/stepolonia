@@ -17,6 +17,7 @@ import (
 )
 
 const (
+	editorStringKind = "string"
 	draftEditorType  = "b1000000-0000-4000-8000-000000000001"
 	draftHeadline    = "b1000000-0000-4000-8000-000000000002"
 	draftNote        = "b1000000-0000-4000-8000-000000000003"
@@ -128,7 +129,7 @@ func editDraftField(key, value string) content.DraftPatch {
 }
 
 func draftStringValue(value string) content.FieldValue {
-	return content.FieldValue{Kind: "string", Value: json.RawMessage(value)}
+	return content.FieldValue{Kind: editorStringKind, Value: json.RawMessage(value)}
 }
 
 func TestAdminDraftEditorFieldAuthorizationIntegration(t *testing.T) {

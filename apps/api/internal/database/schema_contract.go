@@ -47,7 +47,7 @@ func checkDefinitions(ctx context.Context, db *sql.DB, version int64) error {
 	}
 	defer tx.Rollback()
 	// Use a fixed search_path for catalog serialization.
-	if _, err := tx.ExecContext(ctx, "SET LOCAL search_path=pg_catalog"); err != nil {
+	if _, err := tx.ExecContext(ctx, catalogSearchPath); err != nil {
 		return err
 	}
 	var major int
@@ -137,6 +137,8 @@ const schemaMetadataQuery = `SELECT
  CROSS JOIN LATERAL pg_catalog.aclexplode(COALESCE(p.proacl,pg_catalog.acldefault('f',p.proowner))) a
  WHERE p.pronamespace='public'::regnamespace AND a.grantee<>p.proowner
  AND a.grantee NOT IN ('sp_publisher'::regrole,'sp_language_importer'::regrole,'sp_security'::regrole))`
+
+const catalogSearchPath = "SET LOCAL search_path=pg_catalog"
 
 const schemaDefinitionsQuery = `WITH tables AS (
  SELECT oid,relname,relowner,relacl FROM pg_catalog.pg_class

@@ -139,13 +139,20 @@ func TestDomainMigrationsPartialPrefixesIntegration(t *testing.T) {
 			requireNoError(t, err)
 			_, err = provider.UpTo(context.Background(), version)
 			requireNoError(t, err)
-			domainQARejectUnchanged(t, db, role)
+			if version == previousHomeDomainVersion || version == previousPresentationDomainVersion || version == orderedRelationsDomainVersion {
+				if err := CheckSchema(context.Background(), db); err == nil {
+					t.Fatal("previous schema must require migration")
+				}
+				requireNoError(t, Up(context.Background(), db, role))
+			} else {
+				domainQARejectUnchanged(t, db, role)
+			}
 		})
 	}
 }
 
 func TestDomainMigrationsForeignHistoryIntegration(t *testing.T) {
-	for _, versions := range [][]int{{14}, {1, 3}} {
+	for _, versions := range [][]int{{15}, {1, 3}} {
 		t.Run(fmt.Sprint(versions), func(t *testing.T) {
 			db, role := domainQAFixture(t)
 			files := fstest.MapFS{}

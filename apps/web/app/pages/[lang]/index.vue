@@ -21,16 +21,12 @@ if (!data.value) throw publicError(503)
 
 <template>
   <div v-if="data" class="portal-home">
-    <PublicSiteHeader :languages="data.languages" :current="data.language" :current-path="homePath(language)" />
-    <ContentCollectionNav :language="language" :available="data.sections.map(section => section.namespace)" />
+    <PublicSiteHeader :languages="data.languages" :current="data.language" :current-path="homePath(language)" :source-sections="data.navigation" />
 
-    <PortalHomeIntro
-      :title="data.intro?.title ?? site.title" :body="data.intro?.body"
-      :language="data.intro ? data.language.code : site.default_language"
-      :direction="data.intro ? data.language.direction : undefined"
-    />
+    <MaterialComposition v-if="data.composition.item" :composition="data.composition" :language="language" :dir="data.language.direction" :translate="t" />
+    <PortalHomeIntro v-else :title="site.title" :language="site.default_language" :layout="publication?.theme?.layout" :source-sections="data.navigation" />
     <p v-if="language === site.default_language && site.notice" class="note" :lang="site.default_language">{{ site.notice }}</p>
 
-    <PortalHomeSections :sections="data.sections" :order="data.sectionOrder" :language="language" :ui-language="publication?.language.code ?? language" :direction="data.language.direction" :translate="t" />
+    <PortalHomeSections v-if="data.fallback" :sections="data.fallback.sections" :order="data.fallback.order" :language="language" :ui-language="publication?.language.code ?? language" :direction="data.language.direction" :translate="t" :layout="publication?.theme?.layout" />
   </div>
 </template>

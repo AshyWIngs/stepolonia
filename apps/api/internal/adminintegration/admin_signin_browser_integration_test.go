@@ -22,10 +22,7 @@ import (
 )
 
 func TestAdminSignInBrowserIntegration(t *testing.T) {
-	requireAuthBrowser(t)
-	if os.Getenv("ADMIN_UI_BROWSER_TEST") != "1" {
-		t.Skip("NOT RUN: build Nuxt and set ADMIN_UI_BROWSER_TEST=1")
-	}
+	requireAdminUIBrowser(t)
 	f := newAuthHTTPFixtureWithPublication(t, func(state authFixtureState, auth http.Handler) http.Handler {
 		logger := slog.New(slog.NewTextHandler(io.Discard, nil))
 		runtime := state.runtime
@@ -48,7 +45,7 @@ func TestAdminSignInBrowserIntegration(t *testing.T) {
 		"QA_ADMIN_PASSWORD="+bootstrapTestPassphrase,
 	)
 	output, err := command.CombinedOutput()
-	diagnostic := strings.ReplaceAll(string(output), bootstrapTestPassphrase, "[password]")
+	diagnostic := redactBrowserPassword(output)
 	if err != nil {
 		t.Fatalf("Administration browser verification: %v: %s", err, diagnostic)
 	}
@@ -64,13 +61,27 @@ func TestAdminSignInBrowserIntegration(t *testing.T) {
 	}
 }
 
+func requireAdminUIBrowser(t *testing.T) {
+	t.Helper()
+	requireAuthBrowser(t)
+	if os.Getenv("ADMIN_UI_BROWSER_TEST") != "1" {
+		t.Skip("NOT RUN: build Nuxt and set ADMIN_UI_BROWSER_TEST=1")
+	}
+}
+
+func redactBrowserPassword(output []byte) string {
+	return strings.ReplaceAll(string(output), bootstrapTestPassphrase, "[password]")
+}
+
 func adminBrowserProxy(web *url.URL, api http.Handler, logger *slog.Logger) http.Handler {
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(req *httputil.ProxyRequest) {
 			req.SetURL(web)
 			req.Out.Header.Del("Cookie")
-			if preference, err := req.In.Cookie("sp_content_language"); err == nil {
-				req.Out.AddCookie(preference)
+			for _, name := range []string{"sp_content_language", "sp_public_theme"} {
+				if preference, err := req.In.Cookie(name); err == nil {
+					req.Out.AddCookie(preference)
+				}
 			}
 			req.Out.Header.Del("Authorization")
 		},

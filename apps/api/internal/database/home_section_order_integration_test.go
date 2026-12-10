@@ -15,7 +15,8 @@ func TestDomainMigrationsHomeSectionOrderIntegration(t *testing.T) {
 	requireNoError(t, Up(ctx, db, runtime))
 	page := createHomeSectionOrderFixtures(t, ctx, db)
 	original := publishHomeSectionOrderFixture(t, ctx, db, page, 1, `{"en":null}`)
-	requireNoError(t, BindPortalHome(ctx, db, page))
+	_, err := db.ExecContext(ctx, `INSERT INTO public.portal_home(item_id) VALUES($1)`, page)
+	requireNoError(t, err)
 
 	requireNoError(t, Up(ctx, db, runtime))
 	assertHomeSectionOrderReady(t, ctx, db, page, original)

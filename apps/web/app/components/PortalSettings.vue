@@ -8,6 +8,7 @@ import { PortalRevisionPublication } from '~/features/portal-settings/PortalRevi
 import { PortalSiteDrafts, isPortalAccent } from '~/features/portal-settings/PortalSiteDrafts'
 import { PortalSlugRuleDraft } from '~/features/portal-settings/PortalSlugRuleDraft'
 import { ScopedPortalPublication } from '~/features/portal-settings/ScopedPortalPublication'
+import PortalThemeSettings from '~/features/portal-settings/PortalThemeSettings.vue'
 
 const props = defineProps<{
   page: PortalSettingsPage
@@ -51,6 +52,7 @@ const titleInput = ref<HTMLInputElement>()
 const defaultLanguageInput = ref<HTMLSelectElement>()
 const publicationStatus = ref<HTMLOutputElement | null>(null)
 const languageEditing = ref({ dirty: false, busy: false })
+const themeEditing = ref({ dirty: false, busy: false })
 let active = true
 
 const publication = new ScopedPortalPublication({
@@ -106,8 +108,8 @@ const scopeEdited = computed(() => {
 })
 watch(scopeEdited, edited => { if (edited) scopedNotice.value = '' })
 
-const hasEdits = computed(() => languageEditing.value.dirty || dirty.value || siteDrafts.dirty.value || slugRulesDirty.value)
-watch([hasEdits, () => busy.value || scopedBusy.value || languageEditing.value.busy], ([edited, saving]) => {
+const hasEdits = computed(() => themeEditing.value.dirty || languageEditing.value.dirty || dirty.value || siteDrafts.dirty.value || slugRulesDirty.value)
+watch([hasEdits, () => busy.value || scopedBusy.value || languageEditing.value.busy || themeEditing.value.busy], ([edited, saving]) => {
   emit('editing-state', { dirty: edited, busy: saving })
 })
 
@@ -368,10 +370,22 @@ onBeforeUnmount(() => {
       <div><button type="button" data-catalog-recovery :disabled="busy || scopedBusy" @click="reviewPendingDraft">{{ translate('admin.settings_identity') }}</button></div>
     </template>
 
+    <PortalThemeSettings
+      v-if="editableSettings" v-show="page === 'appearance'" :visible="page === 'appearance'"
+      :csrf="csrf" :language="editableSettings.settings.default_language" :translate="translate"
+      @editing-state="themeEditing = $event" @published="emit('published')" @session-changed="emit('session-changed')"
+    />
+
     <form
       v-if="editableSettings && page === 'appearance'" class="admin-domain settings-focused-form"
       aria-labelledby="admin-heading" @submit.prevent="saveScoped('appearance')"
     >
+      <AdminDomainHeader
+        :save-label="translate('admin.settings_save_appearance')"
+        :disabled="publication.saveBlocked('appearance') || accentDraft === editableSettings.settings.accent"
+      >
+        <template v-if="scopeEdited" #status><small>{{ translate('admin.draft_unsaved') }}</small></template>
+      </AdminDomainHeader>
       <fieldset class="settings-fields" :disabled="busy || scopedBusy || editableSettings.has_draft || pendingDraftConflict">
         <dl class="settings-color-comparison">
           <div>
@@ -393,12 +407,6 @@ onBeforeUnmount(() => {
         </div>
         <p id="portal-accent-help">{{ translate('admin.settings_accent_help') }} <code>#536f89</code></p>
       </fieldset>
-      <AdminDomainHeader
-        :save-label="translate('admin.settings_save_appearance')"
-        :disabled="publication.saveBlocked('appearance') || accentDraft === editableSettings.settings.accent"
-      >
-        <template v-if="scopeEdited" #actions><small>{{ translate('admin.draft_unsaved') }}</small></template>
-      </AdminDomainHeader>
       <PortalScopeFeedback v-bind="publication.feedback('appearance')" @reload="refreshScoped('appearance')" />
     </form>
 
@@ -417,6 +425,10 @@ onBeforeUnmount(() => {
             <span v-if="Object.hasOwn(flagUpdates, code)">{{ translate('admin.draft_unsaved') }}</span>
           </summary>
           <form @submit.prevent="saveScoped('language-flags')">
+            <AdminDomainHeader
+              :save-label="translate('admin.language_flag_save')"
+              :disabled="disabled || publication.saveBlocked('language-flags') || !Object.hasOwn(flagUpdates, code)"
+            />
             <fieldset class="settings-fields" :disabled="disabled || busy || scopedBusy || editableSettings.has_draft || pendingDraftConflict">
               <PortalLanguageFlags
                 ref="flagEditor" :language="code" :model-value="flagUpdates"
@@ -424,10 +436,6 @@ onBeforeUnmount(() => {
                 :invalid="scopedFailure === 'admin.language_flag_invalid'" @update:model-value="updateLanguageFlags"
               />
             </fieldset>
-            <AdminDomainHeader
-              :save-label="translate('admin.language_flag_save')"
-              :disabled="disabled || publication.saveBlocked('language-flags') || !Object.hasOwn(flagUpdates, code)"
-            />
             <PortalScopeFeedback v-bind="publication.feedback('language-flags')" @reload="refreshScoped('language-flags')" />
           </form>
         </details>
@@ -438,6 +446,12 @@ onBeforeUnmount(() => {
       v-if="editableSettings && page === 'identity' && detailsDraft"
       class="admin-domain settings-focused-form" aria-labelledby="admin-heading"
       @submit.prevent="editableSettings.has_draft ? save() : saveScoped('details')">
+      <AdminDomainHeader
+        :save-label="translate(editableSettings.has_draft ? 'admin.settings_apply_pending' : 'admin.settings_save_changes')"
+        :disabled="editableSettings.has_draft ? busy || scopedBusy || conflict || pendingDraftConflict : !detailsDirty || publication.saveBlocked('details') || conflict"
+      >
+        <template v-if="scopeEdited" #status><small>{{ translate('admin.draft_unsaved') }}</small></template>
+      </AdminDomainHeader>
       <fieldset class="settings-fields settings-field-grid" :disabled="busy || scopedBusy || pendingDraftConflict">
         <div class="settings-field">
           <label for="portal-title">{{ translate('admin.portal_name') }}</label>
@@ -460,17 +474,6 @@ onBeforeUnmount(() => {
           <textarea v-else id="portal-notice" v-model="detailsDraft.notice" maxlength="2000" rows="3" />
         </div>
       </fieldset>
-      <AdminDomainHeader
-        v-if="!editableSettings.has_draft" :save-label="translate('admin.settings_save_changes')"
-        :disabled="!detailsDirty || publication.saveBlocked('details') || conflict"
-      >
-        <template v-if="scopeEdited" #actions><small>{{ translate('admin.draft_unsaved') }}</small></template>
-      </AdminDomainHeader>
-      <div v-else class="admin-actions">
-        <button type="submit" class="settings-primary" :disabled="busy || scopedBusy || conflict || pendingDraftConflict">
-          {{ translate('admin.settings_apply_pending') }}
-        </button>
-      </div>
       <PortalScopeFeedback v-bind="publication.feedback('details')" @reload="refreshScoped('details')" />
       <p v-if="editableSettings.has_draft">{{ translate('admin.settings_pending') }}</p>
     </form>
@@ -479,6 +482,12 @@ onBeforeUnmount(() => {
       v-if="editableSettings && page === 'language-preferences' && localeDefaultsDraft"
       class="admin-domain settings-focused-form" aria-labelledby="admin-heading" @submit.prevent="saveScoped('locale-defaults')"
     >
+      <AdminDomainHeader
+        :save-label="translate('admin.settings_save_locale_defaults')"
+        :disabled="!localeDefaultsDirty || publication.saveBlocked('locale-defaults')"
+      >
+        <template v-if="scopeEdited" #status><small>{{ translate('admin.draft_unsaved') }}</small></template>
+      </AdminDomainHeader>
       <fieldset class="settings-fields settings-field-grid" :disabled="busy || scopedBusy || editableSettings.has_draft || pendingDraftConflict">
         <div class="settings-field">
           <label for="portal-default-language">{{ translate('admin.default_language') }}</label>
@@ -497,12 +506,6 @@ onBeforeUnmount(() => {
           </select>
         </div>
       </fieldset>
-      <AdminDomainHeader
-        :save-label="translate('admin.settings_save_locale_defaults')"
-        :disabled="!localeDefaultsDirty || publication.saveBlocked('locale-defaults')"
-      >
-        <template v-if="scopeEdited" #actions><small>{{ translate('admin.draft_unsaved') }}</small></template>
-      </AdminDomainHeader>
       <PortalScopeFeedback v-bind="publication.feedback('locale-defaults')" @reload="refreshScoped('locale-defaults')" />
     </form>
 
@@ -552,20 +555,13 @@ onBeforeUnmount(() => {
           :removal-busy="busy || scopedBusy"
           :removal-blocked="catalogDrafts.hasSavedCatalog(catalogTarget) && (registryRepairRequired || publication.saveBlocked('catalogs'))"
           :incomplete-error="scopedFailure === 'admin.settings_complete_catalog' ? 'portal-catalogs-error' : failure === 'admin.settings_complete_catalog' ? 'portal-settings-error' : undefined"
+          :can-save="!registryRepairRequired && !editableSettings.has_draft" :dirty="scopeEdited"
+          :save-disabled="Boolean(catalogTarget) || !scopeEdited || publication.saveBlocked('catalogs')"
           :permission-texts="permissionTexts" @update:permission-texts="emit('update:permission-texts', $event)"
           @add-catalog="catalogDrafts.addCatalog()" @select-removal="startCatalogRemoval"
           @cancel-removal="publication.selectScope('catalogs')" @confirm-removal="confirmCatalogRemoval"
           @update:message="(key, value) => catalogDrafts.changeMessage(key, value)"
         >
-          <template #publication="{ editing }">
-            <AdminDomainHeader
-              v-if="(editing || scopeEdited) && !registryRepairRequired && !editableSettings.has_draft"
-              :save-label="translate('admin.settings_save_translations')"
-              :disabled="Boolean(catalogTarget) || !scopeEdited || publication.saveBlocked('catalogs')"
-            >
-              <template v-if="scopeEdited" #actions><small>{{ translate('admin.draft_unsaved') }}</small></template>
-            </AdminDomainHeader>
-          </template>
           <template #feedback>
             <PortalScopeFeedback v-bind="publication.feedback('catalogs')" @reload="refreshScoped('catalogs')" />
           </template>

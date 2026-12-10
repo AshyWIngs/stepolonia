@@ -29,17 +29,22 @@ func privateRoutes() map[string][]route {
 	all[ratePolicyPath] = ratePolicyRoutes
 	all[roleGrantOptionsPath] = []route{readRoleGrantOptionsRoute}
 	all[contentAssigneesPath] = []route{readContentAssigneesRoute, replaceContentAssigneesRoute}
-	all[portalHomePath] = []route{readPortalHomeRoute}
+	all[portalHomePath] = []route{readPortalHomeRoute, changeHomeRoute}
 	all[portalHomeCandidatesPath] = []route{portalHomeCandidatesRoute}
 	all[createDraftPath] = collectionDraftRoutes
 	all[contentDraftPath] = itemDraftRoutes
 	all[uploadImagePath] = []route{uploadImageRoute}
 	all[contentCollectionsPath] = []route{listCollectionsRoute, registryCreateRoute}
 	all[registryCollectionPath] = []route{registryReadRoute, registryReviseRoute}
+	for action, rt := range presentationRoutes {
+		all[registryCollectionPath+"/"+action] = []route{rt}
+	}
 	all[registryAvailabilityPath] = []route{registryAvailabilityRoute}
 	all[registryNamesPath] = []route{registryNamesRoute}
 	all[registryIconPath] = []route{registryIconRoute}
 	all[registryFieldChangesPath] = []route{registryFieldChangesRoute}
+	all[registryFieldVisibilityPath] = []route{registryFieldVisibilityRoute}
+	all[registryFieldRetirementPath] = []route{registryFieldRetirementRoute}
 	all[registryRenderersPath] = []route{registryRendererRoute}
 	all[draftMetadataPath] = []route{readDraftMetadataRoute}
 	for path, rt := range draftCandidateRoutes {

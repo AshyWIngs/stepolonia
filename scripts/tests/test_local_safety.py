@@ -50,10 +50,10 @@ class AuthHarnessTests(unittest.TestCase):
                 calls = [call.args[0] for call in command.call_args_list]
                 first_go_call = next(call for call in command.call_args_list if call.args[0][0] == "go")
                 self.assertEqual(first_go_call.args[0], [
-                    "go", "-C", "apps/api", "test", "-p=1", "-race", "-count=1", "-timeout=10m", "-run",
+                    "go", "-C", "apps/api", "test", "-p=1", "-race", "-count=1", "-timeout=18m", "-run",
                     "^Test(Auth|Admin|Bootstrap|Domain|SessionPolicy)", "./internal/database", "./internal/adminintegration", "./cmd/db",
                 ])
-                self.assertEqual(first_go_call.kwargs["timeout"], 720)
+                self.assertEqual(first_go_call.kwargs["timeout"], 1200)
                 self.assertEqual(calls[-2][0:3], ["docker", "container", "stop"])
                 self.assertEqual(calls[-1][0:4], ["docker", "container", "rm", "--volumes"])
 

@@ -85,11 +85,15 @@ func siteResponses(api huma.API) map[string]*huma.Response {
 	}
 	omitted := value
 	omitted.RequestedLanguage = ""
+	registry := api.OpenAPI().Components.Schemas
+	publication := registry.Schema(reflect.TypeFor[siteconfig.Publication](), true, "Publication")
+	registry.Map()["ThemeConfiguration"].Description = "The public layout, light and dark palettes, and image URLs selected by the installation's settings publication."
+	registry.Map()["ThemePalette"].Description = "The color roles used to render public text, links, backgrounds and focus in one browser color mode."
 	responses["200"] = &huma.Response{
 		Description: "One atomic publication with settings and visitor translations, possibly using the configured fallback.",
 		Content: map[string]*huma.MediaType{
 			jsonMediaType: {
-				Schema: api.OpenAPI().Components.Schemas.Schema(reflect.TypeFor[siteconfig.Publication](), true, "Publication"),
+				Schema: publication,
 				Examples: map[string]*huma.Example{
 					"fallback": {Summary: "Kazakh requested, Polish fallback returned", Description: "The example includes one message to illustrate the catalog shape.", Value: value},
 					"omitted":  {Summary: "Polish fallback returned when lang is omitted", Description: "The example includes one message to illustrate the catalog shape.", Value: omitted},

@@ -24,7 +24,7 @@ useHead(() => ({ title: `${data.value?.login} | ${publication?.settings.title}` 
 
 <template>
   <section v-if="data" :lang="publication?.language.code" :dir="publication?.language.direction">
-    <PublicSiteHeader :languages="data.languages" :current="data.language" :current-path="route.fullPath" />
+    <PublicSiteHeader :languages="data.languages" :current="data.language" :current-path="route.fullPath" author />
     <h1 tabindex="-1"><bdi>{{ data.login }}</bdi></h1>
     <h2>{{ t('author_publications') }}</h2>
     <ul v-if="data.items.length" class="article-list" :lang="data.language.code" :dir="data.language.direction">

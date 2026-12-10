@@ -10,6 +10,7 @@ const props = defineProps<{
   rowId: number
   locked: boolean
   existing: boolean
+  rulesEditable?: boolean
   busy: boolean
   readOnly: boolean
   targets: RegistryCollection[]
@@ -27,7 +28,7 @@ const emit = defineEmits<{
 }>()
 const field = defineModel<RegistryField>({ required: true })
 const draft = defineModel<FieldInputDraft>('draft', { required: true })
-const kinds: FieldKind[] = ['string', 'text', 'markdown', 'boolean', 'integer', 'decimal', 'datetime', 'enum', 'relation']
+const kinds: FieldKind[] = ['string', 'text', 'markdown', 'boolean', 'integer', 'decimal', 'datetime', 'enum', 'relation', 'relations', 'image']
 
 function editProperty<Key extends 'scope' | 'visibility'>(key: Key) {
   return computed({
@@ -45,6 +46,24 @@ const fieldKey = computed({
 })
 const scope = editProperty('scope')
 const visibility = editProperty('visibility')
+const mayEditRules = computed(() => !props.locked || props.rulesEditable)
+const hasLengthRules = computed(() => ['string', 'text', 'markdown'].includes(field.value.kind))
+const hasNumberRules = computed(() => ['integer', 'decimal'].includes(field.value.kind))
+const ruleOptions = computed(() => hasLengthRules.value
+  ? [{ key: 'min_length', label: 'admin.registry_min_length', min: 0 }, { key: 'max_length', label: 'admin.registry_max_length', min: 1 }] as const
+  : [{ key: 'min', label: 'admin.registry_min_value' }, { key: 'max', label: 'admin.registry_max_value' }] as const)
+
+function editBound(key: (typeof ruleOptions.value)[number]['key'], event: Event) {
+  const control = event.currentTarget
+  if (!(control instanceof HTMLInputElement)) return
+  const value = control.value.trim()
+  const config = { ...field.value.config }
+  if (!value || key === 'min_length' && control.valueAsNumber === 0) config[key] = undefined
+  else if (key === 'min_length' || key === 'max_length') config[key] = control.valueAsNumber
+  else config[key] = field.value.kind === 'decimal' ? value.replace(',', '.') : value
+  field.value = { ...field.value, config }
+}
+
 const enumInput = computed({
   get: () => draft.value.enumText ?? field.value.config?.codes?.join(', ') ?? '',
   set: (enumText: string) => {
@@ -65,7 +84,7 @@ const fieldKind = computed({
     field.value = {
       ...field.value, kind,
       config: kind === 'enum' ? { codes: parseEnumCodes(enumInput.value) } : undefined,
-      target_type_id: kind === 'relation' ? draft.value.relationTarget : undefined,
+      target_type_id: ['relation', 'relations'].includes(kind) ? draft.value.relationTarget : undefined,
     }
   },
 })
@@ -120,6 +139,12 @@ watchEffect(() => {
       <span>{{ translate(`admin.registry_${field.visibility}`) }}</span>
       <span>{{ translate(field.required ? 'admin.registry_required' : 'admin.registry_optional') }}</span>
     </div>
+    <AdminDomainHeader v-if="!locked && !readOnly" :more-label="translate('admin.object_actions')">
+      <template #other-actions>
+        <button type="button" class="admin-danger" :disabled="busy" @click="emit('remove')">{{ translate('admin.registry_remove_field') }}</button>
+      </template>
+    </AdminDomainHeader>
+    <slot name="lifecycle" />
     <fieldset :disabled="busy || readOnly">
       <template v-if="language">
         <slot />
@@ -185,27 +210,46 @@ watchEffect(() => {
             <option value="public">{{ translate('admin.registry_public') }}</option>
           </select>
         </div>
-        <div v-if="field.kind === 'enum'" class="builder-control">
+      </div>
+      <fieldset v-if="hasLengthRules || hasNumberRules || field.kind === 'enum'" class="builder-field-controls">
+        <legend>{{ translate('admin.registry_field_rules') }}</legend>
+        <p v-if="locked && mayEditRules" class="builder-hint">{{ translate('admin.registry_rules_version') }}</p>
+        <template v-if="hasLengthRules || hasNumberRules">
+          <div v-for="option in ruleOptions" :key="option.key" class="builder-control">
+            <label :for="`registry-${option.key}-${rowId}`">{{ translate(option.label) }}</label>
+            <input
+              v-if="mayEditRules" :id="`registry-${option.key}-${rowId}`" :value="field.config?.[option.key]"
+              :type="hasLengthRules ? 'number' : 'text'" :inputmode="hasLengthRules || field.kind === 'integer' ? 'numeric' : 'decimal'"
+              :min="'min' in option ? option.min : undefined" :max="hasLengthRules ? 65536 : undefined"
+              :placeholder="translate('admin.registry_no_bound')" :aria-describedby="locked ? `registry-rules-hint-${rowId}` : undefined"
+              dir="ltr" @input="editBound(option.key, $event)"
+            >
+            <output v-else :id="`registry-${option.key}-${rowId}`">{{ field.config?.[option.key] ?? translate('admin.registry_no_bound') }}</output>
+          </div>
+        </template>
+        <div v-else class="builder-control">
           <label :for="`registry-codes-${rowId}`">{{ translate('admin.registry_codes') }}</label>
           <input
-            :id="`registry-codes-${rowId}`" ref="codesInput" v-model="enumInput" required dir="ltr"
+            v-if="mayEditRules" :id="`registry-codes-${rowId}`" ref="codesInput" v-model="enumInput" required dir="ltr"
             :aria-invalid="Boolean(enumInput && codesMessage) || undefined" :aria-describedby="`registry-codes-hint-${rowId}`"
           >
-          <p :id="`registry-codes-hint-${rowId}`" class="builder-hint">{{ (enumInput && codesMessage) || translate('admin.registry_codes_format') }}</p>
+          <output v-else :id="`registry-codes-${rowId}`" dir="ltr">{{ field.config?.codes?.join(', ') }}</output>
+          <p v-if="mayEditRules" :id="`registry-codes-hint-${rowId}`" class="builder-hint">{{ (enumInput && codesMessage) || translate('admin.registry_codes_format') }}</p>
         </div>
-      </div>
+        <p v-if="locked" :id="`registry-rules-hint-${rowId}`" class="builder-hint">
+          {{ translate(!mayEditRules ? 'admin.registry_rules_fixed' : field.kind === 'enum' ? 'admin.registry_rules_append' : 'admin.registry_rules_relax') }}
+        </p>
+      </fieldset>
       <RegistryRelationTarget
-        v-if="field.kind === 'relation'" v-model="targetTypeID" :row-id="rowId" :locked="locked"
+        v-if="['relation', 'relations'].includes(field.kind)" v-model="targetTypeID" :row-id="rowId" :locked="locked"
         :targets="targets" :collection-label="collectionLabel" :translate="translate"
       />
-      <button v-if="!locked" type="button" class="admin-secondary" @click="emit('remove')">{{ translate('admin.registry_remove_field') }}</button>
     </fieldset>
     <template v-if="locked">
       <dl class="registry-field-definition">
         <div><dt>{{ translate('admin.registry_field_key') }}</dt><dd><code>{{ field.key }}</code></dd></div>
-        <div v-if="field.kind === 'enum'"><dt>{{ translate('admin.registry_codes') }}</dt><dd><code>{{ field.config?.codes?.join(', ') }}</code></dd></div>
       </dl>
-      <p v-if="!readOnly" class="builder-hint">{{ translate(existing ? 'admin.registry_field_locked' : 'admin.registry_template_locked') }}</p>
+      <p v-if="!readOnly" class="builder-hint">{{ translate(existing && mayEditRules ? 'admin.registry_field_identity_fixed' : existing ? 'admin.registry_field_locked' : 'admin.registry_template_locked') }}</p>
     </template>
   </fieldset>
 </template>

@@ -154,18 +154,22 @@ func roleGrantContract() *huma.Schema {
 	mayDelegate := false
 	installation := []string{"content_types.manage", "content_types.initialize_access", "users.create", "users.read", "users.activate", "users.disable", "roles.create", "roles.read", "roles.edit", "roles.assign", "roles.disable", "roles.enable", "roles.archive", "roles.restore", "roles.delete", "sessions.revoke_any", "audit.read", "settings.manage", "security_policy.manage"}
 	content := []string{string(identity.OpContentRead), "content.items.update", "content.items.ready", "content.items.publish", "content.items.unpublish", "content.items.assign"}
-	allContent := append([]string{"content.items.create"}, content...)
+	discardOperation := string(identity.OpContentDiscardDraft)
+	allContent := append([]string{"content.items.create", discardOperation}, content...)
 	security := roleGrantVariant(installation, roleInstallationScope)
 	create := roleGrantVariant([]string{"content.items.create"}, roleContentScope)
 	addContentGrantProperties(create, []string{roleTypeObjects})
 	data := roleGrantVariant(content, roleContentScope)
 	addContentGrantProperties(data, []string{roleAssignedObjects, roleAnyObjects})
+	discard := roleGrantVariant([]string{discardOperation}, roleContentScope)
+	addContentGrantProperties(discard, []string{roleAssignedObjects, roleAnyObjects})
+	discard.Properties["field_ids"].MaxItems = intPointer(0)
 	installationAuthority := roleAuthoritySchema(roleInstallationScope, allContent)
 	typeAuthority := roleAuthoritySchema("type", allContent)
 	typeAuthority.Properties[typeIDField] = uuidSchema(exampleUUID)
 	typeAuthority.Properties["field_ids"] = roleFieldsSchema()
 	typeAuthority.Required = append(typeAuthority.Required, typeIDField)
-	return &huma.Schema{Description: "One explicit registered grant. Choose exactly one closed shape: installation security, content create, content item access, installation delegation authority or type delegation authority. Irrelevant, null and unknown properties are rejected even when empty or false. Authority grants permission to delegate policies, without content data access.", OneOf: []*huma.Schema{security, create, data, installationAuthority, typeAuthority}, Examples: []any{roleGrantExample(), roleGrantDTO{Operation: string(identity.OpContentRead), Scope: roleContentScope, TypeID: exampleUUID, ObjectScope: roleAssignedObjects, FieldIDs: []string{exampleUUID}}, roleGrantDTO{Operation: roleAuthorityOperation, Scope: roleInstallationScope, TargetScope: roleInstallationScope, ObjectCeiling: roleAnyObjects, MayDelegateContent: &mayDelegate, DelegateOperations: []string{string(identity.OpContentRead)}}}}
+	return &huma.Schema{Description: "One explicit registered grant. Choose exactly one closed shape: installation security, content create, content item access or discard, installation delegation authority or type delegation authority. Irrelevant, null and unknown properties are rejected even when empty or false. Authority grants permission to delegate policies, without content data access.", OneOf: []*huma.Schema{security, create, data, discard, installationAuthority, typeAuthority}, Examples: []any{roleGrantExample(), roleGrantDTO{Operation: string(identity.OpContentRead), Scope: roleContentScope, TypeID: exampleUUID, ObjectScope: roleAssignedObjects, FieldIDs: []string{exampleUUID}}, roleGrantDTO{Operation: roleAuthorityOperation, Scope: roleInstallationScope, TargetScope: roleInstallationScope, ObjectCeiling: roleAnyObjects, MayDelegateContent: &mayDelegate, DelegateOperations: []string{string(identity.OpContentRead)}}}}
 }
 
 func roleGrantVariant(operations []string, scope string) *huma.Schema {
@@ -192,7 +196,7 @@ func roleAuthoritySchema(target string, operations []string) *huma.Schema {
 	schema.Properties["target_scope"] = &huma.Schema{Type: huma.TypeString, Const: target}
 	schema.Properties["object_ceiling"] = &huma.Schema{Type: huma.TypeString, Enum: []any{roleAssignedObjects, roleAnyObjects}}
 	schema.Properties["may_delegate_content"] = &huma.Schema{Type: huma.TypeBoolean, Description: "Whether the authority can issue delegable content grants; independent of can_delegate."}
-	schema.Properties["delegate_operations"] = &huma.Schema{Type: huma.TypeArray, Items: &huma.Schema{Type: huma.TypeString, Enum: stringValues(operations)}, MinItems: intPointer(1), MaxItems: intPointer(7), UniqueItems: true}
+	schema.Properties["delegate_operations"] = &huma.Schema{Type: huma.TypeArray, Items: &huma.Schema{Type: huma.TypeString, Enum: stringValues(operations)}, MinItems: intPointer(1), MaxItems: intPointer(len(operations)), UniqueItems: true}
 	schema.Required = append(schema.Required, "target_scope", "object_ceiling", "may_delegate_content", "delegate_operations")
 	return schema
 }

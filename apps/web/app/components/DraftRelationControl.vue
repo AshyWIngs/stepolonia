@@ -8,6 +8,7 @@ const props = defineProps<{
   editable: boolean
   target?: string
   selectedId?: string
+  exclude?: string[]
   language?: string
   describedBy?: string
   translate: (key: string) => string
@@ -46,7 +47,8 @@ async function search(nextOffset = 0) {
   try {
     const page = await findRelationDrafts(props.target, { q: searchQuery.value }, nextOffset)
     if (request !== searchRequest) return
-    results.value = nextOffset ? [...results.value ?? [], ...page.items] : page.items
+    const available = props.exclude ? page.items.filter(item => !props.exclude?.includes(item.item_id) && (!props.language || item.published_locales?.includes(props.language))) : page.items
+    results.value = nextOffset ? [...results.value ?? [], ...available] : available
     offset.value = page.next_offset
   } catch {
     if (request === searchRequest) failure.value = true
@@ -92,7 +94,7 @@ function choose(item: DraftSummary) {
 
 <template>
   <fieldset class="relation-control" :aria-labelledby="`${id}-label`">
-    <output dir="auto">
+    <output v-if="!exclude" dir="auto">
       {{ loadingSelected ? translate('admin.working') : selected && title(selected) ||
         translate(selectedId ? 'admin.access_unavailable_target' : 'admin.content_empty_value') }}
     </output>
@@ -122,7 +124,7 @@ function choose(item: DraftSummary) {
         v-if="results && offset !== null" type="button" :disabled="pending"
         @click="search(offset)"
       >{{ translate('admin.content_more_drafts') }}</button>
-      <button v-if="editable" type="button" @click="emit('clear')">{{ translate('admin.content_clear_relation') }}</button>
+      <button v-if="editable && !exclude" type="button" @click="emit('clear')">{{ translate('admin.content_clear_relation') }}</button>
     </div>
   </fieldset>
 </template>

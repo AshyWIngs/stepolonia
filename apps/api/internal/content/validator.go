@@ -83,7 +83,7 @@ func validateConfig(field Definition, config fieldConfig) error {
 	if err := validateOptionKeys(field); err != nil {
 		return err
 	}
-	if field.Kind == kindRelation {
+	if field.isRelation() {
 		if field.Required || field.TargetTypeID == "" {
 			return problem(Validation, invalidRelationCode)
 		}
@@ -104,7 +104,7 @@ func validateOptionKeys(field Definition) error {
 		allowed = map[string]bool{"min": true, "max": true}
 	case kindEnum:
 		allowed = map[string]bool{"codes": true}
-	case kindBoolean, kindDatetime, kindRelation:
+	case kindBoolean, kindDatetime, kindImage, kindRelation, kindRelations:
 	default:
 		return problem(Validation, "invalid_kind")
 	}
@@ -217,7 +217,7 @@ func validateNumber(kind, value string) error {
 	return nil
 }
 func validateValue(field Definition, tagged FieldValue) (json.RawMessage, error) {
-	if tagged.Kind != field.Kind || field.Kind == kindRelation || len(tagged.Value) == 0 || bytes.Equal(bytes.TrimSpace(tagged.Value), []byte("null")) {
+	if tagged.Kind != field.Kind || field.isRelation() || len(tagged.Value) == 0 || bytes.Equal(bytes.TrimSpace(tagged.Value), []byte("null")) {
 		return nil, problem(Validation, invalidValueCode)
 	}
 	config, err := configFor(field)
@@ -254,6 +254,12 @@ func validateScalar(kind, value string, config fieldConfig) error {
 			return err
 		}
 		return validateNumericRange(value, config)
+	case kindImage:
+		id, ok := strings.CutPrefix(value, ImagePath)
+		if !ok || !validImageID(id) {
+			return problem(Validation, invalidImageCode)
+		}
+		return nil
 	case kindDatetime:
 		return validateDatetime(value)
 	case kindEnum:

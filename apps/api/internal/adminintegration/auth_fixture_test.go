@@ -258,9 +258,14 @@ func createAssignedTestRole(t *testing.T, f authFixtureState, name, state, userI
 	t.Helper()
 	var roleID string
 	requireNoError(t, f.db.QueryRow(`INSERT INTO public.roles(id,name,state) VALUES(gen_random_uuid(),$1,$2) RETURNING id::text`, name, state).Scan(&roleID))
-	_, err := f.db.Exec(`INSERT INTO public.user_roles(user_id,role_id) VALUES($1,$2)`, userID, roleID)
-	requireNoError(t, err)
+	assignTestRole(t, f.db, userID, roleID)
 	return roleID
+}
+
+func assignTestRole(t *testing.T, db *sql.DB, userID, roleID string) {
+	t.Helper()
+	_, err := db.Exec(`INSERT INTO public.user_roles(user_id,role_id) VALUES($1,$2)`, userID, roleID)
+	requireNoError(t, err)
 }
 
 func requireNoError(t *testing.T, err error) {

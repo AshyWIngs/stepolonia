@@ -25,12 +25,13 @@ type publicationSnapshot struct {
 
 // AdminEntry contains the published branding and text needed before a full session.
 type AdminEntry struct {
-	Version       string            `json:"version" format:"uuid" doc:"Identifier of the atomic publication used for this response."`
-	Title         string            `json:"title" doc:"Published title of the installation."`
-	Language      Language          `json:"language" doc:"Actual UI language after fallback."`
-	Languages     []Language        `json:"languages" nullable:"false" doc:"Published UI languages available at sign-in."`
-	Messages      map[string]string `json:"messages" doc:"Localized password sign-in messages."`
-	LanguageFlags map[string]string `json:"language_flags,omitempty" doc:"Published static SVG flags. Missing flags use the globe icon."`
+	Version       string              `json:"version" format:"uuid" doc:"Identifier of the atomic publication used for this response."`
+	Title         string              `json:"title" doc:"Published title of the installation."`
+	Language      Language            `json:"language" doc:"Actual UI language after fallback."`
+	Languages     []Language          `json:"languages" nullable:"false" doc:"Published UI languages available at sign-in."`
+	Messages      map[string]string   `json:"messages" doc:"Localized password sign-in messages."`
+	LanguageFlags map[string]string   `json:"language_flags,omitempty" doc:"Published static SVG flags. Missing flags use the globe icon."`
+	Theme         *ThemeConfiguration `json:"theme,omitempty" doc:"Published brand image URLs and appearance tokens. Omitted for the built-in appearance."`
 }
 
 // AdminCatalog contains the currently published messages and defaults used by the workspace.
@@ -55,6 +56,6 @@ func (r *Reader) ReadAdminCatalog(ctx context.Context, requested string, mayRead
 func adminEntry(publication Publication) AdminEntry {
 	return AdminEntry{
 		Version: publication.Version, Title: publication.Settings.Title, Language: publication.Language,
-		Languages: publication.Languages, Messages: publication.Messages, LanguageFlags: publication.LanguageFlags,
+		Languages: publication.Languages, Messages: publication.Messages, LanguageFlags: publication.LanguageFlags, Theme: publication.Theme,
 	}
 }

@@ -101,7 +101,7 @@ func CollectionTemplate(namespace string) CollectionRenderer {
 		return CollectionRenderer{}
 	}
 	fields := initialType().Fields
-	if key != articleTypeKey {
+	if key != articleTypeKey && key != portalHomeTypeKey {
 		fields = slices.DeleteFunc(fields, func(field Definition) bool { return field.Key == bodyFieldKey })
 	}
 	return CollectionRenderer{Key: key, Namespace: namespace, Fields: fields}
@@ -181,7 +181,7 @@ func collectionCreateMetadata(input CollectionCreate) (string, string, error) {
 	if key == "" || input.Key != "" && input.Key != key {
 		return "", "", identity.ErrValidation
 	}
-	if strings.HasPrefix(input.Namespace, collectionNamespacePrefix) && (input.Key == "" || name == "") {
+	if key != portalHomeTypeKey && strings.HasPrefix(input.Namespace, collectionNamespacePrefix) && (input.Key == "" || name == "") {
 		return "", "", identity.ErrValidation
 	}
 	if !validCollectionName(name) {
@@ -228,7 +228,7 @@ type CollectionRevision struct {
 }
 
 func (e *DraftEditor) ReviseCollection(ctx context.Context, req identity.AuthRequest, input CollectionRevision) (RegistryWriteResult, error) {
-	return e.reviseManagedCollection(ctx, req, input.TypeKey, input.Initialize, func(_ context.Context, _ *sql.Tx, current *TypeSchema) ([]Definition, error) {
+	return e.reviseManagedCollection(ctx, req, input.TypeKey, input.Initialize, false, func(_ context.Context, _ *sql.Tx, current *TypeSchema) ([]Definition, error) {
 		if current.Version != input.ExpectedVersion {
 			return nil, problem(Conflict, versionConflictCode)
 		}
@@ -246,7 +246,7 @@ func (e *DraftEditor) ReviseCollection(ctx context.Context, req identity.AuthReq
 	})
 }
 
-func (e *DraftEditor) reviseManagedCollection(ctx context.Context, req identity.AuthRequest, key string, initialize bool, amend func(context.Context, *sql.Tx, *TypeSchema) ([]Definition, error)) (RegistryWriteResult, error) {
+func (e *DraftEditor) reviseManagedCollection(ctx context.Context, req identity.AuthRequest, key string, initialize, editRules bool, amend func(context.Context, *sql.Tx, *TypeSchema) ([]Definition, error)) (RegistryWriteResult, error) {
 	if e == nil || e.auth == nil {
 		return RegistryWriteResult{}, identity.ErrSecurityUnavailable
 	}
@@ -262,7 +262,7 @@ func (e *DraftEditor) reviseManagedCollection(ctx context.Context, req identity.
 		if err != nil {
 			return identity.CollectionMutation{}, auditedCandidateError(err)
 		}
-		out, err = reviseType(ctx, tx, current, TypeInput{Key: current.Key, RouteNamespace: current.RouteNamespace, Fields: fields})
+		out, err = reviseType(ctx, tx, current, TypeInput{Key: current.Key, RouteNamespace: current.RouteNamespace, Fields: fields}, editRules)
 		if err != nil {
 			return identity.CollectionMutation{}, auditedCandidateError(registryWriteError(err))
 		}
@@ -309,6 +309,9 @@ func collectionChange(after, before TypeSchema) identity.CollectionMutation {
 func registryWriteError(err error) error {
 	var pg *pgconn.PgError
 	if errors.As(err, &pg) && pg.Code == "23505" {
+		if pg.ConstraintName == "content_fields_type_key" {
+			return problem(Conflict, FieldKeyRetiredCode)
+		}
 		return problem(Conflict, "collection_exists")
 	}
 	return databaseError(err)

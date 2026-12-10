@@ -36,6 +36,13 @@ const (
 )
 
 var settingsRoutes = map[string][]route{
+	themesPath: {
+		{kind: fullKind, method: http.MethodGet, operationID: readThemesOperation, summary: "Read the installation theme library", response: themeLibrarySchemaName, description: "Returns editable themes and the published theme snapshot. Requires settings.manage."},
+		{kind: fullKind, method: http.MethodPost, operationID: saveThemeOperation, summary: "Save an installation theme", response: themeRecordSchemaName, description: "Creates a theme, or edits it at the expected version. Requires a full session, CSRF and settings.manage."},
+	},
+	themePublicationPath: {
+		{kind: fullKind, method: http.MethodPost, operationID: publishThemeOperation, summary: "Publish an installation theme", response: scopedSettingsReceiptName, description: "Publishes the specified saved theme version, or selects the built-in appearance when the theme is omitted. Requires a full session, CSRF and settings.manage."},
+	},
 	languageDirectoryPath: {
 		{kind: fullKind, method: http.MethodGet, operationID: readLanguagesOperation, summary: "Export installation languages", response: languageDirectorySchema, description: "Returns enabled and disabled language entries as JSON, optionally filtered by a BCP 47 code. Requires settings.manage."},
 		{kind: fullKind, method: http.MethodPost, operationID: saveLanguageOperation, summary: "Import or edit a language", response: languageEntrySchema, description: "Send the language object from the directory. Omit expected_version to create a disabled language; supply it to replace the metadata of an existing language. Requires settings.manage, CSRF and fresh password authentication."},
@@ -115,6 +122,12 @@ func (h *handler) serveSettings(w http.ResponseWriter, r *http.Request, rt route
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), settingsTimeout)
 	defer cancel()
+	switch rt.operationID {
+	case readThemesOperation, saveThemeOperation, publishThemeOperation:
+		h.serveThemeSettings(ctx, w, r, rt, req)
+		return
+
+	}
 	if rt.method == http.MethodGet {
 		if r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
 			writeError(w, identity.ErrValidation)
@@ -157,6 +170,9 @@ func settingsRequestLimit(rt route) int64 {
 	}
 	if rt.operationID == slugRulesSettingsOperation {
 		return maxDraftBodyBytes
+	}
+	if rt.operationID == saveThemeOperation {
+		return 900 * 1024
 	}
 	if rt.method == http.MethodPost {
 		return 32_768
@@ -252,7 +268,7 @@ func writeSettingsError(w http.ResponseWriter, err error) {
 
 func isScopedSettingsValidation(code string) bool {
 	switch code {
-	case siteconfig.InvalidLanguageFlagCode, siteconfig.InvalidAccentCode, siteconfig.InvalidDetailsCode, siteconfig.InvalidLocaleDefaultsCode, siteconfig.InvalidSlugRulesCode, siteconfig.InvalidCatalogChangeCode, siteconfig.InvalidLanguageEntryCode:
+	case siteconfig.InvalidLanguageFlagCode, siteconfig.InvalidAccentCode, siteconfig.InvalidDetailsCode, siteconfig.InvalidLocaleDefaultsCode, siteconfig.InvalidSlugRulesCode, siteconfig.InvalidCatalogChangeCode, siteconfig.InvalidLanguageEntryCode, siteconfig.InvalidThemeCode:
 		return true
 	default:
 		return false

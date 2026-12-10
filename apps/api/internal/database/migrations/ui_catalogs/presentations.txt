@@ -1,0 +1,467 @@
+admin.layout_title
+Presentation
+Prezentacja
+Представление
+Көрсетілім
+
+admin.layout_detail
+Material page
+Strona materiału
+Страница материала
+Материал беті
+
+admin.layout_card
+Card
+Karta
+Карточка
+Карточка
+
+admin.layout_list
+Collection list
+Lista kolekcji
+Список коллекции
+Жинақ тізімі
+
+admin.layout_view
+Presentation type
+Rodzaj prezentacji
+Тип представления
+Көрсетілім түрі
+
+admin.layout_scope
+Apply layout to
+Zastosuj układ do
+Для каких языков действует макет
+Макет қолданылатын тілдер
+
+admin.layout_all_languages
+All languages
+Wszystkie języki
+Все языки
+Барлық тіл
+
+admin.layout_variant
+Layout name
+Nazwa układu
+Название варианта
+Макет атауы
+
+admin.layout_default
+Default layout
+Układ domyślny
+Основной макет
+Негізгі макет
+
+admin.layout_add_variant
+Create a page variant
+Utwórz wariant strony
+Создать вариант страницы
+Бет нұсқасын жасау
+
+admin.layout_section
+Section
+Sekcja
+Секция
+Бөлім
+
+admin.layout_add_section
+Add section
+Dodaj sekcję
+Добавить секцию
+Бөлім қосу
+
+admin.layout_remove_section
+Remove empty section
+Usuń pustą sekcję
+Удалить пустую секцию
+Бос бөлімді жою
+
+admin.layout_add_block
+Add block
+Dodaj blok
+Добавить блок
+Блок қосу
+
+admin.layout_remove_block
+Remove from layout
+Usuń z układu
+Убрать из макета
+Макеттен алып тастау
+
+admin.layout_actions
+Section actions
+Działania sekcji
+Действия с секцией
+Бөлім әрекеттері
+
+admin.layout_up
+Move up
+Przenieś wyżej
+Переместить выше
+Жоғары жылжыту
+
+admin.layout_down
+Move down
+Przenieś niżej
+Переместить ниже
+Төмен жылжыту
+
+admin.layout_move_section
+Move to section
+Przenieś do sekcji
+Переместить в секцию
+Басқа бөлімге жылжыту
+
+admin.layout_arrangement
+Arrangement
+Rozmieszczenie
+Расположение
+Орналасуы
+
+admin.layout_flow
+One column
+Jedna kolumna
+Одна колонка
+Бір баған
+
+admin.layout_columns
+Two columns
+Dwie kolumny
+Две колонки
+Екі баған
+
+admin.layout_properties
+Block properties
+Właściwości bloku
+Свойства блока
+Блок сипаттары
+
+admin.layout_field
+Field
+Pole
+Поле
+Өріс
+
+admin.layout_heading
+Heading
+Nagłówek
+Заголовок
+Тақырып
+
+admin.layout_image
+Image
+Obraz
+Изображение
+Сурет
+
+admin.layout_link
+Link
+Odnośnik
+Ссылка
+Сілтеме
+
+admin.layout_feed
+Collection feed
+Lista materiałów
+Лента коллекции
+Жинақ материалдары
+
+admin.layout_source
+Source collection
+Kolekcja źródłowa
+Коллекция-источник
+Бастапқы жинақ
+
+admin.layout_source_field
+Source field
+Pole źródłowe
+Поле-источник
+Бастапқы өріс
+
+admin.layout_choose
+Choose a source
+Wybierz źródło
+Выберите источник
+Дереккөзді таңдаңыз
+
+admin.layout_limit
+Number of cards
+Liczba kart
+Количество карточек
+Карточка саны
+
+admin.layout_order
+Card order
+Kolejność kart
+Порядок карточек
+Карточкалардың реті
+
+admin.layout_format
+Display format
+Format wyświetlania
+Формат отображения
+Көрсету пішімі
+
+admin.layout_datetime
+Date and time
+Data i godzina
+Дата и время
+Күн мен уақыт
+
+admin.layout_date
+Date only
+Tylko data
+Только дата
+Тек күні
+
+admin.layout_alt
+Alternative text
+Tekst alternatywny
+Альтернативный текст
+Балама мәтін
+
+admin.layout_link_label
+Link text
+Tekst odnośnika
+Текст ссылки
+Сілтеме мәтіні
+
+admin.layout_caption_language
+Caption language
+Język podpisu
+Язык подписи
+Жазу тілі
+
+admin.layout_caption
+Layout text
+Tekst układu
+Текст макета
+Макет мәтіні
+
+admin.layout_invalid
+Check block sources, values and layout name.
+Sprawdź źródła bloków, wartości i nazwę układu.
+Проверьте источники блоков, значения и название макета.
+Блоктардың дереккөздерін, мәндерін және макет атауын тексеріңіз.
+
+admin.layout_saved
+Layout draft saved
+Zapisano szkic układu
+Черновик макета сохранён
+Макет нобайы сақталды
+
+admin.layout_published
+Layout published
+Opublikowano układ
+Макет опубликован
+Макет жарияланды
+
+admin.layout_inherited
+Using the default layout
+Obowiązuje układ domyślny
+Действует основной макет
+Негізгі макет қолданылады
+
+admin.layout_undo
+Undo last change
+Cofnij ostatnią zmianę
+Отменить последнее изменение
+Соңғы өзгерісті болдырмау
+
+admin.layout_preview
+Preview
+Podgląd
+Предпросмотр
+Алдын ала қарау
+
+admin.layout_sample
+Sample material
+Przykładowy materiał
+Материал для предпросмотра
+Алдын ала қаралатын материал
+
+admin.layout_no_sample
+Layout without a material
+Układ bez materiału
+Макет без материала
+Материалсыз макет
+
+admin.layout_empty
+No visible value in this language
+Brak widocznej wartości w tym języku
+Нет доступного значения на этом языке
+Бұл тілде көрсетілетін мән жоқ
+
+admin.layout_preview_language
+Preview language
+Język podglądu
+Язык предпросмотра
+Алдын ала қарау тілі
+
+admin.layout_results
+Collection results
+Wyniki kolekcji
+Результаты коллекции
+Жинақ нәтижелері
+
+admin.layout_publish
+Publish layout
+Opublikuj układ
+Опубликовать макет
+Макетті жариялау
+
+admin.registry_kind_image
+Image
+Obraz
+Изображение
+Сурет
+
+admin.layout_unavailable_field
+Field hidden or removed
+Pole ukryte lub usunięte
+Поле скрыто или удалено
+Өріс жасырылған немесе жойылған
+
+admin.layout_history
+Earlier revisions
+Wcześniejsze wersje
+Предыдущие версии
+Алдыңғы нұсқалар
+
+admin.layout_revision
+Revision number
+Numer wersji
+Номер версии
+Нұсқа нөмірі
+
+admin.layout_restore
+Publish this revision
+Opublikuj tę wersję
+Опубликовать эту версию
+Осы нұсқаны жариялау
+
+admin.layout_inherit
+Use the shared layout
+Użyj wspólnego układu
+Вернуть общий макет
+Ортақ макетке қайту
+
+admin.layout_inherit_effect
+Visitors using this language will see the shared layout.
+Czytelnicy tego języka zobaczą wspólny układ.
+Посетители на этом языке увидят общий макет.
+Осы тілдегі келушілер ортақ макетті көреді.
+
+admin.layout_destination
+Destination from a material field
+Cel z pola materiału
+Раздел из поля материала
+Материал өрісіндегі бөлім
+
+admin.layout_material_sources
+Values set in each material
+Wartości określane w materiale
+Значения из материала
+Әр материалда берілетін мәндер
+
+admin.layout_feed_mode
+Selection mode field
+Pole trybu wyboru
+Поле режима подборки
+Іріктеу режимінің өрісі
+
+admin.layout_pinned_field
+Field with a selected material
+Pole z wybranym materiałem
+Поле с выбранным материалом
+Таңдалған материал өрісі
+
+admin.layout_add_pin
+Add field to selection
+Dodaj pole do zestawienia
+Добавить поле в подборку
+Өрісті топтамаға қосу
+
+admin.registry_kind_relations
+Ordered material selection
+Uporządkowany wybór materiałów
+Упорядоченная подборка материалов
+Реттелген материалдар топтамасы
+
+admin.layout_ordered_help
+Choose published materials and arrange them in reading order.
+Wybierz opublikowane materiały i ustal kolejność ich wyświetlania.
+Выберите опубликованные материалы и расположите их в порядке чтения.
+Жарияланған материалдарды таңдап, оларды оқу ретімен орналастырыңыз.
+
+admin.layout_feature
+Text beside a cover image
+Tekst obok zdjęcia okładkowego
+Текст рядом с обложкой
+Мұқаба суретінің жанындағы мәтін
+
+admin.layout_tone
+Display style
+Styl wyświetlania
+Стиль отображения
+Көрсету мәнері
+
+admin.layout_prose
+Body text
+Tekst główny
+Основной текст
+Негізгі мәтін
+
+admin.layout_lead
+Introduction
+Wprowadzenie
+Вступление
+Кіріспе
+
+admin.layout_eyebrow
+Text above the heading
+Tekst nad nagłówkiem
+Надзаголовок
+Тақырып үстіндегі мәтін
+
+admin.layout_primary
+Primary button
+Przycisk główny
+Основная кнопка
+Негізгі түйме
+
+admin.layout_secondary
+Secondary button
+Przycisk dodatkowy
+Дополнительная кнопка
+Қосымша түйме
+
+admin.layout_grid
+Card grid
+Siatka kart
+Сетка карточек
+Карточкалар торы
+
+admin.layout_compact
+Compact list
+Lista zwarta
+Компактный список
+Ықшам тізім
+
+admin.layout_omit_if
+Hide when this field has a value
+Ukryj, gdy to pole ma wartość
+Скрыть, если заполнено поле
+Осы өріс толтырылғанда жасыру
+
+admin.layout_always
+Always show
+Zawsze pokazuj
+Показывать всегда
+Әрқашан көрсету
+
+admin.layout_fill_feed
+Fill remaining places with publications from the collection
+Uzupełnij wolne miejsca publikacjami z kolekcji
+Дополнять подборку публикациями коллекции
+Бос орындарды жинақтағы жарияланымдармен толықтыру

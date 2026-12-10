@@ -46,13 +46,32 @@ func publishCandidate(ctx context.Context, tx *sql.Tx, state *DraftState, schema
 	if err != nil {
 		return err
 	}
-	if err := checkPublicationRelations(ctx, tx, *state, schema, candidate, options.Locales, readable); err != nil {
+	if err := checkPublicationRelations(ctx, tx, schema, candidate, options.Locales, readable); err != nil {
 		return err
 	}
 	id, err := storePublication(ctx, tx, *state, schema, candidate)
 	if err != nil {
 		return err
 	}
+	return pointToPublication(ctx, tx, state, id)
+}
+
+// Retained locales were already published with the same schema and shared sequence.
+// Recheck read grants on their targets. Public reads exclude targets withdrawn since sealing.
+func checkPublicationRelations(ctx context.Context, tx *sql.Tx, schema TypeSchema, candidate publicationCandidate, intended []string, readable relationAccess) error {
+	for locale, local := range candidate.Locales {
+		publishing := slices.Contains(intended, locale)
+		if err := checkCandidateRelations(ctx, tx, schema, candidate.Relations, locale, publishing, readable); err != nil {
+			return err
+		}
+		if err := checkCandidateRelations(ctx, tx, schema, local.Relations, locale, publishing, readable); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func pointToPublication(ctx context.Context, tx *sql.Tx, state *DraftState, id string) error {
 	if _, err := tx.ExecContext(ctx, `UPDATE public.content_items SET published_id=$2 WHERE id=$1`, state.ItemID, id); err != nil {
 		return err
 	}
@@ -172,7 +191,7 @@ func storePublication(ctx context.Context, tx *sql.Tx, state DraftState, schema 
 	if err != nil || len(labels) > 1024*1024 {
 		return "", problem(Validation, "metadata_limit")
 	}
-	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publications(id,item_id,type_id,schema_no,revision_no,shared_seq,shared_values,display_metadata) SELECT $1,$2,$3,$4,COALESCE(max(revision_no),0)+1,$5,$6,$7 FROM public.content_publications WHERE item_id=$2`, id, state.ItemID, state.TypeID, state.SchemaNo, state.SharedSeq, shared, labels); err != nil {
+	if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publications(id,item_id,type_id,schema_no,revision_no,shared_seq,shared_values,display_metadata,presentation_variant) SELECT $1,$2,$3,$4,COALESCE(max(revision_no),0)+1,$5,$6,$7,$8 FROM public.content_publications WHERE item_id=$2`, id, state.ItemID, state.TypeID, state.SchemaNo, state.SharedSeq, shared, labels, state.PresentationVariant); err != nil {
 		return "", err
 	}
 	for _, local := range candidate.Locales {
@@ -216,7 +235,7 @@ func storePublicationLocale(ctx context.Context, tx *sql.Tx, state DraftState, s
 }
 func storePublicationRelations(ctx context.Context, tx *sql.Tx, state DraftState, id string, relations []Relation) error {
 	for _, relation := range relations {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publication_relations(publication_id,item_id,type_id,schema_no,field_id,locale_scope,target_type_id,target_item_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`, id, state.ItemID, state.TypeID, state.SchemaNo, relation.FieldID, relation.Locale, relation.TargetTypeID, relation.TargetItemID); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO public.content_publication_relations(publication_id,item_id,type_id,schema_no,field_id,locale_scope,target_type_id,target_item_id,position) VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`, id, state.ItemID, state.TypeID, state.SchemaNo, relation.FieldID, relation.Locale, relation.TargetTypeID, relation.TargetItemID, relation.Position); err != nil {
 			return err
 		}
 	}

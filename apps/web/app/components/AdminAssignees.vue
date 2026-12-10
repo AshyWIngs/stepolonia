@@ -67,7 +67,14 @@ onBeforeUnmount(() => { active = false })
 
 <template>
   <section class="access-panel" aria-labelledby="draft-assignee-heading" :aria-busy="busy">
-    <h3 id="draft-assignee-heading" ref="heading" tabindex="-1">{{ translate('admin.assignees') }}</h3>
+    <button type="button" class="admin-back" :disabled="busy" @click="emit('close')">{{ translate('admin.content_editor') }}</button>
+    <AdminDomainHeader>
+      <template #heading><h3 id="draft-assignee-heading" ref="heading" tabindex="-1">{{ translate('admin.assignees') }}</h3></template>
+      <template #actions>
+        <button v-if="set" ref="reviewButton" type="button" class="admin-primary" :disabled="busy || !changes.length" @click="confirm = true">{{ translate('admin.assignees_save') }}</button>
+        <button v-if="failure" type="button" :disabled="busy" @click="load">{{ translate('admin.access_reload') }}</button>
+      </template>
+    </AdminDomainHeader>
     <p v-if="failure && !confirm" role="alert">{{ translate(failure) }}</p>
     <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
     <fieldset v-if="set" :disabled="busy || confirm">
@@ -88,11 +95,6 @@ onBeforeUnmount(() => { active = false })
         </li>
       </ul>
     </AdminConfirmationDialog>
-    <div class="admin-actions">
-      <button v-if="set" ref="reviewButton" type="button" class="admin-primary" :disabled="busy || !changes.length" @click="confirm = true">{{ translate('admin.assignees_save') }}</button>
-      <button v-if="failure" type="button" :disabled="busy" @click="load">{{ translate('admin.access_reload') }}</button>
-      <button type="button" class="admin-back" :disabled="busy" @click="emit('close')">{{ translate('admin.content_editor') }}</button>
-    </div>
   </section>
 </template>
 

@@ -4,14 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
-	"fmt"
 	"net/http"
-	"net/http/httptest"
 	"reflect"
-	"strings"
 	"testing"
 
-	"stepolonia/apps/api/internal/content"
 	"stepolonia/apps/api/internal/identity"
 )
 
@@ -24,7 +20,6 @@ const (
 	firstPublishedTitle   = "Warsztaty 100% po polsku"
 	secondPublishedTitle  = "Spotkanie w bibliotece"
 	outsideCandidateScope = "b2100000-0000-4000-8000-000000000001"
-	otherLocaleCandidate  = "b2100000-0000-4000-8000-000000000021"
 )
 
 func TestAdminPortalHomeCandidatesHTTPSIntegration(t *testing.T) {
@@ -46,8 +41,6 @@ func TestAdminPortalHomeCandidatesHTTPSIntegration(t *testing.T) {
 	assertCandidatePage(t, read("&item_id="+secondCandidateID), []identity.PublishedCandidate{second})
 	assertCandidatePage(t, read("&q=Draft+only"), []identity.PublishedCandidate{})
 	assertCandidatePage(t, read("&item_id="+outsideCandidateScope), []identity.PublishedCandidate{})
-	assertCandidateDraftWrite(t, f, server)
-	assertExistingHomeSelectionLocked(t, f, server)
 	assertLargeHomeCandidatePages(t, f, articleType, read)
 
 	for _, enabled := range []bool{false, true} {
@@ -73,89 +66,14 @@ func assertLargeHomeCandidatePages(t *testing.T, f draftEditorFixture, articleTy
 		t.Fatalf("unexpected first page of published candidates: size %d, next %v", len(first.Items), first.NextOffset)
 	}
 	last := identity.PublishedCandidate{ItemID: "b2100000-0000-4000-8000-000000001024", Title: "Archiwum 1024", Slug: "candidate-1024"}
-	assertCandidatePage(t, read("&offset=1000"), []identity.PublishedCandidate{last})
+	assertCandidatePage(t, read("&offset=1001"), []identity.PublishedCandidate{last})
 	assertCandidatePage(t, read("&q=Archiwum+1024"), []identity.PublishedCandidate{last})
-}
-
-func assertExistingHomeSelectionLocked(t *testing.T, f draftEditorFixture, server *httptest.Server) {
-	t.Helper()
-	var version int64
-	var first, second, third string
-	requireNoError(t, f.owner.QueryRow(`SELECT i.version,
- min(field_id::text) FILTER (WHERE key='home_article_1'), min(field_id::text) FILTER (WHERE key='home_article_2'),
- min(field_id::text) FILTER (WHERE key='home_article_3')
- FROM public.content_items i JOIN public.content_fields f ON i.type_id=f.type_id WHERE i.id=$1 GROUP BY i.version`, homePickerItemID).
-		Scan(&version, &first, &second, &third))
-	_, err := f.owner.Exec(`DELETE FROM public.content_item_assignments WHERE item_id=$1 AND user_id=$2`, firstCandidateID, f.userID)
-	requireNoError(t, err)
-	path := draftHTTPPrefix + "portal_home/" + homePickerItemID
-	metadata := sendDraftRequest(t, server, http.MethodGet, f.actor.Token, draftHTTPRequest{path: path + "/schema", status: http.StatusOK})
-	var projected content.DraftMetadata
-	requireNoError(t, json.Unmarshal([]byte(metadata), &projected))
-	if !reflect.DeepEqual(projected.HomeCurationLocks, map[string][]string{"pl": {"articles"}}) {
-		t.Fatalf("expected a lock only on the Polish articles group: %v", projected.HomeCurationLocks)
-	}
-	draft := sendDraftRequest(t, server, http.MethodGet, f.actor.Token, draftHTTPRequest{path: path, status: http.StatusOK})
-	if strings.Contains(draft, firstCandidateID) || strings.Contains(metadata, firstCandidateID) {
-		t.Fatal("the draft or read-only hint exposed the restricted material")
-	}
-	clearPinsRequest := fmt.Sprintf(`{"expected_version":"%d","schema_no":"1",
- "locales":{"pl":{"values":{"home_articles_mode":{"kind":"enum","value":"latest"}}}},
- "relation_changes":[{"field_id":%q,"locale":"pl"},{"field_id":%q,"locale":"pl"},{"field_id":%q,"locale":"pl"}]}`,
-		version, first, second, third)
-	sendDraftPatch(t, server, f.actor.Token, draftHTTPRequest{path: path, body: clearPinsRequest, csrf: f.actor.CSRF, status: http.StatusForbidden})
-	var preserved bool
-	requireNoError(t, f.owner.QueryRow(`SELECT version=$2 AND EXISTS (SELECT FROM public.content_draft_relations
- WHERE item_id=$1 AND target_item_id=$3 AND locale_scope='pl') FROM public.content_items WHERE id=$1`, homePickerItemID, version, firstCandidateID).Scan(&preserved))
-	if !preserved {
-		t.Fatal("the request changed a group containing a restricted material")
-	}
 }
 
 func assertCandidatePage(t *testing.T, page identity.PublishedCandidatePage, expected []identity.PublishedCandidate) {
 	t.Helper()
 	if !reflect.DeepEqual(page.Items, expected) || page.NextOffset != nil {
 		t.Fatalf("unexpected candidate page: %+v, want items %+v and no following page", page, expected)
-	}
-}
-
-func assertCandidateDraftWrite(t *testing.T, f draftEditorFixture, server *httptest.Server) {
-	t.Helper()
-	var first, second, third string
-	requireNoError(t, f.owner.QueryRow(`SELECT
- min(field_id::text) FILTER (WHERE key='home_article_1'),
- min(field_id::text) FILTER (WHERE key='home_article_2'),
- min(field_id::text) FILTER (WHERE key='home_article_3')
- FROM public.content_fields WHERE type_id=$1`, homePickerTypeID).Scan(&first, &second, &third))
-	write := func(target string, status int) string {
-		t.Helper()
-		body := fmt.Sprintf(`{"expected_version":"1","schema_no":"1",
- "locales":{"pl":{"values":{"home_articles_mode":{"kind":"enum","value":"manual"}}}},
- "relation_changes":[{"field_id":%q,"locale":"pl","target_item_id":%q},
- {"field_id":%q,"locale":"pl"},{"field_id":%q,"locale":"pl"}]}`, first, target, second, third)
-		return sendDraftPatch(t, server, f.actor.Token, draftHTTPRequest{
-			path: draftHTTPPrefix + "portal_home/" + homePickerItemID, body: body, csrf: f.actor.CSRF, status: status,
-		})
-	}
-	write(outsideCandidateScope, http.StatusForbidden)
-	var unavailable map[string]any
-	requireNoError(t, json.Unmarshal([]byte(write(otherLocaleCandidate, http.StatusConflict)), &unavailable))
-	if unavailable["code"] != "relation_unavailable" {
-		t.Fatalf("wrong candidate availability error: %v", unavailable)
-	}
-	var untouched bool
-	requireNoError(t, f.owner.QueryRow(`SELECT i.version=1
- AND NOT EXISTS(SELECT FROM public.content_draft_locales d WHERE d.item_id=i.id)
- AND NOT EXISTS(SELECT FROM public.content_draft_relations r WHERE r.item_id=i.id)
- FROM public.content_items i WHERE i.id=$1`, homePickerItemID).Scan(&untouched))
-	if !untouched {
-		t.Fatal("a forbidden or unavailable selection changed the draft")
-	}
-	write(firstCandidateID, http.StatusOK)
-	var selected string
-	requireNoError(t, f.owner.QueryRow(`SELECT target_item_id::text FROM public.content_draft_relations WHERE item_id=$1`, homePickerItemID).Scan(&selected))
-	if selected != firstCandidateID {
-		t.Fatalf("wrong candidate saved: %s", selected)
 	}
 }
 

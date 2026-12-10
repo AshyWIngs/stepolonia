@@ -93,10 +93,13 @@ func assertPinnedDraftMetadata(t *testing.T, body string) {
 		AuthorEnabled bool              `json:"public_author_enabled"`
 		Anonymous     []string          `json:"anonymous_locales"`
 		Fields        []fieldResponse   `json:"fields"`
+		Variant       *string           `json:"presentation_variant"`
+		Variants      []string          `json:"presentation_variants"`
 	}
 	decoder := json.NewDecoder(strings.NewReader(body))
 	decoder.DisallowUnknownFields()
 	requireNoError(t, decoder.Decode(&data))
+	assertStandardLayoutSelection(t, data.Variant, data.Variants)
 	if data.IsAuthor || !data.AuthorEnabled || !reflect.DeepEqual(data.Anonymous, []string{}) {
 		t.Fatal("a draft without a recorded creator must preserve the type's default publication settings")
 	}
@@ -107,11 +110,21 @@ func assertPinnedDraftMetadata(t *testing.T, body string) {
 		t.Fatalf("unexpected pinned schema or field subset: %s", body)
 	}
 	wantFields := []fieldResponse{{
-		FieldID: draftHeadline, Key: "headline", Kind: "string", Scope: "shared", Visibility: "public", Editable: true,
+		FieldID: draftHeadline, Key: "headline", Kind: editorStringKind, Scope: "shared", Visibility: "public", Editable: true,
 		Config: map[string]int{}, Labels: map[string]map[string]string{"pl": {"label": "Zmieniony nagłówek"}},
 	}}
 	if !reflect.DeepEqual(data.Fields, wantFields) {
 		t.Fatalf("expected old semantic constraints and current label: %s", body)
+	}
+}
+
+func assertStandardLayoutSelection(t *testing.T, selected *string, available []string) {
+	t.Helper()
+	if selected == nil {
+		t.Fatal("draft metadata omitted the selected layout")
+	}
+	if *selected != "" || !reflect.DeepEqual(available, []string{}) {
+		t.Fatalf("expected the standard layout and an empty list of named layouts, got %q and %#v", *selected, available)
 	}
 }
 

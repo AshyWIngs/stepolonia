@@ -24,7 +24,8 @@ const (
 
 // DraftEditor verifies current permissions before creating, projecting or editing a draft.
 type DraftEditor interface {
-	ReadPortalHome(context.Context, identity.AuthRequest) (string, error)
+	ChangeHomeAssignment(context.Context, identity.AuthRequest, string, bool, int64) (content.HomeAssignment, error)
+	ReadPortalHome(context.Context, identity.AuthRequest) (content.PortalHomeSelection, error)
 	ReadPortalHomeCandidates(context.Context, identity.AuthRequest, string, string, identity.DraftListQuery) (identity.PublishedCandidatePage, error)
 	CreateDraftForType(context.Context, identity.AuthRequest, string, int64) (content.DraftState, error)
 	ListDraftsForType(context.Context, identity.AuthRequest, string, identity.DraftListQuery) (identity.DraftPage, error)
@@ -37,16 +38,20 @@ type DraftEditor interface {
 	PublishForType(context.Context, identity.AuthRequest, string, string, int64, int64, content.PublicationOptions) (content.DraftState, error)
 	AdoptSchemaForType(context.Context, identity.AuthRequest, string, string, int64, int64) (content.DraftState, error)
 	UnpublishForType(context.Context, identity.AuthRequest, string, string, int64, int64) (content.DraftState, error)
+	RestorePublicationForType(context.Context, identity.AuthRequest, string, string, int64, int64) (content.DraftState, error)
+	DiscardDraftForType(context.Context, identity.AuthRequest, string, string, int64) error
 }
 
 type saveDraftInput struct {
-	AnonymousByLocale map[string]bool               `json:"anonymous_by_locale,omitempty"`
-	ExpectedVersion   int64                         `json:"expected_version,string"`
-	SchemaNo          int64                         `json:"schema_no,string"`
-	Shared            map[string]content.FieldValue `json:"shared,omitempty"`
-	UnsetShared       []string                      `json:"unset_shared,omitempty"`
-	Locales           map[string]draftLocalePatch   `json:"locales,omitempty"`
-	RelationChanges   []content.RelationChange      `json:"relation_changes,omitempty"`
+	PresentationVariant *string                       `json:"presentation_variant,omitempty"`
+	AnonymousByLocale   map[string]bool               `json:"anonymous_by_locale,omitempty"`
+	ExpectedVersion     int64                         `json:"expected_version,string"`
+	SchemaNo            int64                         `json:"schema_no,string"`
+	Shared              map[string]content.FieldValue `json:"shared,omitempty"`
+	UnsetShared         []string                      `json:"unset_shared,omitempty"`
+	Locales             map[string]draftLocalePatch   `json:"locales,omitempty"`
+	RelationLists       []content.RelationList        `json:"relation_lists,omitempty"`
+	RelationChanges     []content.RelationChange      `json:"relation_changes,omitempty"`
 }
 
 type draftLocalePatch struct {
@@ -57,7 +62,7 @@ type draftLocalePatch struct {
 var saveDraftRoute = route{
 	kind: fullKind, method: http.MethodPatch, operationID: saveDraftOperation,
 	summary: "Save content draft changes", response: contentDraftSchema,
-	description: "Available only when the installation configures and verifies its separate draft database login. Requires a full session and CSRF. Checks the item's actual collection, scope, each touched field and the expected versions in one transaction. Relation changes require read access to newly selected targets. Homepage curation saves its mode and all three positions together, with readable published targets in the selected language. Changes and their audit commit together.",
+	description: "Available only when the installation configures and verifies its separate draft database login. Requires a full session and CSRF. Checks the item's actual collection, scope, each touched field and the expected versions in one transaction. Single relations require read access to newly selected targets. Replacing an ordered selection also requires title access on every existing and submitted target. Changes and their audit commit together.",
 }
 
 var readDraftRoute = route{
@@ -135,7 +140,7 @@ func (input saveDraftInput) patch() content.DraftPatch {
 	for locale, patch := range input.Locales {
 		locales[locale] = content.ValuePatch{Values: patch.Values, Unset: patch.Unset}
 	}
-	return content.DraftPatch{AnonymousByLocale: input.AnonymousByLocale, SchemaNo: input.SchemaNo, Shared: input.Shared, UnsetShared: input.UnsetShared, Locales: locales, RelationChanges: input.RelationChanges}
+	return content.DraftPatch{PresentationVariant: input.PresentationVariant, AnonymousByLocale: input.AnonymousByLocale, SchemaNo: input.SchemaNo, Shared: input.Shared, UnsetShared: input.UnsetShared, Locales: locales, RelationChanges: input.RelationChanges, RelationLists: input.RelationLists}
 }
 
 func readDraftInput(w http.ResponseWriter, r *http.Request) (saveDraftInput, string, int) {

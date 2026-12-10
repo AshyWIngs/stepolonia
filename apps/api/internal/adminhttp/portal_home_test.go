@@ -2,6 +2,7 @@ package adminhttp
 
 import (
 	"net/http"
+	"slices"
 	"testing"
 
 	"stepolonia/apps/api/internal/content"
@@ -26,7 +27,8 @@ func TestPortalHomeRequiresFullSession(t *testing.T) {
 		t.Fatalf("foreign origin reached the editor: %v", result)
 	}
 	result = lifecycleResponse(t, server, lifecycleGET(t, server, portalHomeTestPath, fullKind), http.StatusOK)
-	if len(result) != 1 || result[itemIDField] != exampleUUID || editor.calls != 1 || editor.req.Token != testToken || editor.req.CSRF != "" {
+	if len(result) != 2 || result[itemIDField] != exampleUUID || result["collection_key"] != draftTestTypeKey ||
+		editor.calls != 1 || editor.req.Token != testToken || editor.req.CSRF != "" {
 		t.Fatalf("unexpected homepage response or session handling: %v", result)
 	}
 }
@@ -39,7 +41,7 @@ func TestPortalHomeTransportRejectsInputAndPreservesErrors(t *testing.T) {
 	if result["code"] != validationCode || editor.calls != 0 {
 		t.Fatalf("caller-supplied item reached the editor: %v", result)
 	}
-	req = roleRequest(t, server, http.MethodPut, portalHomeTestPath, "{}", fullKind)
+	req = roleRequest(t, server, http.MethodPatch, portalHomeTestPath, "{}", fullKind)
 	result = lifecycleResponse(t, server, req, http.StatusMethodNotAllowed)
 	if result["code"] != methodNotAllowedCode || editor.calls != 0 {
 		t.Fatalf("write reached the editor: %v", result)
@@ -63,8 +65,9 @@ func TestPortalHomePrivateContract(t *testing.T) {
 		t.Fatal("homepage read does not take caller-supplied item or write parameters")
 	}
 	schema := spec.Components.Schemas.SchemaFromRef(operation.Responses["200"].Content[jsonMediaType].Schema.Ref)
-	if len(schema.Required) != 1 || schema.Required[0] != itemIDField || len(schema.Properties) != 1 {
-		t.Fatal("homepage read must return only the required item UUID")
+	if len(schema.Required) != 2 || !slices.Contains(schema.Required, itemIDField) || !slices.Contains(schema.Required, "collection_key") ||
+		len(schema.Properties) != 2 {
+		t.Fatal("homepage read must return the item UUID and collection key")
 	}
-	privateSchemaRejects(t, spec.Components.Schemas, schema, map[string]any{itemIDField: "invalid"})
+	privateSchemaRejects(t, spec.Components.Schemas, schema, map[string]any{itemIDField: "invalid", "collection_key": draftTestTypeKey})
 }

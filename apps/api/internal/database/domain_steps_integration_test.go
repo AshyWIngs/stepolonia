@@ -221,6 +221,7 @@ func TestDomainMigrationsSQLPreflightIntegration(t *testing.T) {
 	for _, setup := range []string{
 		`CREATE TABLE public.auth_attempt_buckets(foreign_payload text)`,
 		`CREATE TYPE public.public_home_section_limits AS ENUM ('foreign')`,
+		`CREATE TYPE public.site_themes AS ENUM ('foreign')`,
 		`CREATE TABLE public.foreign_fixture(id integer); CREATE INDEX content_items_author_idx ON public.foreign_fixture(id)`,
 		`CREATE TABLE public.auth_attempts(foreign_payload text)`,
 		`CREATE TABLE public.foreign_fixture(id integer); CREATE INDEX roles_name_key ON public.foreign_fixture(id)`,

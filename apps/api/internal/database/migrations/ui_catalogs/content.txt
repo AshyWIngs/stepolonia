@@ -305,22 +305,34 @@ Wycofano publikację.
 Жарияланым алып тасталды.
 
 admin.content_adopt_schema
-Adopt current schema
-Zastosuj aktualny schemat
-Принять актуальную схему
-Ағымдағы схеманы қабылдау
+Update draft fields
+Zaktualizuj pola szkicu
+Обновить поля черновика
+Нобай өрістерін жаңарту
 
 admin.content_schema_adopted
-Current schema adopted.
-Zastosowano aktualny schemat.
-Актуальная схема принята.
-Ағымдағы схема қабылданды.
+Draft fields updated. Check the translation again before publishing.
+Pola szkicu zaktualizowano. Sprawdź tłumaczenie ponownie przed publikacją.
+Поля черновика обновлены. Проверьте перевод перед публикацией.
+Нобай өрістері жаңартылды. Жариялау алдында аударманы қайта тексеріңіз.
 
 admin.content_schema_outdated
-A newer schema is available. Adopting it resets readiness.
-Dostępny jest nowszy schemat. Jego zastosowanie zeruje gotowość.
-Доступна новая схема. Её принятие сбросит готовность.
-Жаңа схема қолжетімді. Оны қабылдау дайындық күйін тазартады.
+The collection fields or rules changed. Update the draft and check it again before publishing.
+Pola lub reguły kolekcji uległy zmianie. Zaktualizuj szkic i sprawdź go ponownie przed publikacją.
+Поля или правила коллекции изменились. Обновите черновик и проверьте его перед публикацией.
+Жинақтың өрістері немесе ережелері өзгерді. Жариялау алдында нобайды жаңартып, қайта тексеріңіз.
+
+admin.content_confirm_adopt
+Update fields and remove their retired values?
+Zaktualizować pola i usunąć wartości wycofanych pól?
+Обновить поля и удалить значения выведенных полей?
+Өрістерді жаңартып, алынып тасталған өрістердің мәндерін жою керек пе?
+
+admin.content_adopt_removal_warning
+Values and links in retired fields will be deleted from this draft and all its translations. The other fields and publication history are kept.
+Wartości i powiązania wycofanych pól zostaną usunięte ze szkicu i jego tłumaczeń. Pozostałe pola i historia publikacji zostaną zachowane.
+Значения и связи в выведенных полях удалятся из черновика и всех его переводов. Остальные поля и история публикаций сохранятся.
+Алынып тасталған өрістердің мәндері мен байланыстары нобайдан және барлық аудармадан жойылады. Қалған өрістер мен жарияланым тарихы сақталады.
 
 admin.content_reload
 Reload draft
@@ -357,6 +369,48 @@ Close the draft and discard unsaved changes?
 Zamknąć szkic i odrzucić niezapisane zmiany?
 Закрыть черновик и отбросить несохранённые изменения?
 Нобай жабылып, сақталмаған өзгерістер тасталсын ба?
+
+admin.content_discard
+Delete draft
+Usuń szkic
+Удалить черновик
+Нобайды жою
+
+admin.content_confirm_discard
+Delete this draft?
+Usunąć ten szkic?
+Удалить этот черновик?
+Бұл нобай жойылсын ба?
+
+admin.content_discard_explanation
+This permanently deletes the draft and all its translations.
+Szkic i wszystkie jego tłumaczenia zostaną trwale usunięte.
+Черновик и все его переводы будут удалены без возможности восстановления.
+Нобай және оның барлық аудармалары біржола жойылады.
+
+admin.content_discard_in_use
+This draft is in use and cannot be deleted.
+Ten szkic jest używany i nie można go usunąć.
+Черновик используется. Его пока нельзя удалить.
+Бұл нобай қолданылып жатыр. Оны әзірше жою мүмкін емес.
+
+admin.content_discard_reload
+Reload the draft to check whether it can still be deleted.
+Odśwież szkic, aby sprawdzić, czy nadal można go usunąć.
+Обновите черновик, чтобы проверить, можно ли его удалить.
+Нобайды жоюға әлі болатынын тексеру үшін оны жаңартыңыз.
+
+admin.content_discarded
+Draft deleted.
+Szkic usunięto.
+Черновик удалён.
+Нобай жойылды.
+
+admin.draft_reference
+Draft reference
+Numer szkicu
+Номер черновика
+Нобай нөмірі
 
 admin.content_publish_languages
 Languages to publish

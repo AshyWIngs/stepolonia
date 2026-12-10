@@ -24,7 +24,7 @@ type DraftFieldMetadata struct {
 }
 
 func (DraftFieldMetadata) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Properties["kind"].Enum = []any{kindString, kindText, kindMarkdown, kindEnum, kindInteger, kindDecimal, kindDatetime, kindBoolean, kindRelation}
+	schema.Properties["kind"].Enum = []any{kindString, kindText, kindMarkdown, kindImage, kindEnum, kindInteger, kindDecimal, kindDatetime, kindBoolean, kindRelation, kindRelations}
 	schema.Properties["scope"].Enum = []any{scopeShared, scopeLocalized}
 	schema.Properties["visibility"].Enum = []any{visibilityPublic, visibilityPrivate}
 	schema.Properties["config"] = &huma.Schema{
@@ -42,19 +42,23 @@ func (DraftFieldMetadata) TransformSchema(_ huma.Registry, schema *huma.Schema) 
 }
 
 type DraftMetadata struct {
-	IsAuthor            bool                        `json:"is_author"`
-	AuthorLogin         string                      `json:"author_login,omitempty"`
-	PublicAuthorEnabled bool                        `json:"public_author_enabled"`
-	AnonymousLocales    []string                    `json:"anonymous_locales" nullable:"false"`
-	ItemID              string                      `json:"item_id"`
-	SchemaNo            int64                       `json:"schema_no,string"`
-	Version             int64                       `json:"version,string"`
-	CurrentSchemaNo     int64                       `json:"current_schema_no,string"`
-	Fields              []DraftFieldMetadata        `json:"fields"`
-	Actions             DraftActions                `json:"actions"`
-	Published           []DraftPublishedTranslation `json:"published"`
-	ReadyLocales        []string                    `json:"ready_locales"`
-	HomeCurationLocks   map[string][]string         `json:"home_curation_locks,omitempty" doc:"Homepage sections that cannot be edited in a content language. Values use the articles or events namespace."`
+	PresentationVariant  string                      `json:"presentation_variant"`
+	PresentationVariants []string                    `json:"presentation_variants" nullable:"false"`
+	HomeAssignment       *HomeAssignment             `json:"home_assignment,omitempty"`
+	IsAuthor             bool                        `json:"is_author"`
+	AuthorLogin          string                      `json:"author_login,omitempty"`
+	PublicAuthorEnabled  bool                        `json:"public_author_enabled"`
+	AnonymousLocales     []string                    `json:"anonymous_locales" nullable:"false"`
+	ItemID               string                      `json:"item_id"`
+	SchemaNo             int64                       `json:"schema_no,string"`
+	Version              int64                       `json:"version,string"`
+	CurrentSchemaNo      int64                       `json:"current_schema_no,string"`
+	AdoptRemovesFields   bool                        `json:"adopt_removes_fields,omitempty"`
+	Fields               []DraftFieldMetadata        `json:"fields"`
+	Actions              DraftActions                `json:"actions"`
+	Published            []DraftPublishedTranslation `json:"published"`
+	ReadyLocales         []string                    `json:"ready_locales"`
+	RestorableLocales    []string                    `json:"restorable_locales,omitempty" doc:"Translations eligible for restoring the last sealed publication with the current session."`
 }
 
 type DraftPublishedTranslation struct {
@@ -68,6 +72,8 @@ type DraftActions struct {
 	Publish     bool `json:"publish" doc:"The actor holds the item and field grants required for publication."`
 	Unpublish   bool `json:"unpublish" doc:"The session holds a grant to remove this item's publication."`
 	Adopt       bool `json:"adopt" doc:"The session can update all fields of the current collection schema."`
+	Assign      bool `json:"assign,omitempty" doc:"The session can open the assignee editor for this material."`
+	Discard     bool `json:"discard,omitempty" doc:"The actor may attempt to discard this never-published draft."`
 }
 
 // ListReadableCollections returns the collection choices for the draft browser.
@@ -98,21 +104,22 @@ func (e *DraftEditor) ReadDraftMetadata(ctx context.Context, req identity.AuthRe
 			return identity.ErrNotFound
 		}
 		out.ItemID = itemID
-		var anonymousLocales []byte
+		var anonymousLocales, variants []byte
 		err = tx.QueryRowContext(ctx, `SELECT d.schema_no,t.current_schema_no,i.version,coalesce(author.login_key,''),coalesce(i.author_id::text=$3,false),t.public_author_enabled,
+ d.presentation_variant, to_json(ARRAY(SELECT DISTINCT cp.variant FROM public.content_presentations cp WHERE cp.type_id=d.type_id AND cp.view_kind='detail' AND cp.variant<>'' AND cp.published_version IS NOT NULL ORDER BY cp.variant)),
  to_json(ARRAY(SELECT locale_code FROM public.content_draft_locales WHERE item_id=d.item_id AND publish_anonymously ORDER BY locale_code)) FROM public.content_drafts d
  JOIN public.content_types t ON t.id=d.type_id
  JOIN public.content_items i ON i.id=d.item_id AND i.type_id=d.type_id
  LEFT JOIN public.users author ON author.id=i.author_id
  JOIN public.content_schemas s ON s.type_id=d.type_id AND s.schema_no=d.schema_no AND s.sealed
- WHERE d.item_id=$1 AND d.type_id=$2`, itemID, access.TypeID, session.UserID()).Scan(&out.SchemaNo, &out.CurrentSchemaNo, &out.Version, &out.AuthorLogin, &out.IsAuthor, &out.PublicAuthorEnabled, &anonymousLocales)
+ WHERE d.item_id=$1 AND d.type_id=$2`, itemID, access.TypeID, session.UserID()).Scan(&out.SchemaNo, &out.CurrentSchemaNo, &out.Version, &out.AuthorLogin, &out.IsAuthor, &out.PublicAuthorEnabled, &out.PresentationVariant, &variants, &anonymousLocales)
 		if errors.Is(err, sql.ErrNoRows) {
 			return identity.ErrNotFound
 		}
 		if err != nil {
 			return err
 		}
-		if err := json.Unmarshal(anonymousLocales, &out.AnonymousLocales); err != nil {
+		if err := out.loadDraftLocaleChoices(variants, anonymousLocales); err != nil {
 			return err
 		}
 		out.Fields, err = readGrantedDraftFields(ctx, tx, session.UserID(), access, out.SchemaNo)
@@ -128,13 +135,23 @@ func (e *DraftEditor) ReadDraftMetadata(ctx context.Context, req identity.AuthRe
 }
 
 func loadDraftMetadataStatus(ctx context.Context, tx *sql.Tx, session identity.Session, access identity.ContentItemAccess, out *DraftMetadata) error {
+	canAssign, err := session.CanAssignContent(ctx, tx, access.TypeKey, out.ItemID)
+	if err != nil {
+		return err
+	}
+	out.Actions.Assign = canAssign
+	out.Actions.Discard, err = canDiscardDraft(ctx, tx, session, access.TypeKey, out.ItemID)
+	if err != nil {
+		return err
+	}
 	if err := loadDraftActionHints(ctx, tx, session, out); err != nil {
 		return err
 	}
-	if err := loadHomeCurationLocks(ctx, tx, session, access, out); err != nil {
+	if err := loadDraftLanguageStatus(ctx, tx, out); err != nil {
 		return err
 	}
-	return loadDraftLanguageStatus(ctx, tx, out)
+	out.HomeAssignment, err = readHomeAssignment(ctx, tx, session, access, out.ItemID, len(out.Published) > 0)
+	return err
 }
 
 func loadDraftLanguageStatus(ctx context.Context, tx *sql.Tx, out *DraftMetadata) error {
@@ -177,6 +194,16 @@ func loadDraftActionHints(ctx context.Context, tx *sql.Tx, session identity.Sess
 		if err != nil {
 			return err
 		}
+		if out.Actions.Adopt {
+			if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+ SELECT 1 FROM public.content_field_definitions old
+ WHERE old.type_id=$1 AND old.schema_no=$2 AND NOT EXISTS (
+  SELECT 1 FROM public.content_field_definitions next
+  WHERE next.type_id=old.type_id AND next.field_id=old.field_id AND next.schema_no=$3))`,
+				update.TypeID, out.SchemaNo, out.CurrentSchemaNo).Scan(&out.AdoptRemovesFields); err != nil {
+				return err
+			}
+		}
 	}
 	return loadPublicationActionHints(ctx, tx, session, out)
 }
@@ -195,6 +222,10 @@ func loadPublicationActionHints(ctx context.Context, tx *sql.Tx, session identit
 		return err
 	}
 	out.Actions.Publish, _, err = schemaAccessCoverage(ctx, tx, publish, out.SchemaNo)
+	if err != nil {
+		return err
+	}
+	out.RestorableLocales, err = restorableLocaleHints(ctx, tx, publish, out.ItemID)
 	if err != nil {
 		return err
 	}
@@ -282,4 +313,14 @@ func readGrantedDraftFields(ctx context.Context, tx *sql.Tx, actorID string, acc
 		fields = append(fields, field)
 	}
 	return fields, rows.Err()
+}
+
+func (m *DraftMetadata) loadDraftLocaleChoices(variants, anonymousLocales []byte) error {
+	if err := json.Unmarshal(variants, &m.PresentationVariants); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(anonymousLocales, &m.AnonymousLocales); err != nil {
+		return err
+	}
+	return nil
 }

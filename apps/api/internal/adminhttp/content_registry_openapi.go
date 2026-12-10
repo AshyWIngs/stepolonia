@@ -22,7 +22,7 @@ const (
 )
 
 func registryExample() registryRenderer {
-	example := content.CollectionTemplate("events")
+	example := content.CollectionTemplate(portalHomeEventsSection)
 	return registryRenderer{TypeKey: example.Key, Namespace: example.Namespace, Available: true, Fields: registryFields(example.Fields)}
 }
 
@@ -36,6 +36,13 @@ func registryFieldsSchema() *huma.Schema {
 }
 
 func addRegistrySchemas(schemas map[string]*huma.Schema) {
+	presentation := content.Presentation{PresentationScope: content.PresentationScope{View: "detail"}, Version: "1", PublishedVersion: "0", RecentVersions: []string{"1"}, Sections: []content.PresentationSection{}}
+	for name, example := range map[string]any{"PresentationCatalog": content.PresentationCatalog{Items: []content.Presentation{presentation}}, collectionPresentationName: presentation, "PresentationPreview": content.DraftComposition{Configured: true, Sections: []content.ComposedSection{}}} {
+		shape := inlineObjectSchema(example)
+		shape.Examples = []any{example}
+		shape.Description = "Collection presentation data for the authenticated workspace."
+		schemas[name] = shape
+	}
 	const rendererSchema = "CollectionRenderer"
 	option := registryExample()
 	schema := responseDTOSchema("Registered renderer and whether its collection can be created.", option)
@@ -54,7 +61,11 @@ func addRegistrySchemas(schemas map[string]*huma.Schema) {
 	managedFields := registryFieldsSchema()
 	managedFields.Items.Properties["field_id"] = uuidSchema(exampleUUID)
 	managedFields.Items.Properties["label_version"] = registryScopeVersionSchema("Version of the saved display labels.")
-	managedFields.Items.Required = append(managedFields.Items.Required, "field_id", "label_version")
+	managedFields.Items.Properties["rules_editable"] = &huma.Schema{Type: huma.TypeBoolean, Description: "Whether the definition supports compatible rule revisions."}
+	managedFields.Items.Properties["public_hidden"] = &huma.Schema{Type: huma.TypeBoolean, Description: "Whether existing and future public projections suppress this field."}
+	managedFields.Items.Properties["public_visibility_editable"] = &huma.Schema{Type: huma.TypeBoolean, Description: "Whether this field supports changing its public visibility. Published homepage bindings are checked at write time."}
+	managedFields.Items.Properties["retirement_editable"] = &huma.Schema{Type: huma.TypeBoolean, Description: "Whether this optional field supports retirement. Published homepage bindings are checked at write time."}
+	managedFields.Items.Required = append(managedFields.Items.Required, "field_id", "label_version", "rules_editable", "public_hidden", "public_visibility_editable", "retirement_editable")
 	exampleFields := make([]managedRegistryField, 0, len(option.Fields))
 	for _, field := range option.Fields {
 		exampleFields = append(exampleFields, managedRegistryField{FieldID: exampleUUID, LabelVersion: content.FieldLabelVersion(nil), registryField: field})
@@ -123,9 +134,21 @@ func collectionIconSchema(description string) *huma.Schema {
 }
 
 var registryWriteContracts = map[string]*huma.Schema{
+	savePresentationOperation:     presentationCommandSchema(savePresentationOperation),
+	publishPresentationOperation:  presentationCommandSchema(publishPresentationOperation),
+	previewPresentationOperation:  presentationCommandSchema(previewPresentationOperation),
 	registryCreateOperation:       registryWriteSchema(true),
 	registryReviseOperation:       registryWriteSchema(false),
 	registryFieldChangesOperation: registryFieldChangesSchema(),
+	registryFieldVisibilityOperation: closedObjectSchema("Suppress or restore an eligible public field in the live projection.", map[string]*huma.Schema{
+		expectedVersionField: currentCollectionVersionSchema(),
+		fieldKeyProperty:     {Type: huma.TypeString, Pattern: contentKeyPattern, Description: "Stable field key within the collection."},
+		"hidden":             {Type: huma.TypeBoolean, Description: "Whether the current public projection suppresses the field."},
+	}, []string{expectedVersionField, fieldKeyProperty, "hidden"}, registryFieldLifecycleInput{ExpectedVersion: 1, Key: "summary", Hidden: new(true)}),
+	registryFieldRetirementOperation: closedObjectSchema("Retire one eligible optional field from the current schema.", map[string]*huma.Schema{
+		expectedVersionField: currentCollectionVersionSchema(),
+		fieldKeyProperty:     {Type: huma.TypeString, Pattern: contentKeyPattern, Description: "Stable key of an optional field in the current schema."},
+	}, []string{expectedVersionField, fieldKeyProperty}, registryFieldLifecycleInput{ExpectedVersion: 1, Key: "summary"}),
 	registryNamesOperation: closedObjectSchema("Replace the base collection name and its translations.", map[string]*huma.Schema{
 		expectedVersionField: currentCollectionVersionSchema(), registryDisplayNameField: collectionDisplayNameSchema(), registryDisplayNamesField: collectionDisplayNamesSchema(),
 	}, []string{expectedVersionField, registryDisplayNameField, registryDisplayNamesField}, registryNamesInput{ExpectedVersion: 1, DisplayName: "Events", DisplayNames: map[string]string{"pl": "Wydarzenia"}}),
@@ -181,7 +204,9 @@ func registryErrorCodes(rt route) map[int][]string {
 	if rt.method != http.MethodGet {
 		codes[403] = append(codes[403], csrfCode)
 		codes[409] = []string{versionConflictCode}
-		if rt.operationID != registryIconOperation && rt.operationID != registryNamesOperation {
+		switch rt.operationID {
+		case savePresentationOperation, publishPresentationOperation, previewPresentationOperation, registryIconOperation, registryNamesOperation, registryFieldVisibilityOperation, registryFieldRetirementOperation:
+		default:
 			codes[403] = append(codes[403], stepUpRequiredCode)
 			codes[409] = append(codes[409], "invalid_transition")
 		}
@@ -190,6 +215,15 @@ func registryErrorCodes(rt route) map[int][]string {
 		}
 		if rt.operationID == registryCreateOperation {
 			codes[409] = append(codes[409], collectionExistsCode)
+		}
+		if rt.operationID == registryFieldVisibilityOperation {
+			codes[409] = append(codes[409], content.FieldVisibilityLockedCode)
+		}
+		if rt.operationID == registryFieldRetirementOperation {
+			codes[409] = append(codes[409], content.FieldRetirementLockedCode)
+		}
+		if rt.operationID == registryFieldChangesOperation || rt.operationID == registryReviseOperation {
+			codes[409] = append(codes[409], content.FieldKeyRetiredCode)
 		}
 		codes[413] = []string{bodyTooLargeCode}
 		codes[429] = []string{rateLimitedCode}

@@ -14,6 +14,8 @@ import (
 	"stepolonia/apps/api/internal/identity"
 )
 
+const translationAnonymityConflict = "translation_anonymity_conflict"
+
 func TestAdminPublicationMetadataHTTPSIntegration(t *testing.T) {
 	f := newPublicationFixture(t, publicationArticleType, publicationArticlesNamespace)
 	enableEnglishPublication(t, f)
@@ -39,7 +41,7 @@ func TestAdminPublicationMetadataHTTPSIntegration(t *testing.T) {
 WHERE u.login_key=$1`, fixtureDraftCreatorLogin).Scan(&roleID))
 	grantPublicationFields(t, f.owner, roleID, f.typeID, "content.items.publish", bootstrapAssigned)
 	mixed := f.command(t, f.author, first, publishCommand, `{"expected_version":"7","schema_no":"1","intended_locales":["en"]}`, http.StatusConflict)
-	if !strings.Contains(mixed, "translation_anonymity_conflict") {
+	if !strings.Contains(mixed, translationAnonymityConflict) {
 		t.Fatal("mixed attribution did not explain the conflict")
 	}
 	f.command(t, f.author, first, publishCommand, `{"expected_version":"7","schema_no":"1","intended_locales":["en"],"anonymous_by_locale":{"en":false}}`, http.StatusOK)
@@ -64,7 +66,7 @@ func TestAdminUnpublishedTranslationAnonymityHTTPSIntegration(t *testing.T) {
 	f.command(t, f.author, item, localeReadyCommand, `{"expected_version":"4","schema_no":"1","locale":"en"}`, http.StatusOK)
 	named := `{"expected_version":"5","schema_no":"1","intended_locales":["en"]}`
 	denied := f.command(t, f.publisher, item, publishCommand, named, http.StatusConflict)
-	if !strings.Contains(denied, "translation_anonymity_conflict") {
+	if !strings.Contains(denied, translationAnonymityConflict) {
 		t.Fatal("unpublished sibling anonymity could be bypassed")
 	}
 	const englishPath = "/api/v1/content/article/private-workshop?language=en"

@@ -85,14 +85,18 @@ func loadSchema(ctx context.Context, tx *sql.Tx, typeID string, number int64) (T
 	if err := json.Unmarshal(names, &schema.DisplayNames); err != nil {
 		return schema, err
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT f.field_id::text,f.key,d.kind,d.scope,d.visibility,d.required,COALESCE(d.target_type_id::text,''),d.config,f.display_labels FROM public.content_fields f JOIN public.content_field_definitions d USING(type_id,field_id) JOIN public.content_schemas s USING(type_id,schema_no) WHERE d.type_id=$1 AND d.schema_no=$2 AND s.sealed ORDER BY f.key`, typeID, schema.SchemaNo)
+	rows, err := tx.QueryContext(ctx, `SELECT f.field_id::text,f.key,d.kind,d.scope,d.visibility,d.required,
+ COALESCE(d.target_type_id::text,''),d.config,f.display_labels,f.public_hidden
+ FROM public.content_fields f JOIN public.content_field_definitions d USING(type_id,field_id)
+ JOIN public.content_schemas s USING(type_id,schema_no)
+ WHERE d.type_id=$1 AND d.schema_no=$2 AND s.sealed ORDER BY f.key`, typeID, schema.SchemaNo)
 	if err != nil {
 		return schema, err
 	}
 	defer func() { _ = rows.Close() }()
 	for rows.Next() {
 		var f Definition
-		if err := rows.Scan(&f.ID, &f.Key, &f.Kind, &f.Scope, &f.Visibility, &f.Required, &f.TargetTypeID, &f.Config, &f.DisplayLabels); err != nil {
+		if err := rows.Scan(&f.ID, &f.Key, &f.Kind, &f.Scope, &f.Visibility, &f.Required, &f.TargetTypeID, &f.Config, &f.DisplayLabels, &f.PublicHidden); err != nil {
 			return schema, err
 		}
 		schema.Fields = append(schema.Fields, f)
@@ -121,19 +125,19 @@ func (s *Service) ReviseType(ctx context.Context, actor Actor, typeID string, ex
 		if current.Version != expected {
 			return problem(Conflict, versionConflictCode)
 		}
-		out, err = reviseType(ctx, tx, current, input)
+		out, err = reviseType(ctx, tx, current, input, false)
 		return err
 	})
 	return out, err
 }
-func reviseType(ctx context.Context, tx *sql.Tx, current TypeSchema, input TypeInput) (TypeSchema, error) {
+func reviseType(ctx context.Context, tx *sql.Tx, current TypeSchema, input TypeInput, editRules bool) (TypeSchema, error) {
 	if err := ValidateType(input); err != nil {
 		return TypeSchema{}, err
 	}
 	if current.Key != input.Key || current.RouteNamespace != input.RouteNamespace {
 		return TypeSchema{}, problem(Validation, "immutable_type")
 	}
-	fields, semantic, err := revisionFields(current, input.Fields)
+	fields, semantic, err := revisionFields(current, input.Fields, editRules)
 	if err != nil {
 		return TypeSchema{}, err
 	}
@@ -152,7 +156,7 @@ func reviseType(ctx context.Context, tx *sql.Tx, current TypeSchema, input TypeI
 	}
 	return loadSchema(ctx, tx, current.TypeID, number)
 }
-func revisionFields(current TypeSchema, fields []Definition) ([]Definition, bool, error) {
+func revisionFields(current TypeSchema, fields []Definition, editRules bool) ([]Definition, bool, error) {
 	old := map[string]Definition{}
 	for _, field := range current.Fields {
 		old[field.Key] = field
@@ -166,19 +170,12 @@ func revisionFields(current TypeSchema, fields []Definition) ([]Definition, bool
 			}
 			continue
 		}
-		if field.ID != "" && field.ID != before.ID {
-			return nil, false, problem(Validation, incompatibleSchemaCode)
+		revised, rulesChanged, err := reviseExistingField(before, field, editRules)
+		if err != nil {
+			return nil, false, err
 		}
-		field.ID = before.ID
-		fields[index] = field
-		a, b := field, before
-		a.DisplayLabels = nil
-		b.DisplayLabels = nil
-		a.Config = canonicalJSON(defaultObject(a.Config))
-		b.Config = canonicalJSON(defaultObject(b.Config))
-		if !reflect.DeepEqual(a, b) {
-			return nil, false, problem(Validation, incompatibleSchemaCode)
-		}
+		fields[index] = revised
+		semantic = semantic || rulesChanged
 		delete(old, field.Key)
 	}
 	if len(old) > 0 {
@@ -186,6 +183,32 @@ func revisionFields(current TypeSchema, fields []Definition) ([]Definition, bool
 	}
 	return fields, semantic, nil
 }
+
+func reviseExistingField(before, field Definition, editRules bool) (Definition, bool, error) {
+	if field.ID != "" && field.ID != before.ID {
+		return Definition{}, false, problem(Validation, incompatibleSchemaCode)
+	}
+	field.ID = before.ID
+	field.PublicHidden = before.PublicHidden
+	oldShape, newShape := before, field
+	oldShape.DisplayLabels, newShape.DisplayLabels = nil, nil
+	oldShape.Config, newShape.Config = nil, nil
+	if !reflect.DeepEqual(oldShape, newShape) {
+		return Definition{}, false, problem(Validation, incompatibleSchemaCode)
+	}
+	if bytes.Equal(canonicalJSON(defaultObject(field.Config)), canonicalJSON(defaultObject(before.Config))) {
+		return field, false, nil
+	}
+	if !editRules || !compatibleFieldRules(before, field) {
+		return Definition{}, false, problem(Validation, incompatibleSchemaCode)
+	}
+	if equalFieldRules(before, field) {
+		field.Config = before.Config
+		return field, false, nil
+	}
+	return field, true, nil
+}
+
 func canonicalJSON(raw json.RawMessage) json.RawMessage {
 	var value any
 	if json.Unmarshal(raw, &value) != nil {

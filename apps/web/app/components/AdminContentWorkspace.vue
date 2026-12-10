@@ -3,7 +3,7 @@ import { AdminContentError } from '~/utils/admin-request'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import type { components } from '@stepolonia/sdk'
 import { usePublicApi } from '~/composables/usePublicApi'
-import { createDraft, listDrafts, portalHomeTypeKey, readPortalHomeItem } from '~/utils/admin-content'
+import { createDraft, draftReference, listDrafts, readPortalHomeAssignment } from '~/utils/admin-content'
 import type { CollectionChoice, DraftDisplayTitle, DraftSummary } from '~/utils/admin-content'
 import { ownValue } from '~/utils/draft-edit-buffer'
 import type { SlugRule } from '~/utils/slug-suggestion'
@@ -48,6 +48,7 @@ const creating = ref(false)
 const editorState = ref({ dirty: false, busy: false })
 const loaded = ref(false)
 const failure = ref('')
+const discarded = ref(false)
 const active = ref(true)
 
 watch([creating, editorState], ([creatingDraft, state]) => {
@@ -107,10 +108,10 @@ async function loadWorkspace() {
     if (!active.value) return
     languages.value = activeLanguages.data
     await loadDraftPage()
-    if (!active.value || selectedType.value !== portalHomeTypeKey) return
-    const itemID = await readPortalHomeItem()
     if (!active.value) return
-    portalHomeItem.value = itemID
+    const assignment = await readPortalHomeAssignment()
+    if (!active.value) return
+    portalHomeItem.value = assignment?.collection_key === selectedType.value ? assignment.item_id : undefined
   })
 }
 
@@ -135,6 +136,7 @@ function filterDrafts(selection: PublicationFilters) {
 }
 
 function showDraft(itemID: string, target: EventTarget | null, language: string) {
+  discarded.value = false
   draftChanged = false
   editorTitle.value = undefined
   openedType.value = selectedType.value
@@ -215,6 +217,13 @@ function closeDraft() {
   void returning
 }
 
+function closeDiscardedDraft() {
+  drafts.value = drafts.value.filter(item => item.item_id !== selectedItem.value)
+  draftChanged = true
+  discarded.value = true
+  closeDraft()
+}
+
 async function create(event: Event) {
   const collection = props.collection
   const target = event.currentTarget
@@ -243,6 +252,7 @@ onBeforeUnmount(() => {
   <section :class="['content-workspace', { 'has-draft': selectedItem }]" :aria-label="collectionLabel">
     <fieldset ref="listSection" class="workspace-list" :aria-label="collectionLabel" tabindex="-1" :aria-busy="busy">
       <h2 v-if="selectedItem" class="draft-index-title">{{ collectionLabel }}</h2>
+      <output v-if="discarded && !selectedItem">{{ translate('admin.content_discarded') }}</output>
       <div v-if="loaded && !selectedItem" class="admin-actions">
         <button v-if="!failure" type="button" class="admin-secondary" :disabled="busy" @click="loadWorkspace">
           {{ translate('admin.access_reload') }}
@@ -253,7 +263,7 @@ onBeforeUnmount(() => {
         >{{ translate('admin.content_create') }}</button>
       </div>
       <PublicationFilterForm
-        v-if="loaded && !selectedItem && selectedType !== portalHomeTypeKey" :value="filters"
+        v-if="loaded && !selectedItem" :value="filters"
         :translate="translate" :disabled="busy" @apply="filterDrafts"
       />
       <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
@@ -274,7 +284,9 @@ onBeforeUnmount(() => {
                 <span class="admin-record-name" :lang="language || undefined" dir="auto">
                   {{ title ?? translate('admin.draft_untitled') }}
                 </span>
+                <strong v-if="item.item_id === portalHomeItem">{{ translate('admin.registry_portal_home') }}</strong>
                 <span v-if="item.author_login">{{ translate('publication_author') }} · <bdi>{{ item.author_login }}</bdi></span>
+                <span class="draft-reference">{{ translate('admin.draft_reference') }} <bdi>{{ draftReference(item.item_id) }}</bdi></span>
                 <span class="draft-summary">
                   <span :lang="language || undefined">{{ language ? nativeName(language) : '' }}</span>
                   <template v-if="!unknownPublications.has(item.item_id)">
@@ -310,9 +322,9 @@ onBeforeUnmount(() => {
       :initial-language="initialLanguage" :default-language="defaultLanguage"
       @language-changed="rememberDraftLanguage" @changed="draftChanged = true"
       @display-title="editorTitle = $event"
-      @published-languages="updateDraftPublication"
+      @published-languages="updateDraftPublication" @home-assigned="portalHomeItem = $event ? selectedItem : undefined"
       @editing-state="editorState = $event"
-      @close="closeDraft" @step-up="emit('step-up')" @session-changed="emit('session-changed')"
+      @close="closeDraft" @discarded="closeDiscardedDraft" @step-up="emit('step-up')" @session-changed="emit('session-changed')"
     />
   </section>
 </template>
@@ -369,6 +381,12 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   column-gap: .85rem;
+  color: var(--admin-muted);
+  font-size: .875rem;
+  font-weight: 400;
+}
+
+.draft-reference {
   color: var(--admin-muted);
   font-size: .875rem;
   font-weight: 400;

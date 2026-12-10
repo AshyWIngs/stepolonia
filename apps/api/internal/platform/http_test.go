@@ -82,7 +82,7 @@ func TestPublishingOpenAPI(t *testing.T) {
 	if field.Ref != "" {
 		field = registry.SchemaFromRef(field.Ref)
 	}
-	if len(field.OneOf) != 8 || field.Discriminator.PropertyName != "kind" {
+	if len(field.OneOf) != 9 || field.Discriminator.PropertyName != "kind" {
 		t.Fatal("missing discriminated field union")
 	}
 	for _, variant := range field.OneOf {

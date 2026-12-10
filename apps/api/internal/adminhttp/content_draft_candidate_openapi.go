@@ -8,11 +8,17 @@ import (
 )
 
 var draftCandidateContracts = map[string]*huma.Schema{
-	readySharedOperation: draftCandidateSchema(draftCandidateInput{ExpectedVersion: 2, SchemaNo: 1}),
-	readyLocaleOperation: draftCandidateSchema(draftCandidateInput{ExpectedVersion: 3, SchemaNo: 1, Locale: "pl"}),
-	publishOperation:     draftCandidateSchema(draftCandidateInput{ExpectedVersion: 4, SchemaNo: 1, IntendedLocales: []string{"pl"}}),
-	adoptSchemaOperation: draftTransitionSchema("The current collection schema to adopt.", draftCandidateInput{ExpectedVersion: 2, SchemaNo: 2}),
-	unpublishOperation:   draftTransitionSchema("The draft's pinned schema number.", draftCandidateInput{ExpectedVersion: 5, SchemaNo: 1}),
+	readySharedOperation:        draftCandidateSchema(draftCandidateInput{ExpectedVersion: 2, SchemaNo: 1}),
+	readyLocaleOperation:        draftCandidateSchema(draftCandidateInput{ExpectedVersion: 3, SchemaNo: 1, Locale: "pl"}),
+	publishOperation:            draftCandidateSchema(draftCandidateInput{ExpectedVersion: 4, SchemaNo: 1, IntendedLocales: []string{"pl"}}),
+	adoptSchemaOperation:        draftTransitionSchema("The current collection schema to adopt.", draftCandidateInput{ExpectedVersion: 2, SchemaNo: 2}),
+	unpublishOperation:          draftTransitionSchema("The draft's pinned schema number.", draftCandidateInput{ExpectedVersion: 5, SchemaNo: 1}),
+	restorePublicationOperation: draftTransitionSchema("The draft's pinned schema number.", draftCandidateInput{ExpectedVersion: 6, SchemaNo: 1}),
+	discardDraftOperation: closedObjectSchema("The expected item version required to discard a never-published draft.", map[string]*huma.Schema{
+		expectedVersionField: contentVersionSchema(currentDraftVersionDoc, "2"),
+	}, []string{expectedVersionField}, struct {
+		ExpectedVersion int64 `json:"expected_version,string"`
+	}{ExpectedVersion: 2}),
 }
 
 func draftTransitionSchema(description string, example draftCandidateInput) *huma.Schema {
@@ -25,7 +31,7 @@ func draftTransitionSchema(description string, example draftCandidateInput) *hum
 
 func draftCandidateSchema(example draftCandidateInput) *huma.Schema {
 	properties := map[string]*huma.Schema{
-		expectedVersionField: contentVersionSchema("Current item version.", "2"),
+		expectedVersionField: contentVersionSchema(currentDraftVersionDoc, "2"),
 		schemaNoField:        contentVersionSchema("Current semantic schema pinned to the item.", "1"),
 	}
 	required := []string{expectedVersionField, schemaNoField}

@@ -5,6 +5,8 @@ import { usePortalAcceptLanguage } from '~/composables/usePortalLanguagePreferen
 import { usePublicSite } from '~/composables/usePublicSite'
 import { usePublicTheme } from '~/composables/usePublicTheme'
 import { isAdminPath } from '~/utils/admin-path'
+import { themeImageURL, themeVariables } from '~/utils/theme-appearance'
+import '~/assets/public-appearance.css'
 
 const clockReady = useState('browser-clock-ready', () => false)
 onMounted(() => { clockReady.value = true })
@@ -36,17 +38,20 @@ watchEffect(() => {
 const site = computed(() => displayed.value?.settings)
 usePortalAcceptLanguage()
 const theme = usePublicTheme()
+const appearance = computed(() => displayed.value?.theme)
+const favicon = computed(() => themeImageURL(appearance.value?.favicon))
 useHeadSafe(() => admin.value ? {} : ({
   title: site.value?.title,
   htmlAttrs: { lang: displayed.value?.language.code, dir: displayed.value?.language.direction, 'data-public-theme': theme.value },
   meta: [{ name: 'description', content: site.value?.description }],
+  link: favicon.value ? [{ rel: 'icon', href: favicon.value }] : [],
 }))
 useResponseHeader('Cache-Control').value = 'no-store'
 </script>
 
 <template>
   <NuxtPage v-if="admin" />
-  <main v-else class="public-site" :style="{ '--site-accent': site?.accent }">
+  <main v-else class="public-site" :data-appearance="appearance?.layout" :style="{ '--site-accent': site?.accent, ...themeVariables(appearance) }">
     <NuxtPage :page-key="route => route.fullPath" />
   </main>
 </template>
@@ -68,7 +73,7 @@ html[data-public-theme="light"] { color-scheme: light; }
 html[data-public-theme="dark"] { color-scheme: dark; }
 body { margin: 0; }
 .public-site {
-  --public-link: color-mix(in srgb, var(--site-accent, #255bc9), var(--public-text) 70%);
+  --public-link: var(--theme-link, color-mix(in srgb, var(--site-accent, #255bc9), var(--public-text) 70%));
   box-sizing: border-box;
   max-width: 72rem;
   margin: 6vh auto;

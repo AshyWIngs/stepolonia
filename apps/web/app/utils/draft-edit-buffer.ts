@@ -1,12 +1,13 @@
-import type { ContentPatch, EditableDraft, EditorField, Scalar } from './admin-content'
+import type { ContentPatch, EditableDraft, EditorField, DraftFieldValue, Scalar } from './admin-content'
 
 export interface FieldEdit {
   field: EditorField
   locale: string
-  value: Scalar | undefined
+  value: DraftFieldValue | undefined
 }
 
-export function savedFieldValue(draft: EditableDraft, field: EditorField, locale: string): Scalar | undefined {
+export function savedFieldValue(draft: EditableDraft, field: EditorField, locale: string): DraftFieldValue | undefined {
+  if (field.kind === 'relations') return draft.relation_lists?.find(item => item.field_id === field.field_id && (item.locale ?? '') === locale)?.item_ids
   if (field.kind === 'relation') {
     return draft.relations.find(item => item.field_id === field.field_id && item.locale === locale)?.target_item_id
   }
@@ -23,7 +24,13 @@ export function draftPatch(edits: Iterable<FieldEdit>): ContentPatch {
   const shared = new Map<string, { kind: EditorField['kind'], value: Scalar }>()
   const unsetShared: string[] = []
   const relationChanges: NonNullable<ContentPatch['relation_changes']> = []
-  for (const { field, locale, value } of edits) {
+  const fields = [...edits]
+  const lists = fields.filter(edit => edit.field.kind === 'relations').map(({ field, locale, value }) => {
+    if (locale) locales.set(locale, {})
+    return { field_id: field.field_id, locale: locale || undefined, item_ids: Array.isArray(value) ? value : [] }
+  })
+  for (const { field, locale, value } of fields.filter(edit => edit.field.kind !== 'relations')) {
+    if (Array.isArray(value)) throw new TypeError('Unexpected ordered list for a scalar field')
     if (field.kind === 'relation') {
       relationChanges.push({
         field_id: field.field_id,
@@ -46,6 +53,7 @@ export function draftPatch(edits: Iterable<FieldEdit>): ContentPatch {
     unset_shared: unsetShared,
     locales: Object.fromEntries(locales),
     relation_changes: relationChanges,
+    ...(lists.length ? { relation_lists: lists } : {}),
   }
 }
 

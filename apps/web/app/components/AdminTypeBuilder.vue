@@ -2,20 +2,24 @@
 import type { components } from '@stepolonia/sdk'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch, watchEffect } from 'vue'
 import '~/features/content-registry/registry-editor.css'
+import RegistrySaveSummary from '~/features/content-registry/RegistrySaveSummary.vue'
+import CollectionPresentation from '~/features/content-registry/CollectionPresentation.vue'
 import RegistryCollectionAvailability from '~/features/content-registry/RegistryCollectionAvailability.vue'
 import RegistryCollectionNames from '~/features/content-registry/RegistryCollectionNames.vue'
 import { changedLocales, collectionNameError } from '~/features/content-registry/registry-localized-text'
 import { useRegistryNames } from '~/features/content-registry/useRegistryNames'
 import RegistryPublicationFields from '~/features/content-registry/RegistryPublicationFields.vue'
 import RegistryFieldEditor from '~/features/content-registry/RegistryFieldEditor.vue'
+import RegistryFieldLifecycle from '~/features/content-registry/RegistryFieldLifecycle.vue'
 import RegistryIconEditor from '~/features/content-registry/RegistryIconEditor.vue'
+import RegistryAccessChoice from '~/features/content-registry/RegistryAccessChoice.vue'
+import RegistryAccessReceipt from '~/features/content-registry/RegistryAccessReceipt.vue'
 import { useRegistryFieldTranslations } from '~/features/content-registry/useRegistryFieldTranslations'
 import { useRegistryFields } from '~/features/content-registry/useRegistryFields'
 import { useRegistryIcon } from '~/features/content-registry/useRegistryIcon'
 import { createCollection, readManagedCollection, setCollectionAvailability } from '~/utils/admin-content'
 import type { ManagedCollection, RegistryCollection, PublicationFieldSettings, RegistryField, RegistryRenderer } from '~/utils/admin-content'
 import { AdminContentError } from '~/utils/admin-request'
-import { operationName } from '~/utils/admin-role-rules'
 import { suggestSlug, type SlugRule } from '~/utils/slug-suggestion'
 
 const props = defineProps<{
@@ -39,7 +43,7 @@ const emit = defineEmits<{
   'session-changed': []
   'editing-state': [state: { dirty: boolean, busy: boolean }]
 }>()
-type Screen = 'fields' | 'settings' | 'names' | 'appearance' | 'availability'
+type Screen = 'presentation' | 'fields' | 'settings' | 'names' | 'appearance' | 'availability'
 const screen = ref<Screen>('fields')
 const workspace = ref<HTMLElement>()
 const names = useRegistryNames()
@@ -86,6 +90,7 @@ let active = true
 
 const fields = useRegistryFields()
 const { rows, initialize, hasNewFields, visibleRows, dirty: fieldsDirty } = fields
+const accessChoice = ref<InstanceType<typeof RegistryAccessChoice>>()
 const selectedField = computed(() => visibleRows.value.find(row => row.id === selectedFieldID.value))
 const icon = useRegistryIcon(collection)
 const {
@@ -100,13 +105,15 @@ const invalidNewName = computed(() => isCustom.value && (!newName.value.trim() |
 const canEdit = computed(() => rows.value.length > 0 && (collection.value
   ? collection.value.enabled
   : !props.collectionKey && Boolean(renderer.value)))
+const layoutState = ref({ dirty: false, busy: false })
 const pendingDomains = computed(() => [
+  ...(layoutState.value.dirty ? ['admin.layout_title'] : []),
   ...((fieldsDirty.value || newName.value.trim() || publicationDirty.value) ? ['admin.registry_fields'] : []),
   ...(changedIcon.value ? ['admin.registry_appearance'] : []),
   ...(namesDirty.value ? ['admin.registry_names'] : []),
 ])
 const dirty = computed(() => pendingDomains.value.length > 0)
-watch([dirty, saving], ([edited, writing]) => {
+watch([dirty, () => saving.value || layoutState.value.busy], ([edited, writing]) => {
   emit('editing-state', { dirty: edited, busy: writing })
 })
 const {
@@ -163,6 +170,7 @@ function showError(error: unknown, domain: Domain) {
 }
 
 function updateRegistryConflict(domain: Domain, code?: string) {
+  if (code === 'field_key_retired') return 'admin.registry_retired_key'
   const state = { icon: iconConflict, names: namesConflict, fields: conflict }[domain]
   state.value = code === 'version_conflict' || code === 'collection_exists'
   return state.value ? 'admin.registry_conflict' : invalidRequestMessage(domain)
@@ -171,7 +179,6 @@ function updateRegistryConflict(domain: Domain, code?: string) {
 function invalidRequestMessage(domain: Domain) {
   return domain === 'names' ? 'admin.registry_names_invalid' : 'admin.registry_invalid'
 }
-
 async function run(work: () => Promise<void>, { write = false, domain = 'fields' }: { write?: boolean, domain?: Domain } = {}) {
   if (busy.value) return
   pending.value = write ? 'write' : 'read'
@@ -184,14 +191,21 @@ async function run(work: () => Promise<void>, { write = false, domain = 'fields'
   catch (error: unknown) { if (active) showError(error, domain) }
   finally { pending.value = undefined }
 }
-
 function setFields(list: RegistryField[], keepDetails = false) {
   fields.replace(list, keepDetails)
   if (!keepDetails) selectedFieldID.value = undefined
   fields.rememberField(selectedField.value?.field)
   conflict.value = false
 }
-
+function acceptFieldLifecycle(result: ManagedCollection) {
+  if (result.schema_no !== collection.value?.schema_no) {
+    setFields(result.fields, true)
+    feedback.value = 'admin.registry_field_retired_notice'
+    void nextTick(() => fieldStatus.value?.focus())
+  }
+  collection.value = icon.acceptFieldResult(result, collection.value)
+  emit('saved', result)
+}
 async function openRenderer() {
   const key = props.collectionKey
   const loaded = key ? await readManagedCollection(key) : undefined
@@ -211,7 +225,6 @@ function requestReload() {
   if (dirty.value) reloadDialog.value?.showModal()
   else void load()
 }
-
 async function load() {
   reloadDialog.value?.close()
   await run(openRenderer)
@@ -233,7 +246,8 @@ const publicationChanges = computed(() => {
 })
 const fieldChanges = computed(() => {
   const changes = fields.changes.value.map(row => [
-    rowLabel(row.field), row.added ? props.translate('admin.registry_new_field') : '', localeList(row.locales),
+    rowLabel(row.field), row.added ? props.translate('admin.registry_new_field') : '',
+    row.rules ? props.translate('admin.registry_field_rules') : '', localeList(row.locales),
   ].filter(Boolean).join(' · '))
   if (initialize.value) changes.push(props.translate(collection.value ? 'admin.registry_new_field_access' : 'admin.registry_initial_access'))
   if (!collection.value && newName.value.trim()) changes.unshift(newName.value.trim())
@@ -339,12 +353,10 @@ async function returnToFields() {
   fields.rememberField()
   await nextTick(() => (form.value?.querySelector<HTMLButtonElement>(`#registry-field-${id}`) ?? addButton.value)?.focus())
 }
-
 function backToFields() {
   if (selectedField.value && fields.fieldChanged(selectedField.value.field)) fieldExitDialog.value?.showModal()
   else void returnToFields()
 }
-
 function keepFieldDraft() {
   fieldExitDialog.value?.close()
   const invalid = form.value?.querySelector<HTMLInputElement>('.builder-field-editor :is(input, select, textarea):invalid')
@@ -364,8 +376,11 @@ function removeField(id: number) {
   fields.remove(id, Boolean(collection.value))
   void returnToFields()
 }
-
-async function save() {
+function requestSave() {
+  if (accessChoice.value && !initialize.value) accessChoice.value.confirm()
+  else void save()
+}
+async function save(waitingForAccess = false) {
   const wasPresent = collection.value
   if (!canEdit.value || conflict.value || limited.value || (wasPresent ? !fieldsDirty.value && !publicationDirty.value : iconInvalid.value)) return
   if (!wasPresent && invalidNewName.value) {
@@ -389,7 +404,7 @@ async function save() {
     resetPublicationFields(saved)
     newName.value = ''
     setFields(saved.fields, true)
-    feedback.value = wasPresent ? 'admin.registry_revised' : 'admin.registry_created'
+    feedback.value = waitingForAccess ? 'admin.registry_saved_without_access' : wasPresent ? 'admin.registry_revised' : 'admin.registry_created'
     emit('saved', saved)
   }, { write: true })
   if (active && feedback.value) await nextTick(() => fieldStatus.value?.focus())
@@ -463,47 +478,48 @@ onBeforeUnmount(() => {
 
 <template>
   <section ref="workspace" class="builder registry-builder" :aria-busy="busy" aria-labelledby="admin-heading">
-    <header class="registry-collection-header">
-      <button type="button" class="admin-back" :disabled="saving" @click="emit('close', collectionKey)">
-        {{ translate('admin.registry_back_to_collections') }}
-      </button>
-      <div v-if="collection" class="registry-collection-metadata">
-        <span class="admin-state">{{ translate(collection.enabled ? 'admin.registry_enabled_notice' : 'admin.registry_disabled_notice') }}</span>
-        <span>{{ translate('admin.registry_schema') }} {{ collection.schema_no }}</span>
-      </div>
-      <p v-if="dirty" class="builder-hint">
-        <span>{{ translate('admin.draft_unsaved') }}</span> · {{ pendingDomains.map(translate).join(', ') }}
-      </p>
-    </header>
+    <button type="button" class="admin-back" :disabled="saving" @click="emit('close', collectionKey)">{{ translate('admin.registry_back_to_collections') }}</button>
+    <AdminDomainHeader
+      v-if="screen === 'fields' && (collection || canEdit)" :more-label="translate('admin.object_actions')" save-form="registry-fields"
+      :save-label="canEdit && (!collection || fieldsDirty || publicationDirty) ? translate(collection ? 'admin.registry_save' : 'admin.registry_create') : undefined"
+      :disabled="busy || conflict || limited"
+    >
+      <template v-if="!selectedField && !systemField" #heading>
+        <h2 id="registry-fields-heading" tabindex="-1">{{ translate('admin.registry_fields') }}</h2>
+      </template>
+      <template v-if="!selectedField && !systemField" #actions>
+        <button v-if="canEdit" ref="addButton" type="button" :disabled="busy || rows.length >= 64" @click="addField">
+          <AdminIcon name="add" /> {{ translate('admin.registry_add_field') }}
+        </button>
+        <button v-if="collection" id="registry-presentation-link" type="button" class="admin-secondary" :disabled="busy" @click="goScreen('presentation')">{{ translate('admin.layout_title') }}</button>
+        <button id="registry-settings-link" type="button" class="admin-secondary" :disabled="busy" @click="goScreen('settings')">
+          {{ translate('admin.registry_collection_settings') }}
+        </button>
+      </template>
+      <template #status>
+        <div v-if="collection" class="registry-collection-metadata">
+          <span class="admin-state">{{ translate(collection.enabled ? 'admin.registry_enabled_notice' : 'admin.registry_disabled_notice') }}</span>
+          <span>{{ translate('admin.registry_schema') }} {{ collection.schema_no }}</span>
+        </div>
+        <p v-if="dirty" class="builder-hint">{{ translate('admin.draft_unsaved') }} · {{ pendingDomains.map(translate).join(', ') }}</p>
+      </template>
+      <template v-if="canEdit && fieldChanges.length && !conflict && !selectedField && !systemField" #other-actions>
+        <button type="button" class="admin-secondary" :disabled="busy" @click="discardChanges">{{ translate('admin.discard_changes') }}</button>
+      </template>
+    </AdminDomainHeader>
+    <p v-if="screen !== 'fields' && dirty" class="builder-hint">{{ translate('admin.draft_unsaved') }} · {{ pendingDomains.map(translate).join(', ') }}</p>
     <p v-if="busy"><output>{{ translate('admin.working') }}</output></p>
     <p v-if="failure" role="alert">{{ translate(failure) }}</p>
     <output v-if="feedback" ref="fieldStatus" tabindex="-1">{{ translate(feedback) }}</output>
-    <details v-if="feedback && screen === 'fields' && collection?.applied_access">
-      <summary>{{ translate('admin.registry_access_applied') }}</summary>
-      <ul>
-        <li v-for="grant in collection.applied_access.grants" :key="`${grant.operation}:${grant.object_scope}`">
-          {{ operationName(grant.operation, translate) }}
-          <template v-if="grant.object_scope"> · {{ translate(`admin.role_rule_scope_${grant.object_scope}`) }}</template>
-          <template v-if="grant.field_ids?.length"> · {{ collection.fields.filter(field => grant.field_ids?.includes(field.field_id)).map(fieldLabel).join(', ') }}</template>
-        </li>
-      </ul>
-    </details>
+    <RegistryAccessReceipt
+      v-if="feedback && screen === 'fields' && collection?.applied_access"
+      :collection="collection" :access="collection.applied_access" :field-label="fieldLabel" :translate="translate"
+    />
     <button v-if="conflict || namesConflict || (failure && !collection && !canEdit)" type="button" class="admin-secondary" :disabled="busy" @click="requestReload">
       {{ translate(dirty ? 'admin.reload_settings' : 'admin.registry_reload') }}
     </button>
 
     <template v-if="screen === 'fields' && (canEdit || collection)">
-      <div v-if="!selectedField && !systemField" class="registry-fields-heading">
-        <h2 id="registry-fields-heading" tabindex="-1">{{ translate('admin.registry_fields') }}</h2>
-        <div class="admin-actions">
-          <button v-if="canEdit" ref="addButton" type="button" :disabled="busy || rows.length >= 64" @click="addField">
-            <AdminIcon name="add" /> {{ translate('admin.registry_add_field') }}
-          </button>
-          <button id="registry-settings-link" type="button" class="admin-secondary" :disabled="busy" @click="goScreen('settings')">
-            {{ translate('admin.registry_collection_settings') }}
-          </button>
-        </div>
-      </div>
       <div v-if="!collection && !selectedField" class="builder-selection">
         <div v-if="available.length > 1" class="builder-control">
           <label for="registry-renderer">{{ translate('admin.registry_template') }}</label>
@@ -522,13 +538,14 @@ onBeforeUnmount(() => {
         </div>
       </div>
       <p v-if="!collection && !selectedField" class="builder-hint">{{ translate('admin.registry_create_help') }}</p>
-      <form id="registry-fields" ref="form" class="registry-fields" @submit.prevent="save">
+      <form id="registry-fields" ref="form" class="registry-fields" @submit.prevent="requestSave">
         <button v-if="selectedField || systemField" type="button" class="admin-back" :disabled="busy" @click="systemField ? closeSystemField() : backToFields()">
           {{ translate('admin.registry_back_to_fields') }}
         </button>
         <RegistryFieldEditor
           v-if="selectedField" :key="selectedField.id" v-model="selectedField.field" v-model:draft="selectedField.draft"
           :row-id="selectedField.id" :locked="selectedField.locked" :existing="Boolean(collection)" :busy="busy"
+          :rules-editable="selectedField.rulesEditable"
           :read-only="!canEdit" :targets="collections" :slug-rules="slugRules" :used-keys="rows.filter(row => row.id !== selectedField?.id).map(row => row.field.key)"
           :collection-label="collectionLabel" :language="translationLanguage" :text="fieldText(selectedField)" :translate="translate"
           @translation="(part, value) => selectedField && updateLabel(selectedField.field, part, value)"
@@ -542,6 +559,13 @@ onBeforeUnmount(() => {
               </option>
             </select>
           </div>
+          <template #lifecycle>
+            <RegistryFieldLifecycle
+              v-if="collection && selectedField.locked" :key="selectedField.id" :collection="collection" :field-key="selectedField.field.key" :title="fieldText(selectedField).heading"
+              :csrf="csrf" :disabled="busy || conflict || limited" :allow-retirement="!dirty" :translate="translate" @saved="acceptFieldLifecycle"
+              @pending="pending = $event ? 'write' : undefined" @failed="showError($event, 'fields')"
+            />
+          </template>
         </RegistryFieldEditor>
         <RegistryPublicationFields
           v-else-if="systemField && publicationFields" v-model="publicationFields" v-model:locale="translationLocale"
@@ -565,7 +589,7 @@ onBeforeUnmount(() => {
                 <span :id="`registry-field-meta-${row.id}`" class="builder-metadata">
                   <span v-if="fallbackLanguage(row.field)">{{ fallbackLanguage(row.field) }}</span>
                   <span>{{ translate(`admin.registry_kind_${row.field.kind}`) }}</span>
-                  <span>{{ translate(`admin.registry_${row.field.visibility}`) }}</span>
+                  <span>{{ translate(collection?.fields.find(field => field.key === row.field.key)?.public_hidden ? 'admin.registry_portal_hidden' : `admin.registry_${row.field.visibility}`) }}</span>
                   <span v-if="!row.locked">{{ translate('admin.registry_new_field') }}</span>
                 </span>
               </button>
@@ -589,26 +613,15 @@ onBeforeUnmount(() => {
           <p v-if="!visibleFields.length && !(publicationFields && systemRows.length)">{{ translate('admin.registry_no_matching_fields') }}</p>
         </template>
         <template v-if="canEdit">
-          <label v-if="collection ? hasNewFields && canInitializeFields : canInitializeCollection" class="builder-check">
-            <input v-model="initialize" type="checkbox" :disabled="busy" :aria-describedby="initialize ? 'registry-access-help' : undefined">
-            {{ translate(collection ? 'admin.registry_new_field_access' : 'admin.registry_initial_access') }}
-          </label>
-          <p v-if="initialize" id="registry-access-help" class="builder-hint">{{ translate('admin.registry_optional_grant_help') }}</p>
-          <div v-if="fieldChanges.length" class="registry-save-summary">
-            <h3>{{ translate('admin.registry_changes_to_save') }}</h3>
-            <ul><li v-for="(change, index) in fieldChanges" :key="index">{{ change }}</li></ul>
-            <p v-if="hasNewFields && collection" class="builder-hint">{{ translate('admin.registry_schema_help') }}</p>
-            <p v-if="fields.changes.value.some(change => !change.added)" class="builder-hint">{{ translate('admin.registry_field_publication_effect') }}</p>
-            <p v-if="publicationChanges.length" class="builder-hint">{{ translate('admin.registry_publication_effect') }}</p>
-          </div>
-          <div class="admin-actions">
-            <button v-if="!collection || fieldsDirty || publicationDirty" type="submit" :disabled="busy || conflict || limited">
-              {{ translate(collection ? 'admin.registry_save' : 'admin.registry_create') }}
-            </button>
-            <button v-if="fieldChanges.length && !conflict && !selectedField && !systemField" type="button" class="admin-secondary" :disabled="busy" @click="discardChanges">
-              {{ translate('admin.discard_changes') }}
-            </button>
-          </div>
+          <RegistryAccessChoice
+            v-if="!collection || hasNewFields" ref="accessChoice" v-model="initialize"
+            :existing="Boolean(collection)" :available="collection ? canInitializeFields : canInitializeCollection"
+            :busy="busy" :translate="translate" @proceed="save(true)"
+          />
+          <RegistrySaveSummary
+            :field-changes="fieldChanges" :existing="Boolean(collection)" :has-new-fields="hasNewFields" :translate="translate"
+            :rules-changed="fields.changes.value.some(change => change.rules)" :labels-changed="fields.changes.value.some(change => !change.added && change.locales.length > 0)"
+            :publication-changed="publicationChanges.length > 0" />
         </template>
       </form>
     </template>
@@ -632,6 +645,10 @@ onBeforeUnmount(() => {
       </div>
     </dialog>
 
+    <KeepAlive><CollectionPresentation
+v-if="screen === 'presentation' && collection" :key="collection.type_id" :collection="collection" :collections="collections"
+      :languages="translationLanguages" :locale="uiLanguage" :csrf="csrf" :field-label="fieldLabel" :collection-label="collectionLabel" :translate="translate"
+      @state="(dirty, busy) => { layoutState = { dirty, busy } }" @session-changed="emit('session-changed')" @back="goScreen('fields', 'registry-presentation-link')" /></KeepAlive>
     <template v-if="screen === 'settings'">
       <button type="button" class="admin-back" @click="goScreen('fields', 'registry-settings-link')">{{ translate('admin.registry_back_to_fields') }}</button>
       <h2 id="registry-settings-heading" tabindex="-1">{{ translate('admin.registry_collection_settings') }}</h2>
@@ -641,25 +658,14 @@ onBeforeUnmount(() => {
         <li v-if="collection"><button id="registry-availability-link" type="button" class="admin-record" @click="goScreen('availability')">{{ translate('admin.registry_availability') }}</button></li>
       </ul>
     </template>
-    <template v-if="screen !== 'settings' && screen !== 'fields'">
+    <template v-if="['names', 'appearance', 'availability'].includes(screen)">
       <button type="button" class="admin-back" :disabled="busy" @click="goScreen('settings', `registry-${screen}-link`)">{{ translate('admin.registry_collection_settings') }}</button>
     </template>
-    <form v-if="screen === 'names' && collection" class="builder" @submit.prevent="saveNames">
-      <RegistryCollectionNames
-        v-model:name="baseName" v-model:labels="translatedNames" v-model:locale="translationLocale"
-        :languages="translationLanguages" :fallback="fallbackName" :disabled="busy" :translate="translate" :required-name="collection.route_namespace.startsWith('collection-')" />
-      <div v-if="namesDirty" class="registry-save-summary">
-        <h3>{{ translate('admin.registry_changes_to_save') }}</h3>
-        <ul>
-          <li v-if="names.baseChanged.value">{{ translate('admin.registry_base_name') }}</li>
-          <li v-for="code in names.languagesChanged.value" :key="code">{{ translate('admin.registry_translated_name') }} · {{ localeLabel(code) }}</li>
-        </ul>
-      </div>
-      <div class="admin-actions">
-        <button type="submit" :disabled="busy || !namesDirty || namesConflict || limited">{{ translate('admin.registry_save_names') }}</button>
-        <button v-if="namesDirty && !namesConflict" type="button" class="admin-secondary" :disabled="busy" @click="names.reset(collection)">{{ translate('admin.discard_changes') }}</button>
-      </div>
-    </form>
+    <RegistryCollectionNames
+      v-if="screen === 'names' && collection" v-model:name="baseName" v-model:labels="translatedNames" v-model:locale="translationLocale"
+      :base-changed="names.baseChanged.value" :changed-locales="names.languagesChanged.value" :conflict="namesConflict"
+      :languages="translationLanguages" :fallback="fallbackName" :disabled="busy" :save-blocked="busy || limited" :translate="translate"
+      :required-name="collection.route_namespace.startsWith('collection-')" @save="saveNames" @discard="names.reset(collection)" />
     <template v-if="screen === 'appearance' && canEdit">
       <h2 id="registry-appearance-heading" tabindex="-1">{{ translate('admin.registry_appearance') }}</h2>
       <div class="registry-appearance-menu">
@@ -679,7 +685,7 @@ onBeforeUnmount(() => {
     </template>
     <RegistryCollectionAvailability
       v-if="screen === 'availability' && collection" :enabled="collection.enabled" :blocked="busy || dirty || conflict || limited"
-      :translate="translate" @change="changeAvailability"
+      :name="collectionLabel(collection)" :translate="translate" @change="changeAvailability"
     />
   </section>
 </template>

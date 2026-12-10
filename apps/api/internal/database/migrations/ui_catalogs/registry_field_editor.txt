@@ -93,3 +93,171 @@ Target collection unavailable
 Kolekcja docelowa jest niedostępna
 Целевая коллекция недоступна
 Мақсатты жинақ қолжетімсіз
+
+admin.registry_field_rules
+Field rules
+Reguły pola
+Правила поля
+Өріс ережелері
+
+admin.registry_min_length
+Minimum length
+Minimalna długość
+Минимальная длина
+Ең аз ұзындық
+
+admin.registry_max_length
+Maximum length
+Maksymalna długość
+Максимальная длина
+Ең көп ұзындық
+
+admin.registry_min_value
+Minimum value
+Minimalna wartość
+Минимальное значение
+Ең кіші мән
+
+admin.registry_max_value
+Maximum value
+Maksymalna wartość
+Максимальное значение
+Ең үлкен мән
+
+admin.registry_no_bound
+No limit
+Bez ograniczenia
+Без ограничения
+Шектеусіз
+
+admin.registry_rules_fixed
+The editor or public page relies on these rules.
+Edytor lub strona publiczna korzysta z tych reguł.
+Эти правила используются редактором или публичной страницей.
+Бұл ережелерді өңдегіш немесе жария бет пайдаланады.
+
+admin.registry_rules_relax
+You can relax limits so that previously accepted values remain valid.
+Możesz złagodzić ograniczenia, aby wcześniej dopuszczone wartości pozostały prawidłowe.
+Границы можно расширять, чтобы ранее допустимые значения оставались корректными.
+Бұрын қабылданған мәндер жарамды болып қалуы үшін шектерді кеңейте аласыз.
+
+admin.registry_rules_append
+Add new options after the existing ones. Keep the existing codes in their current order.
+Dodawaj nowe opcje na końcu. Zachowaj istniejące kody w tej samej kolejności.
+Добавляйте варианты в конец списка. Сохраняйте существующие коды и их порядок.
+Жаңа нұсқаларды тізімнің соңына қосыңыз. Бар кодтар мен олардың ретін сақтаңыз.
+
+admin.registry_field_identity_fixed
+The field key, type, language scope and visibility are fixed once saved.
+Po zapisaniu klucz, typ, zakres językowy i widoczność pola są stałe.
+Ключ, тип, привязка к языку и видимость закрепляются при сохранении поля.
+Сақтағаннан кейін өріс кілті, түрі, тіл ауқымы және көрінуі бекітіледі.
+
+admin.registry_rules_schema_effect
+Rule changes create a schema version. Existing publications keep their rules. Update the schema in an existing draft before publishing it again.
+Zmiana reguł tworzy wersję schematu. Istniejące publikacje zachowują swoje reguły. Przed ponowną publikacją zaktualizuj schemat istniejącej wersji roboczej.
+Правки правил создают версию схемы. Опубликованные материалы сохраняют свои правила. Перед повторной публикацией обновите схему в существующем черновике.
+Ережелерді өзгерту схема нұсқасын жасайды. Жарияланған материалдар өз ережелерін сақтайды. Қайта жариялау алдында бар нобайдың схемасын жаңартыңыз.
+
+admin.registry_rules_version
+Rules control which values editors can save. A rule change creates a new schema version. Drafts adopt that version in the material editor.
+Reguły określają, jakie wartości można zapisać. Zmiana reguły tworzy nową wersję schematu. Szkic przyjmuje tę wersję w edytorze materiału.
+Правила определяют, какие значения можно сохранить. Изменение правил создаёт версию схемы. Черновик переводится на новую схему в редакторе материала.
+Ережелер сақтауға болатын мәндерді анықтайды. Ереже өзгергенде схеманың жаңа нұсқасы жасалады. Нобай сол нұсқаға материал өңдегішінде көшіріледі.
+
+admin.registry_field_lifecycle
+Use this field
+Użycie pola
+Использование поля
+Өрісті қолдану
+
+admin.registry_hide_field_on_site
+Hide field on the site
+Ukryj pole na stronie
+Скрыть поле с портала
+Өрісті порталдан жасыру
+
+admin.registry_show_field_on_site
+Show field on the site
+Pokaż pole na stronie
+Показать поле на портале
+Өрісті порталда көрсету
+
+admin.registry_confirm_hide_field
+Hide this field on the site?
+Ukryć to pole na stronie?
+Скрыть это поле с портала?
+Бұл өріс порталдан жасырылсын ба?
+
+admin.registry_confirm_show_field
+Show this field on the site?
+Pokazać to pole na stronie?
+Показать это поле на портале?
+Бұл өріс порталда көрсетілсін бе?
+
+admin.registry_hide_field_effect
+The field will disappear from the site even in existing publications. Editors can still use its values.
+Pole zniknie ze strony również w istniejących publikacjach. Redaktorzy zachowają dostęp do jego wartości.
+Поле исчезнет с портала и в уже опубликованных материалах. Редакторы сохранят доступ к его значениям.
+Өріс порталдағы бұрын жарияланған материалдардан да жоғалады. Редакторлар оның мәндерін әрі қарай қолдана алады.
+
+admin.registry_show_field_effect
+Published values for this field will be visible again.
+Opublikowane wartości tego pola znów będą widoczne.
+Опубликованные значения этого поля снова будут видны.
+Бұл өрістің жарияланған мәндері қайта көрінеді.
+
+admin.registry_field_hidden_notice
+Field hidden on the site.
+Pole ukryte na stronie.
+Поле скрыто с портала.
+Өріс порталдан жасырылды.
+
+admin.registry_field_showing_notice
+Published values are visible on the site.
+Opublikowane wartości są widoczne na stronie.
+Опубликованные значения видны на портале.
+Жарияланған мәндер порталда көрінеді.
+
+admin.registry_field_shown_notice
+Field shown on the site.
+Pole jest widoczne na stronie.
+Поле снова показано на портале.
+Өріс порталда қайта көрсетілді.
+
+admin.registry_retire_field
+Remove field from collection
+Usuń pole z kolekcji
+Убрать поле из коллекции
+Өрісті жинақтан алып тастау
+
+admin.registry_confirm_retire_field
+Remove this field from the collection?
+Usunąć to pole z kolekcji?
+Убрать это поле из коллекции?
+Бұл өріс жинақтан алынып тасталсын ба?
+
+admin.registry_retire_field_effect
+Visitors will stop seeing this field. Updating older drafts deletes this field's draft values and links. Published history is retained.
+Odwiedzający przestaną widzieć to pole. Aktualizacja starszych szkiców usunie wartości i powiązania tego pola. Historia publikacji zostanie zachowana.
+Поле исчезнет с портала. При обновлении старых черновиков его значения и связи удалятся. История публикаций сохранится.
+Өріс порталдан жоғалады. Ескі нобайларды жаңартқанда оның мәндері мен байланыстары жойылады. Жарияланым тарихы сақталады.
+
+admin.registry_retire_after_save
+Save or discard your edits before removing the field.
+Zapisz lub odrzuć zmiany przed usunięciem pola.
+Сохраните или отмените текущие правки перед удалением поля.
+Өрісті алып тастамас бұрын түзетулерді сақтаңыз немесе болдырмаңыз.
+
+admin.registry_field_retired_notice
+Field removed from the collection. Older drafts can update their fields.
+Pole usunięto z kolekcji. W starszych szkicach można zaktualizować pola.
+Поле убрано из коллекции. В старых черновиках можно обновить поля.
+Өріс жинақтан алынып тасталды. Ескі нобайлардың өрістерін жаңартуға болады.
+
+admin.registry_retired_key
+This key belongs to a removed field. Choose another key for the new field.
+Ten klucz należy do usuniętego pola. Wybierz inny klucz dla nowego pola.
+Этот ключ принадлежит удалённому полю. Выберите другой ключ для нового поля.
+Бұл кілт алынып тасталған өріске тиесілі. Жаңа өріс үшін басқа кілт таңдаңыз.

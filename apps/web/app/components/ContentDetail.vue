@@ -35,13 +35,8 @@ useHead(() => {
 
 <template>
   <section v-if="data?.kind === 'content'" :lang="publication?.language.code" :dir="publication?.language.direction">
-    <PublicSiteHeader :namespace="namespace" :languages="data.languages" :current="data.language" :translations="data.item.translations" />
-    <ContentCollectionNav :namespace="namespace" :language="data.language.code" detail />
-    <article :lang="data.item.language" :dir="data.language.direction">
-      <h1 tabindex="-1">{{ contentTitle(data.item) }}</h1>
-      <PublicPublicationDetails :item="data.item" :language="publication?.language.code ?? language" :translate="t" />
-      <ContentFields :item="data.item" />
-    </article>
-    <p><NuxtLink :to="contentPath(namespace, language)">{{ t(contentCollectionTitle(namespace)) }}</NuxtLink></p>
+    <PublicSiteHeader :namespace="namespace" :collection-name="data.composition.collection_name" :languages="data.languages" :current="data.language" :translations="data.item.translations" detail />
+    <MaterialComposition :composition="data.composition" :language="data.language.code" :dir="data.language.direction" :translate="t" />
+    <p><NuxtLink :to="contentPath(namespace, language)">{{ data.composition.collection_name || t(contentCollectionTitle(namespace)) }}</NuxtLink></p>
   </section>
 </template>

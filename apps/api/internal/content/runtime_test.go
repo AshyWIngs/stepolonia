@@ -7,6 +7,8 @@ import (
 	"os"
 	"strconv"
 	"testing"
+
+	"stepolonia/apps/api/internal/identity"
 )
 
 const seoFixtureMode = "seo"
@@ -74,6 +76,9 @@ func createHomeRuntimeFixture(t *testing.T, db *sql.DB, s *Service) {
 	entry.Values[bodyFieldKey] = FieldValue{kindMarkdown, json.RawMessage(`"Notre **communauté** en France."`)}
 	entry.Values[orderField] = FieldValue{kindEnum, json.RawMessage(`"articles_first"`)}
 	state := createTestDraft(t, s, schema.TypeID, map[string]ValuePatch{"fr": entry})
+	variant := publishRuntimeHomeLayout(t, db, schema)
+	state, err = s.SaveDraft(ctx, Actor{}, state.ItemID, state.Version, DraftPatch{SchemaNo: state.SchemaNo, PresentationVariant: &variant})
+	must(t, err)
 	_, err = db.Exec(`INSERT INTO public.portal_home(item_id) VALUES($1)`, state.ItemID)
 	must(t, err)
 	state = readyTestDraft(t, s, state, "fr")
@@ -83,6 +88,31 @@ func createHomeRuntimeFixture(t *testing.T, db *sql.DB, s *Service) {
 	entry.Values[orderField] = FieldValue{kindEnum, json.RawMessage(`"events_first"`)}
 	_, err = s.SaveDraft(ctx, Actor{}, state.ItemID, state.Version, DraftPatch{SchemaNo: state.SchemaNo, Locales: map[string]ValuePatch{"fr": entry}})
 	must(t, err)
+}
+
+func publishRuntimeHomeLayout(t *testing.T, db *sql.DB, schema TypeSchema) string {
+	t.Helper()
+	const variant = "Accueil"
+	scope := PresentationScope{View: detailView, Variant: variant, Language: "fr"}
+	change := PresentationChange{PresentationScope: scope, ExpectedVersion: "0", Sections: []PresentationSection{
+		{ID: "welcome", Layout: "feature", Blocks: []PresentationBlock{
+			{ID: "heading", Kind: headingBlock, FieldID: qaFieldID(schema, titleFieldKey)},
+			{ID: "intro", Kind: fieldBlock, FieldID: qaFieldID(schema, bodyFieldKey), Tone: "prose"},
+		}},
+		{ID: "collections", Layout: flowLayout, Blocks: []PresentationBlock{
+			{ID: "news", Kind: feedBlock, SourceTypeID: typeID(t, db, articleTypeKey), Limit: 5, CardStyle: "grid", Captions: map[string]string{"fr": "Articles"}},
+			{ID: "calendar", Kind: feedBlock, SourceTypeID: typeID(t, db, eventTypeKey), Limit: 6, CardStyle: "compact", Captions: map[string]string{"fr": "Événements"}},
+		}},
+	}}
+	must(t, identity.WithWriteMutex(t.Context(), db, func(ctx context.Context, tx *sql.Tx) error {
+		saved, _, err := writePresentation(ctx, tx, schema, change, false)
+		if err != nil {
+			return err
+		}
+		_, _, err = writePresentation(ctx, tx, schema, PresentationChange{PresentationScope: scope, ExpectedVersion: saved.Version}, true)
+		return err
+	}))
+	return variant
 }
 
 func createEventRuntimeFixture(t *testing.T, s *Service) {

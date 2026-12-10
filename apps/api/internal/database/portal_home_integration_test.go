@@ -2,7 +2,6 @@ package database
 
 import (
 	"context"
-	"errors"
 	"testing"
 )
 
@@ -24,20 +23,19 @@ func TestDomainMigrationsPortalHomeIntegration(t *testing.T) {
 	if !languagePreserved || !publicRead || privateRead || privateWrite {
 		t.Fatal("repeated Up must preserve languages and expose only the public projection")
 	}
+	var runtimeMayAssign, publisherMayAssign, publisherLegacy bool
+	requireNoError(t, db.QueryRowContext(ctx, `SELECT
+ pg_catalog.has_function_privilege($1,'public.change_portal_home(uuid,boolean,bigint)','EXECUTE'),
+ pg_catalog.has_function_privilege('sp_publisher','public.change_portal_home(uuid,boolean,bigint)','EXECUTE'),
+ pg_catalog.has_function_privilege('sp_publisher','public.set_portal_home_selection(uuid)','EXECUTE')`, role).
+		Scan(&runtimeMayAssign, &publisherMayAssign, &publisherLegacy))
+	if runtimeMayAssign || !publisherMayAssign || publisherLegacy {
+		t.Fatal("homepage assignment must be limited to the publisher boundary")
+	}
 	var comment string
 	requireNoError(t, db.QueryRowContext(ctx, `SELECT pg_catalog.obj_description('public.public_home_intro'::regclass,'pg_class')`).Scan(&comment))
 	if comment == "" {
 		t.Fatal("public homepage projection must document its purpose")
 	}
-	var itemID string
-	requireNoError(t, db.QueryRowContext(ctx, `INSERT INTO public.content_items(id,type_id)
- SELECT gen_random_uuid(),id FROM public.content_types WHERE key='article' RETURNING id`).Scan(&itemID))
-	if err := BindPortalHome(ctx, db, itemID); !errors.Is(err, ErrInvalidHomeItem) {
-		t.Fatalf("binding an article as homepage returned %v", err)
-	}
-	var empty bool
-	requireNoError(t, db.QueryRowContext(ctx, `SELECT NOT EXISTS (SELECT FROM public.portal_home)`).Scan(&empty))
-	if !empty {
-		t.Fatal("rejected request changed the homepage binding")
-	}
+	rejectSQL(t, ctx, db, role, `SELECT public.change_portal_home(gen_random_uuid(),true,1)`, "42501")
 }

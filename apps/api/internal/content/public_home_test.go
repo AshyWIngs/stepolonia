@@ -14,6 +14,54 @@ const (
 	homepageRelatedArticleKey = "related_article"
 )
 
+func TestContentPublicHomeHeroIntegration(t *testing.T) {
+	ctx := context.Background()
+	owner := contentDatabase(t)
+	prepareContent(t, owner)
+	reader := NewPublicReader(qaRuntime(t, owner))
+	service := testService(owner)
+	input := initialType()
+	input.Key, input.RouteNamespace = portalHomeTypeKey, fixtureHomeNamespace
+	input.Fields = append(input.Fields,
+		Definition{Key: "home_eyebrow", Kind: kindString, Scope: scopeLocalized, Visibility: visibilityPrivate},
+		Definition{Key: "home_lead", Kind: kindString, Scope: scopeLocalized, Visibility: visibilityPublic},
+		Definition{Key: "home_primary_label", Kind: kindString, Scope: scopeLocalized, Visibility: visibilityPublic},
+		Definition{Key: "home_primary_section", Kind: kindEnum, Scope: scopeLocalized, Visibility: visibilityPublic,
+			Config: json.RawMessage(`{"codes":["articles","events","preview"]}`)},
+	)
+	schema, err := service.CreateType(ctx, Actor{}, input)
+	must(t, err)
+	locale := fullLocale(homepageFixtureSlug)
+	locale.Values["home_eyebrow"] = stringValue("Editorial only")
+	locale.Values["home_lead"] = stringValue("Historie i wydarzenia")
+	locale.Values["home_primary_label"] = stringValue("Wydarzenia")
+	locale.Values["home_primary_section"] = FieldValue{kindEnum, json.RawMessage(`"events"`)}
+	draft := createTestDraft(t, service, schema.TypeID, map[string]ValuePatch{"pl": locale})
+	_, err = owner.ExecContext(ctx, `INSERT INTO public.portal_home(item_id) VALUES ($1)`, draft.ItemID)
+	must(t, err)
+	before, err := reader.GetHomeIntro(ctx, "pl")
+	must(t, err)
+	if before.Intro != nil {
+		t.Fatalf("draft leaked in home introduction: %+v", before.Intro)
+	}
+	qaPublish(t, service, draft, "pl")
+	home, err := reader.GetHomeIntro(ctx, "pl")
+	must(t, err)
+	if home.Intro == nil || home.Intro.Hero == nil {
+		t.Fatalf("no published hero: %+v", home)
+	}
+	hero := home.Intro.Hero
+	if hero.Eyebrow != "" || hero.Lead != "Historie i wydarzenia" || hero.Primary == nil ||
+		*hero.Primary != (PublicHomeLink{Label: "Wydarzenia", Section: "events"}) || hero.Secondary != nil {
+		t.Fatalf("unexpected hero projection: %+v", hero)
+	}
+	english, err := reader.GetHomeIntro(ctx, "en")
+	must(t, err)
+	if english.Intro != nil {
+		t.Fatalf("unexpected fallback to Polish hero: %+v", english.Intro)
+	}
+}
+
 func TestContentPublicHomeCurationIntegration(t *testing.T) {
 	ctx := context.Background()
 	owner := contentDatabase(t)

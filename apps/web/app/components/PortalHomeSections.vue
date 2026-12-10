@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { contentBody, contentTitle, type PublicContent } from '~/utils/content-fields'
-import { markdownDescription } from '~/utils/markdown'
-import { firstHomeSection, type HomeSection, type HomeSectionName, type HomeSectionOrder } from '~/utils/portal-home'
+import { firstManagedMarkdownImage, markdownDescription } from '~/utils/markdown'
+import { firstHomeSection, homeSectionLabel, type HomeSection, type HomeSectionName, type HomeSectionOrder } from '~/utils/portal-home'
+import type { ThemeConfiguration } from '~/utils/theme-appearance'
 import { contentPath } from '~/utils/public-content'
 
 const props = defineProps<{
@@ -13,6 +14,7 @@ const props = defineProps<{
   direction: 'ltr' | 'rtl'
   translate: (key: HomeSectionName | 'empty' | 'published_label' | 'publication_author' | 'anonymous_author' | 'event_date') => string
   preview?: boolean
+  layout?: ThemeConfiguration['layout']
 }>()
 
 function eventDate(item: PublicContent) {
@@ -21,17 +23,19 @@ function eventDate(item: PublicContent) {
 }
 
 const sectionsInOrder = computed(() => {
-  const leading = props.sections.find(section => section.namespace === firstHomeSection(props.order))
+  const leading = props.sections.find(section => section.slot === firstHomeSection(props.order))
   return leading ? [leading, ...props.sections.filter(section => section !== leading)] : props.sections
 })
 const sectionCards = computed(() => sectionsInOrder.value.map(section => ({
   namespace: section.namespace,
+  name: homeSectionLabel(section, props.translate),
   cards: section.items.map(item => ({
     id: item.item_id,
     title: contentTitle(item),
     href: contentPath(section.namespace, item.language, item.slug),
     excerpt: markdownDescription(contentBody(item)),
-    date: section.namespace === 'events' ? eventDate(item) : null,
+    image: props.layout === 'editorial' && section.slot === 'articles' ? firstManagedMarkdownImage(contentBody(item)) : undefined,
+    date: section.slot === 'events' ? eventDate(item) : null,
     item,
   })),
 })))
@@ -41,11 +45,12 @@ const sectionCards = computed(() => sectionsInOrder.value.map(section => ({
   <section v-for="section in sectionCards" :key="section.namespace" class="home-section" :aria-labelledby="`home-${section.namespace}`">
     <h2 :id="`home-${section.namespace}`">
       <NuxtLink :to="contentPath(section.namespace, language)" :target="preview ? '_blank' : undefined">
-        {{ translate(section.namespace) }} <span aria-hidden="true">→</span>
+        {{ section.name }} <span aria-hidden="true">→</span>
       </NuxtLink>
     </h2>
     <ul v-if="section.cards.length" class="home-cards" :lang="language" :dir="direction">
       <li v-for="card in section.cards" :key="card.id" class="home-card">
+        <img v-if="card.image" class="home-card-image" :src="card.image.src" :alt="card.image.alt" loading="lazy" decoding="async" referrerpolicy="no-referrer">
         <ContentTime v-if="card.date" class="event-date" :datetime="card.date" :language="uiLanguage" :label="translate('event_date')" />
         <h3><NuxtLink :to="card.href" :target="preview ? '_blank' : undefined">{{ card.title }}</NuxtLink></h3>
         <PublicPublicationDetails :item="card.item" :language="uiLanguage" :translate="translate" :preview="preview" />

@@ -72,9 +72,9 @@ func TestHomeSectionsOpenAPI(t *testing.T) {
 	assertPublicFields(t, registry, envelope, homeIntroResponseField, homeOrderResponseField, "sections")
 	sections := envelope.Properties["sections"]
 	section := registry.SchemaFromRef(sections.Items.Ref)
-	assertPublicFields(t, registry, section, "items", "namespace")
-	if !slices.Equal(section.Properties["namespace"].Enum, []any{"events", "articles"}) {
-		t.Fatal("a homepage section must have a supported route namespace")
+	assertPublicFields(t, registry, section, "items", "name", "namespace", "slot")
+	if !slices.Equal(section.Properties["slot"].Enum, []any{"events", "articles"}) || section.Properties["namespace"].Pattern == "" {
+		t.Fatal("a homepage section must distinguish its slot and supported collection namespace")
 	}
 	if cards := section.Properties["items"]; cards.Type != huma.TypeArray || cards.MaxItems == nil || *cards.MaxItems != 12 {
 		t.Fatal("a homepage section must expose an array bounded to twelve cards")
@@ -105,10 +105,30 @@ func TestHomeIntroOpenAPI(t *testing.T) {
 		t.Fatal("intro must contain a published introduction or null")
 	}
 	intro := registry.SchemaFromRef(options[0].Ref)
-	assertPublicFields(t, registry, intro, "body", "title")
+	assertPublicFields(t, registry, intro, "body", "disable_cover", "hero", "title")
 	for _, field := range []string{"body", "title"} {
 		if !slices.Contains(intro.Required, field) || intro.Properties[field].Type != huma.TypeString {
 			t.Errorf("a published introduction requires a text %s", field)
+		}
+	}
+	assertPublicHomeHeroSchema(t, registry, intro)
+}
+
+func assertPublicHomeHeroSchema(t *testing.T, registry huma.Registry, intro *huma.Schema) {
+	t.Helper()
+	if slices.Contains(intro.Required, "hero") {
+		t.Fatal("older homepage snapshots can omit the editorial hero")
+	}
+	hero := registry.SchemaFromRef(intro.Properties["hero"].Ref)
+	assertPublicFields(t, registry, hero, "cover", "date", "eyebrow", "lead", "primary", "secondary")
+	if slices.Contains(hero.Required, "date") || hero.Properties["date"].Format != "date-time" {
+		t.Fatal("the homepage date is an optional timestamp")
+	}
+	for _, field := range []string{"primary", "secondary"} {
+		link := registry.SchemaFromRef(hero.Properties[field].Ref)
+		assertPublicFields(t, registry, link, "label", "section")
+		if !slices.Equal(link.Properties["section"].Enum, []any{"articles", "events"}) {
+			t.Fatalf("unexpected homepage destinations: %+v", link.Properties["section"])
 		}
 	}
 }

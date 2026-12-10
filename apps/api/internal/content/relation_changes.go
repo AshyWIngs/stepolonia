@@ -13,7 +13,7 @@ type relationSlot struct {
 
 // Each submitted slot is changed intentionally, even when it already had the
 // requested value. Versions and readiness do not disclose a hidden old target.
-func applyDraftRelationChanges(ctx context.Context, tx *sql.Tx, state DraftState, schema TypeSchema, changes []RelationChange, readable relationAccess) error {
+func applyDraftRelationChanges(ctx context.Context, tx *sql.Tx, state DraftState, schema TypeSchema, changes []RelationChange, lists []RelationList, readable relationAccess) error {
 	fields := make(map[string]Definition, len(schema.Fields))
 	for _, field := range schema.Fields {
 		fields[field.ID] = field
@@ -27,7 +27,7 @@ func applyDraftRelationChanges(ctx context.Context, tx *sql.Tx, state DraftState
 		}
 		seen[slot] = true
 		field := fields[change.FieldID]
-		if err := validateRelationChange(ctx, tx, state, field, change); err != nil {
+		if err := validateRelationSlot(ctx, tx, state, field, kindRelation, change.Locale); err != nil {
 			return err
 		}
 		if err := saveRelationChange(ctx, tx, state, field, change, readable); err != nil {
@@ -35,24 +35,39 @@ func applyDraftRelationChanges(ctx context.Context, tx *sql.Tx, state DraftState
 		}
 		locales[change.Locale] = true
 	}
+	for _, list := range lists {
+		slot := relationSlot{list.FieldID, list.Locale}
+		if seen[slot] {
+			return problem(Validation, "duplicate_relation_change")
+		}
+		seen[slot] = true
+		field := fields[list.FieldID]
+		if err := validateRelationSlot(ctx, tx, state, field, kindRelations, list.Locale); err != nil {
+			return err
+		}
+		if err := saveRelationList(ctx, tx, state, field, list, readable); err != nil {
+			return err
+		}
+		locales[list.Locale] = true
+	}
 	return invalidateChangedRelationScopes(ctx, tx, state.ItemID, locales)
 }
 
-func validateRelationChange(ctx context.Context, tx *sql.Tx, state DraftState, field Definition, change RelationChange) error {
-	if field.Kind != kindRelation {
+func validateRelationSlot(ctx context.Context, tx *sql.Tx, state DraftState, field Definition, kind, scope string) error {
+	if field.Kind != kind {
 		return problem(Validation, invalidRelationCode)
 	}
-	if (field.Scope == scopeShared) != (change.Locale == "") {
+	if (field.Scope == scopeShared) != (scope == "") {
 		return problem(Validation, invalidScopeCode)
 	}
-	if change.Locale == "" {
+	if scope == "" {
 		return nil
 	}
-	locale, err := normalizeLanguage(change.Locale)
+	locale, err := normalizeLanguage(scope)
 	if err != nil {
 		return err
 	}
-	if locale != change.Locale {
+	if locale != scope {
 		return problem(Validation, invalidLanguageCode)
 	}
 	if _, exists := state.Locales[locale]; exists {
@@ -84,7 +99,7 @@ func saveRelationChange(ctx context.Context, tx *sql.Tx, state DraftState, field
 	}
 	_, err = tx.ExecContext(ctx, `INSERT INTO public.content_draft_relations(item_id,type_id,schema_no,field_id,locale_scope,target_type_id,target_item_id)
  VALUES($1,$2,$3,$4,$5,$6,$7)
- ON CONFLICT(item_id,field_id,locale_scope) DO UPDATE SET target_item_id=EXCLUDED.target_item_id`,
+ ON CONFLICT(item_id,field_id,locale_scope,position) DO UPDATE SET target_item_id=EXCLUDED.target_item_id`,
 		state.ItemID, state.TypeID, state.SchemaNo, change.FieldID, change.Locale, field.TargetTypeID, change.TargetItemID)
 	return err
 }

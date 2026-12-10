@@ -9,6 +9,8 @@ interface BuilderRow {
   locked: boolean
   draft: FieldInputDraft
   originalLabels?: NonNullable<RegistryField['display_labels']>
+  originalConfig?: RegistryField['config']
+  rulesEditable?: boolean
 }
 
 function changedLocales({ field, originalLabels }: BuilderRow) {
@@ -20,6 +22,20 @@ function changedLocales({ field, originalLabels }: BuilderRow) {
     const edited = ownValue(current, locale)
     return original?.label !== edited?.label || original?.help !== edited?.help
   })
+}
+
+function changedRules(row: BuilderRow) {
+  return row.locked && row.rulesEditable && comparableRules(row.originalConfig) !== comparableRules(row.field.config)
+}
+
+function comparableRules(source: RegistryField['config']) {
+  return JSON.stringify(Object.entries(source ?? {})
+    .filter(([key, value]) => value != null && (key !== 'min_length' || value !== 0))
+    .sort(([left], [right]) => left.localeCompare(right)))
+}
+
+function comparableField(field: RegistryField) {
+  return JSON.stringify({ ...field, config: comparableRules(field.config) })
 }
 
 export function useRegistryFields() {
@@ -35,17 +51,20 @@ export function useRegistryFields() {
   ))
   const changes = computed(() => rows.value.flatMap(row => {
     const locales = changedLocales(row)
-    return !row.locked || locales.length ? [{ id: row.id, field: row.field, added: !row.locked, locales }] : []
+    const rules = changedRules(row)
+    return !row.locked || locales.length || rules ? [{ id: row.id, field: row.field, added: !row.locked, locales, rules }] : []
   }))
   const dirty = computed(() => initialize.value || changes.value.length > 0)
 
-  function replace(list: RegistryField[], keepDetails = false) {
+  function replace(list: (RegistryField & { rules_editable?: boolean })[], keepDetails = false) {
     const previousIDs = new Map(keepDetails ? rows.value.map(row => [row.field.key, row.id]) : [])
     rows.value = list.map(field => ({
       id: previousIDs.get(field.key) ?? nextRowID++,
       locked: true,
       draft: {},
       originalLabels: field.display_labels,
+      originalConfig: field.config,
+      rulesEditable: field.rules_editable,
       field: {
         key: field.key,
         kind: field.kind,
@@ -77,7 +96,7 @@ export function useRegistryFields() {
   }
 
   function fieldChanged(field: RegistryField) {
-    return !fieldSnapshot || JSON.stringify(field) !== JSON.stringify(fieldSnapshot)
+    return !fieldSnapshot || comparableField(field) !== comparableField(fieldSnapshot)
   }
 
   function discardField(row: BuilderRow, existingCollection: boolean) {
@@ -96,7 +115,8 @@ export function useRegistryFields() {
       expected_version: field.label_version,
       display_labels: labels.get(field.key) ?? {},
     }))
-    return changeCollectionFields(current, additions, updates, initialize.value, csrf, publicationFields)
+    const rules = rows.value.filter(changedRules).map(row => ({ key: row.field.key, config: row.field.config ?? {} }))
+    return changeCollectionFields(current, { add: additions, labels: updates, rules, initialize: initialize.value, publicationFields }, csrf)
   }
 
   return { rows, initialize, hasNewFields, visibleRows, dirty, changes, replace, add, remove, saveChanges, rememberField, fieldChanged, discardField }

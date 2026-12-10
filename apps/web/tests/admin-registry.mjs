@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { verifyRegistryFieldInput } from './admin-registry-field-input.mjs'
 import { assertEditorMutationBlocksNavigation, waitForContentMutation } from './admin-access.mjs'
-import { assertFit, collectionButton, openSection, origin, selectInterfaceLanguage, verifyScopedSaveButton } from './admin-browser-helpers.mjs'
+import { assertFit, collectionButton, openObjectActions, openSection, origin, selectInterfaceLanguage, verifyScopedSaveButton } from './admin-browser-helpers.mjs'
 import { createContentDraftWithKeyboard, verifyContentWorkflow } from './admin-editorial.mjs'
 
 async function openIdentityChallenge(page, path, button) {
@@ -117,6 +117,7 @@ export async function verifyTypeBuilder(page) {
   assert.equal(await initial.isChecked(), false)
   await initial.check()
   assert.equal(await renderer.isDisabled(), true)
+  await openObjectActions(page)
   await page.getByRole('button', { name: 'Discard changes', exact: true }).click()
   assert.equal(await initial.isChecked(), false)
   assert.ok(await renderer.evaluate(element => element === document.activeElement))
@@ -199,7 +200,9 @@ async function verifyMobileFieldDraft(page) {
 async function verifySavedEnum(page) {
   await page.getByRole('button', { name: 'priority', exact: true }).click()
   const editor = page.getByRole('group', { name: 'priority', exact: true })
-  await editor.getByText('red, blue', { exact: true }).waitFor()
+  const options = editor.getByLabel('Allowed values, separated by commas', { exact: true })
+  assert.equal(await options.inputValue(), 'red, blue')
+  assert.ok(await options.isEditable())
   await page.getByRole('button', { name: 'Back to fields', exact: true }).click()
 }
 
@@ -347,6 +350,7 @@ async function verifyCollectionAvailability(page, context, name, target) {
   await openSection(page, 'Structure')
   await collectionButton(page, 'registry', name).click()
   await openSetting(page, 'Availability')
+  await openObjectActions(page)
   const disable = page.getByRole('button', { name: 'Disable collection', exact: true })
   await disable.click()
   let dialog = page.getByRole('dialog', { name: 'Disable collection', exact: true })
@@ -365,6 +369,7 @@ async function verifyCollectionAvailability(page, context, name, target) {
   await collectionButton(page, 'registry', 'Collections').click()
   await page.getByRole('list', { name: 'Collections', exact: true }).getByRole('button', { name: /^Community notices/u }).click()
   await openSetting(page, 'Availability')
+  await openObjectActions(page)
   await page.getByRole('button', { name: 'Enable collection', exact: true }).click()
   dialog = page.getByRole('dialog', { name: 'Enable collection', exact: true })
   await dialog.getByRole('button', { name: 'Enable collection', exact: true }).click()
@@ -472,8 +477,8 @@ async function verifyCollectionIconSaveWithPendingField(page, path, save, schema
   const result = await (await reset).json()
   assert.equal(result.icon_svg, '')
   assert.match(result.icon_version, /^[0-9a-f]{64}$/u)
-  await page.getByText(`Current schema ${schemaNo}`, { exact: true }).waitFor()
   await backFromSetting(page)
+  await page.getByText(`Current schema ${schemaNo}`, { exact: true }).waitFor()
   await page.getByRole('button', { name: newLabel, exact: true }).click()
   assert.equal(await page.getByRole('group', { name: newLabel, exact: true }).getByRole('textbox', { name: 'Field label', exact: true }).inputValue(), newLabel)
   const fieldsPath = path.replace(/\/icon$/u, '/fields')

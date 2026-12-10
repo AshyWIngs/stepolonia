@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { contentTitle } from '~/utils/content-fields'
 import { computed, onMounted, useTemplateRef } from 'vue'
 import { useAsyncData, useHead, useRoute, useRouter, useRuntimeConfig, useState } from '#imports'
 import { usePublicContent } from '~/composables/usePublicContent'
@@ -44,6 +43,7 @@ if (error.value) throw publicError(error.value.status ?? 503)
 const site = publication?.settings
 const origin = useRuntimeConfig().public.site.origin
 const listPath = page > 1 ? `${contentPath(namespace, language)}?page=${page}` : contentPath(namespace, language)
+const collectionName = computed(() => data.value?.displayName || t(contentCollectionTitle(namespace)))
 const collectionPath = contentPath(namespace, language)
 function pageLink(number: number) {
   return { path: collectionPath, query: { ...filters, page: number > 1 ? number : undefined } }
@@ -70,7 +70,7 @@ const seoLinks = computed(() => {
   return contentSeoLinks(origin, listPath, namespace, translations)
 })
 useHead(() => ({
-  title: `${t(contentCollectionTitle(namespace))} | ${site?.title}`,
+  title: `${collectionName.value} | ${site?.title}`,
   link: seoLinks.value,
   meta: [{ name: 'description', content: site?.description }],
 }))
@@ -78,17 +78,22 @@ useHead(() => ({
 
 <template>
   <section v-if="data" :lang="publication?.language.code" :dir="publication?.language.direction">
-    <PublicSiteHeader :namespace="namespace" :languages="data.languages" :current="data.language" :current-path="listPath" />
-    <ContentCollectionNav :namespace="namespace" :language="data.language.code" />
-    <h1 ref="heading" tabindex="-1">{{ t(contentCollectionTitle(namespace)) }}</h1>
+    <PublicSiteHeader :namespace="namespace" :collection-name="collectionName" :languages="data.languages" :current="data.language" :current-path="listPath" />
+    <h1 ref="heading" tabindex="-1">{{ collectionName }}</h1>
     <PublicationFilterForm v-if="data.publicationDateEnabled" :value="filters" :translate="t" :disabled="focusAfterFilter !== null" @apply="applyFilters" />
     <p v-if="data.staleDateFilters"><NuxtLink :to="collectionPath">{{ t('publication_reset') }}</NuxtLink></p>
-    <ul v-else-if="data.items.length" class="article-list" :lang="data.language.code" :dir="data.language.direction">
-      <li v-for="article in data.items" :key="article.item_id">
-        <h2><NuxtLink :to="contentPath(namespace, article.language, article.slug)">{{ contentTitle(article) }}</NuxtLink></h2>
-        <PublicPublicationDetails :item="article" :language="publication?.language.code ?? language" :translate="t" />
-      </li>
-    </ul>
+    <template v-else-if="data.configured">
+      <div v-for="(section, index) in data.sections" :key="index" :class="['composition-section', section.layout]">
+        <template v-for="(block, position) in section.blocks" :key="position">
+          <template v-if="block.kind === 'results'">
+            <CompositionCards v-if="data.items.length" :cards="data.items" :language="data.language.code" :translate="t" />
+            <p v-else>{{ t(filters.published_from || filters.published_before ? 'publication_empty' : 'empty') }}</p>
+          </template>
+          <CompositionValue v-else :block="block" :language="data.language.code" :translate="t" />
+        </template>
+      </div>
+    </template>
+    <CompositionCards v-else-if="data.items.length" :cards="data.items" :language="data.language.code" :translate="t" />
     <p v-else>{{ t(filters.published_from || filters.published_before ? 'publication_empty' : 'empty') }}</p>
     <nav v-if="!data.staleDateFilters && (page > 1 || data.nextOffset !== null)" :aria-label="t('pagination')" class="pagination">
       <NuxtLink v-if="page > 1" :to="pageLink(page - 1)">{{ t('previous') }}</NuxtLink>

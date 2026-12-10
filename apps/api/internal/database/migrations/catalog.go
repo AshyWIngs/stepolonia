@@ -19,6 +19,10 @@ func Provider(db *sql.DB) (*goose.Provider, error) {
 	if err != nil {
 		return nil, err
 	}
+	files, err = withUICatalog(files, "00012_home_assignment.sql", initialCatalogPattern)
+	if err != nil {
+		return nil, err
+	}
 	return goose.NewProvider(goose.DialectPostgres, db, files)
 }
 

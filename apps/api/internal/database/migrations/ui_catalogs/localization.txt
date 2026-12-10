@@ -143,10 +143,10 @@ Preferencje językowe
 Тіл параметрлері
 
 admin.settings_catalog_options
-Filters and actions
-Filtry i działania
-Фильтры и действия
-Сүзгілер мен әрекеттер
+Filters
+Filtry
+Фильтры
+Сүзгілер
 
 admin.settings_select_translation
 Select a text to edit its translation.

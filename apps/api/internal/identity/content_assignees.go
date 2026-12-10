@@ -22,6 +22,33 @@ type ContentAssignees struct {
 	AssigneeIDs []string
 }
 
+// CanAssignContent reports whether the assignee editor can open for this item.
+func (s Session) CanAssignContent(ctx context.Context, tx *sql.Tx, typeKey, itemID string) (bool, error) {
+	err := checkCurrentAssignees(ctx, tx, s.user, typeKey, itemID)
+	if errors.Is(err, ErrNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func checkCurrentAssignees(ctx context.Context, tx *sql.Tx, actorID, typeKey, itemID string) error {
+	item, err := findAssignmentItem(ctx, tx, actorID, typeKey, itemID)
+	if err != nil {
+		return err
+	}
+	var hasOtherAssignees bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (
+ SELECT 1 FROM public.content_item_assignments WHERE item_id=$1 AND user_id<>$2)`,
+		item.id, actorID).Scan(&hasOtherAssignees); err != nil || !hasOtherAssignees {
+		return err
+	}
+	access, err := loadAccess(ctx, tx)
+	if err != nil {
+		return err
+	}
+	return validateAssigneeRecipients(ctx, tx, item, actorID, []string{}, access)
+}
+
 // ReplaceContentAssignees replaces every assignment on an existing item.
 func (s *AuthService) ReplaceContentAssignees(ctx context.Context, req AuthRequest, typeKey, itemID string, expectedVersion int64, assigneeIDs []string) (ContentAssignees, error) {
 	var out ContentAssignees
@@ -106,7 +133,7 @@ func findAssignmentItem(ctx context.Context, tx *sql.Tx, actorID, typeKey, itemI
 	item := assigneeItem{id: id}
 	err := tx.QueryRowContext(ctx, `SELECT i.type_id::text, i.version FROM public.content_items i
  JOIN public.content_types t ON t.id=i.type_id
- WHERE i.id=$3 AND t.key=$4 AND t.enabled AND i.type_id IN (
+ WHERE i.id=$3 AND i.discarded_at IS NULL AND t.key=$4 AND t.enabled AND i.type_id IN (
  SELECT g.type_id FROM public.user_roles m
  JOIN public.roles r ON r.id=m.role_id
  JOIN public.role_grants g ON g.role_id=m.role_id

@@ -25,6 +25,54 @@ const (
 	eventCreateBody = `{"route_namespace":"events","initial_access":true,"fields":[` + eventBaseFields + `]}`
 )
 
+func TestAdminCollectionRulesHTTPSIntegration(t *testing.T) {
+	f := newAuthHTTPFixtureWithEditors(t, func(_ authFixtureState, auth http.Handler) http.Handler {
+		return platform.HandlerWithAuth(nil, nil, slog.New(slog.NewTextHandler(io.Discard, nil)), auth)
+	}, true)
+	actor := authReq(authFull(t, f.state))
+	call := func(path, payload, csrf string, status int) string {
+		t.Helper()
+		return sendDraftRequest(t, f.server, http.MethodPost, actor.Token, draftHTTPRequest{path: path, body: payload, csrf: csrf, status: status})
+	}
+	call(managedCollectionsPath, eventCreateBody, actor.CSRF, http.StatusCreated)
+	const (
+		path    = eventCollectionPath + "/fields"
+		tighten = `{"expected_schema_no":"1","rules":[{"key":"title","config":{"min_length":1,"max_length":600}}]}`
+		add     = `{"expected_schema_no":"1","add":[{"key":"headline","kind":"string","scope":"localized","visibility":"private","required":false,"config":{"max_length":30}}]}`
+	)
+	call(path, tighten, "", http.StatusForbidden)
+	call(path, tighten, actor.CSRF, http.StatusBadRequest)
+	call(path, add, actor.CSRF, http.StatusOK)
+	const omittedRule = `{"expected_version":"2","fields":[` + eventBaseFields +
+		`,{"key":"headline","kind":"string","scope":"localized","visibility":"private","required":false}]}`
+	sendDraftRequest(t, f.server, http.MethodPatch, actor.Token, draftHTTPRequest{path: eventCollectionPath, body: omittedRule, csrf: actor.CSRF, status: http.StatusBadRequest})
+	noChange := call(path, `{"expected_schema_no":"2","rules":[{"key":"headline","config":{"min_length":0,"max_length":30}}]}`, actor.CSRF, http.StatusOK)
+	var unchanged struct {
+		SchemaNo int64 `json:"schema_no,string"`
+	}
+	requireNoError(t, json.Unmarshal([]byte(noChange), &unchanged))
+	if unchanged.SchemaNo != 2 {
+		t.Fatalf("equivalent bounds revised schema: %s", noChange)
+	}
+	const extend = `{"expected_schema_no":"2","rules":[{"key":"headline","config":{"max_length":60}}]}`
+	updated := call(path, extend, actor.CSRF, http.StatusOK)
+	if !strings.Contains(updated, `"schema_no":"3"`) || !strings.Contains(updated, `"max_length":60`) {
+		t.Fatalf("rule revision missing from receipt: %s", updated)
+	}
+	call(path, extend, actor.CSRF, http.StatusConflict)
+	call(path, `{"expected_schema_no":"3","rules":[{"key":"headline","config":{"max_length":10}}]}`, actor.CSRF, http.StatusBadRequest)
+	var oldLimit, currentLimit int
+	requireNoError(t, f.state.db.QueryRow(`SELECT
+ max((d.config->>'max_length')::int) FILTER (WHERE d.schema_no=2),
+ max((d.config->>'max_length')::int) FILTER (WHERE d.schema_no=t.current_schema_no)
+ FROM public.content_types t JOIN public.content_fields f ON f.type_id=t.id
+ JOIN public.content_field_definitions d USING(type_id,field_id)
+ WHERE t.key='event' AND f.key='headline'`).Scan(&oldLimit, &currentLimit))
+	if oldLimit != 30 || currentLimit != 60 {
+		t.Fatalf("limits in sealed and current schema are %d and %d", oldLimit, currentLimit)
+	}
+}
+
 func TestAdminGenericCollectionAvailabilityHTTPSIntegration(t *testing.T) {
 	const (
 		key          = "meeting_records"
@@ -174,7 +222,11 @@ func TestAdminCollectionInitialAccessHTTPSIntegration(t *testing.T) {
 		t.Fatalf("missing access receipt: %s", created)
 	}
 	call(http.MethodPost, managedCollectionsPath, eventCreateBody, http.StatusConflict)
-	call(http.MethodPost, draftHTTPPrefix+"event", createDraftHTTPSBody, http.StatusCreated)
+	var draft struct {
+		ItemID string `json:"item_id"`
+	}
+	requireNoError(t, json.Unmarshal([]byte(call(http.MethodPost, draftHTTPPrefix+"event", createDraftHTTPSBody, http.StatusCreated)), &draft))
+	call(http.MethodPost, draftHTTPPrefix+"event/"+draft.ItemID+"/"+discardCommand, discardDraftVersionOne, http.StatusNoContent)
 	const revision = `{"expected_version":"1","initialize_new_field_access":true,"fields":[` + eventBaseFields + `,` + eventExtraField + `]}`
 	expireSessionStepUp(t, f.state.db, actor.Token)
 	assertPublicationProblem(t, call(http.MethodPatch, eventCollectionPath, revision, http.StatusForbidden), stepUpRequiredProblem)
@@ -437,7 +489,7 @@ func assertInitialEventGrants(t *testing.T, state authFixtureState) (string, str
   AND a.operation='content.initial_access_granted' AND a.details->>'reason'='explicit_initial_access' AND a.details->>'role_id'=r.id::text)
  FROM public.content_types t JOIN public.roles r ON r.self_access_type_id=t.id AND r.self_access_user_id=$1
  WHERE t.key='event' AND r.state='active'`, state.user).Scan(&typeID, &roleID, &grants, &fieldGrants, &memberships, &events))
-	if grants != 6 || fieldGrants != 10 || memberships != 1 || events != 1 {
+	if grants != 7 || fieldGrants != 10 || memberships != 1 || events != 1 {
 		t.Fatalf("invalid initial access: grants=%d fields=%d memberships=%d audit=%d", grants, fieldGrants, memberships, events)
 	}
 	return typeID, roleID

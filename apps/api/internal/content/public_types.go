@@ -8,6 +8,8 @@ import (
 	"stepolonia/apps/api/internal/publication"
 )
 
+const invalidPageCode = "invalid_page"
+
 type Page struct {
 	Limit, Offset int
 	Publication   publication.Window
@@ -26,7 +28,7 @@ func (PublicFieldValue) Schema(huma.Registry) *huma.Schema {
 		valueProperty = "value"
 	)
 	variants := make([]*huma.Schema, 0, 8)
-	for _, kind := range []string{kindString, kindText, kindMarkdown, kindEnum, kindInteger, kindDecimal, kindDatetime, kindBoolean} {
+	for _, kind := range []string{kindString, kindText, kindMarkdown, kindImage, kindEnum, kindInteger, kindDecimal, kindDatetime, kindBoolean} {
 		valueType := kindString
 		if kind == kindBoolean {
 			valueType = kindBoolean
@@ -103,7 +105,7 @@ func (PublicRelation) TransformSchema(_ huma.Registry, schema *huma.Schema) *hum
 
 // TransformSchema documents the public PublicItem contract without changing validation.
 func (PublicItem) TransformSchema(_ huma.Registry, schema *huma.Schema) *huma.Schema {
-	schema.Description = "A published content snapshot for one exact language and pinned Registry schema. Only public fields and publicly resolvable relations are returned. Detail responses may include their sealed display labels. Optional absent scalar values are omitted from maps, and values never use JSON null."
+	schema.Description = "A published content snapshot for one exact language and pinned Registry schema. Only fields marked public by the pinned schema and currently shown by the Registry are returned. Relations also require a publicly resolvable target. Detail responses may include sealed labels for returned fields. Optional absent scalar values are omitted, and values never use JSON null."
 	return schema
 }
 

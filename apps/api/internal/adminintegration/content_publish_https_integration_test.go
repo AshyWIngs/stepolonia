@@ -176,6 +176,13 @@ func openPublicationRuntimeLogin(t *testing.T, owner *sql.DB) *sql.DB {
 	return db
 }
 
+func currentPublicationID(t *testing.T, owner *sql.DB, itemID string) string {
+	t.Helper()
+	var id string
+	requireNoError(t, owner.QueryRow(`SELECT published_id FROM public.content_items WHERE id=$1`, itemID).Scan(&id))
+	return id
+}
+
 func (f publicationFixture) prepareDraft(t *testing.T) string {
 	t.Helper()
 	path := draftHTTPPrefix + f.typeKey

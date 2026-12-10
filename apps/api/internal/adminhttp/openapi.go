@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/danielgtaylor/huma/v2"
+	"stepolonia/apps/api/internal/content"
 	"stepolonia/apps/api/internal/identity"
 	"stepolonia/apps/api/internal/publication"
 )
@@ -112,7 +113,7 @@ func privateOperationSchema(registry huma.Registry, path string, rt route) *huma
 		op.Parameters = append(op.Parameters, privatePageParameters(identity.DefaultAccountPageLimit, identity.MaxAccountPageLimit, identity.MaxAccountPageOffset)...)
 	case listCollectionsOperation:
 		op.Parameters = append(op.Parameters, privatePageParameters(identity.DefaultDraftPageLimit, identity.MaxDraftPageLimit, identity.MaxDraftPageOffset)...)
-	case registryReadOperation, registryReviseOperation, registryAvailabilityOperation, registryNamesOperation, registryIconOperation, registryFieldChangesOperation:
+	case readPresentationsOperation, savePresentationOperation, publishPresentationOperation, previewPresentationOperation, registryReadOperation, registryReviseOperation, registryAvailabilityOperation, registryNamesOperation, registryIconOperation, registryFieldChangesOperation, registryFieldVisibilityOperation, registryFieldRetirementOperation:
 		op.Parameters = append(op.Parameters, contentTypeParameter("Collection to manage."))
 	default:
 		if strings.Contains(path, "{"+itemIDField+"}") {
@@ -126,6 +127,9 @@ func privateRequestBody(registry huma.Registry, rt route) *huma.RequestBody {
 
 	if isRegistryOperation(rt.operationID) {
 		return registryRequestBody(registry, rt.operationID)
+	}
+	if rt.operationID == changeHomeOperation {
+		return draftCandidateRequestBody(registry, rt.operationID, changeHomeSchema)
 	}
 	if schema, ok := draftCandidateContracts[rt.operationID]; ok {
 		return draftCandidateRequestBody(registry, rt.operationID, schema)
@@ -288,9 +292,10 @@ func privateSchemas() map[string]*huma.Schema {
 		"AuthProblem": responseDTOSchema(
 			"Private transport problem; uses status, code and title only, without account existence or secret details. It is not the public Huma error model.",
 			authProblem{Status: 401, Code: authenticationCode, Title: "Unauthorized"}),
+		homeAssignmentSchema: homeAssignmentResponse(),
 		portalHomeResponseSchema: responseDTOSchema(
 			"The designated homepage item visible under the actor's current content read grants.",
-			portalHomeResponse{ItemID: exampleUUID}),
+			content.PortalHomeSelection{ItemID: exampleUUID, CollectionKey: "bulletins"}),
 	}
 
 	addAccountSchemas(schemas)
@@ -526,7 +531,7 @@ func authNotFoundDescription(operationID string) string {
 		return " Collection is missing or outside the actor's authorized create scope."
 	case listDraftsOperation:
 		return " Collection is missing or outside the actor's authorized read scope."
-	case readySharedOperation, readyLocaleOperation, publishOperation, adoptSchemaOperation, unpublishOperation:
+	case readySharedOperation, readyLocaleOperation, publishOperation, adoptSchemaOperation, unpublishOperation, restorePublicationOperation, discardDraftOperation:
 		return " Item is missing, belongs to a different collection or is outside the actor's authorized command scope. A draft locale may also be absent."
 	case saveDraftOperation:
 		return " Item is missing, belongs to a different collection or is outside the actor's authorized update scope."
@@ -629,9 +634,9 @@ func authTag(rt route) string {
 		return usersTag
 	case readContentAssigneesOperation, replaceContentAssigneesOperation:
 		return contentAssigneesTag
-	case readPortalHomeOperation, portalHomeCandidatesOperation, createDraftOperation, listDraftsOperation, listCollectionsOperation, readDraftMetadataOperation, readDraftOperation, saveDraftOperation, readySharedOperation, readyLocaleOperation, publishOperation, adoptSchemaOperation, unpublishOperation:
+	case changeHomeOperation, readPortalHomeOperation, portalHomeCandidatesOperation, createDraftOperation, listDraftsOperation, listCollectionsOperation, readDraftMetadataOperation, readDraftOperation, saveDraftOperation, readySharedOperation, readyLocaleOperation, publishOperation, adoptSchemaOperation, unpublishOperation, restorePublicationOperation, discardDraftOperation:
 		return contentDraftTag
-	case readSettingsOperation, applySettingsOperation, appearanceSettingsOperation, languageFlagSettingsOperation, portalDetailsSettingsOperation, localeDefaultsSettingsOperation, slugRulesSettingsOperation, catalogSettingsOperation, readLanguagesOperation, readLanguageDefinitionOperation, saveLanguageOperation, languageAvailabilityOperation:
+	case readSettingsOperation, applySettingsOperation, appearanceSettingsOperation, languageFlagSettingsOperation, portalDetailsSettingsOperation, localeDefaultsSettingsOperation, slugRulesSettingsOperation, catalogSettingsOperation, readLanguagesOperation, readLanguageDefinitionOperation, saveLanguageOperation, languageAvailabilityOperation, readThemesOperation, saveThemeOperation, publishThemeOperation:
 		return settingsTag
 	case readSessionPolicyOperation, replaceSessionPolicyOperation, readRatePoliciesOperation, replaceRatePolicyOperation:
 		return sessionPolicyTag

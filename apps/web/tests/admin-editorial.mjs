@@ -1,19 +1,23 @@
 import assert from 'node:assert/strict'
 import { assertEditorMutationBlocksNavigation, assertSavedAddress, eachInOrder, waitForContentMutation } from './admin-access.mjs'
-import { assertFit, assertTheme, collectionButton, heading, openSection, origin, selectInterfaceLanguage } from './admin-browser-helpers.mjs'
+import { assertFit, assertTheme, collectionButton, openObjectActions, heading, openSection, origin, selectInterfaceLanguage } from './admin-browser-helpers.mjs'
 import { chooseTheme } from './header-preferences.mjs'
 import { assertArticleContent, assertImagesUnavailable, formatArticle, formatCustomField, privateImagePaths, verifyRichPublication } from './admin-rich-text.mjs'
 
 export async function createContentDraftWithKeyboard(page, type, label) {
   await openSection(page, 'Content')
   await collectionButton(page, 'content', label).click()
-  const create = page.getByRole('button', { name: 'Create draft', exact: true, disabled: false })
+  const collection = page.getByRole('region', { name: label, exact: true })
+  const create = collection.getByRole('button', { name: 'Create draft', exact: true, disabled: false })
   await create.waitFor()
-  await create.focus()
-  const creating = waitForContentMutation(page, `/api/v1/admin/content/${type}`, 'POST', 201)
-  await assertEditorMutationBlocksNavigation(page, `**/api/v1/admin/content/${type}`, 'POST',
-    () => page.keyboard.press('Enter'), ['Portal settings', 'Sign out'])
-  return (await creating).json()
+  const path = `/api/v1/admin/content/${type}`
+  const creating = page.waitForResponse(response => response.request().method() === 'POST' && new URL(response.url()).pathname === path)
+  await assertEditorMutationBlocksNavigation(page, `**${path}`, 'POST',
+    () => create.press('Enter'), ['Portal settings', 'Sign out'])
+  const response = await creating
+  const receipt = await response.json()
+  assert.equal(response.status(), 201, `Creating a ${type} draft returned ${receipt.code ?? response.statusText()}`)
+  return receipt
 }
 
 async function fillDraftFields(page, editor, type, save, customRichField) {
@@ -84,6 +88,7 @@ export async function verifyContentWorkflow(page, context, { type, namespace, la
     await editor.getByRole('button', { name: 'Back to drafts', exact: true }).click()
     return { id, path: publicPath }
   }
+  await openObjectActions(editor)
   await editor.getByRole('button', { name: 'Unpublish', exact: true }).click()
   if (type === 'event') await verifyUnconfirmedRemoval(page, editor, id)
   else {

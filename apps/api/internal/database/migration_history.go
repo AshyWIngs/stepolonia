@@ -6,7 +6,10 @@ import (
 	"fmt"
 )
 
-const finalDomainVersion int64 = 9
+const finalDomainVersion int64 = 14
+const orderedRelationsDomainVersion int64 = 13
+const previousPresentationDomainVersion int64 = 12
+const previousHomeDomainVersion int64 = 10
 
 type migrationEvent struct {
 	version int64
@@ -23,7 +26,7 @@ func migrationVersion(events []migrationEvent) (int64, error) {
 		current = next
 	}
 	switch current {
-	case 0, finalDomainVersion:
+	case 0, previousHomeDomainVersion, previousPresentationDomainVersion, orderedRelationsDomainVersion, finalDomainVersion:
 		return current, nil
 	default:
 		return 0, fmt.Errorf("partial Goose migration set at version %d; recreate the disposable database", current)

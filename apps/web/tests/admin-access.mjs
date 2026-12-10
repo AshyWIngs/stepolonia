@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { openObjectActions } from './admin-browser-helpers.mjs'
 import { chooseTheme } from './header-preferences.mjs'
 
 const passphrase = randomBytes(24).toString('base64url')
@@ -108,7 +109,7 @@ async function proveIndependentDelegationControls(page) {
 }
 
 async function verifyRoleNames(page, id) {
-  const actions = button(page, 'Role actions')
+  const actions = button(page, 'Actions')
   const edit = button(page, 'Edit role policy')
   const commandsSize = async () => Promise.all([edit, actions].map(control => control.evaluate(element => {
     const { width, height } = element.getBoundingClientRect()
@@ -416,6 +417,7 @@ async function renameDraft(page, type, id, title, slug) {
 
 async function manageArticleAssignments(page, id) {
   await reopenDraft(page, 'article', id)
+  await openObjectActions(page)
   await button(page, 'Assignees').click()
   const author = page.getByRole('checkbox', { name: 'workflow-author · Active', exact: true })
   const editor = page.getByRole('checkbox', { name: 'workflow-editor · Active', exact: true })
@@ -445,6 +447,7 @@ async function manageArticleAssignments(page, id) {
   assert.ok(await save.evaluate(element => document.activeElement === element))
   await assertEditorMutationBlocksNavigation(page, path, 'PUT', () => save.click(), ['Portal settings', 'Back to drafts'])
   await page.waitForFunction(() => document.activeElement?.matches('button.draft-assignees'))
+  await openObjectActions(page)
   await button(page, 'Assignees').click()
   assert.equal(await author.isChecked(), true)
   assert.equal(await editor.isChecked(), true)
@@ -509,6 +512,7 @@ async function publishAsEditor(page, visitor, type, id, slug, title) {
 
 async function unpublishAsEditor(page, visitor, type, id, paths) {
   await reopenDraft(page, type, id)
+  await openObjectActions(page)
   await button(page, 'Unpublish').click()
   await page.getByRole('dialog', { name: 'Remove this publication and clear readiness?', exact: true }).getByRole('button', { name: 'Unpublish', exact: true }).click()
   await page.getByText('Publication removed.', { exact: true }).waitFor()
@@ -589,6 +593,24 @@ async function chooseAdminLanguage(page, language) {
   await menu.locator(`summary[data-current-language="${language}"]`).waitFor()
 }
 
+async function verifySessionRevocationDialog(page) {
+  const viewport = page.viewportSize()
+  await page.setViewportSize({ width: 390, height: 720 })
+  await openObjectActions(page)
+  const revokeAll = button(page, 'Revoke all sessions')
+  await revokeAll.click()
+  const sessionDialog = page.getByRole('dialog', { name: 'Revoke all sessions', exact: true })
+  const cancel = button(sessionDialog, 'Cancel')
+  await cancel.and(page.locator(':focus')).waitFor()
+  const confirmation = await cancel.boundingBox()
+  assert.ok(confirmation && confirmation.y >= 0 && confirmation.y + confirmation.height <= 720)
+  await cancel.press('Escape')
+  await revokeAll.and(page.locator(':focus')).waitFor()
+  await page.setViewportSize(viewport)
+  assert.equal(await button(page, 'Close').count(), 0)
+  assert.equal(await button(page, 'Sign out').count(), 1)
+}
+
 export async function verifyAccessAdministration(browser, page, origin, assertTheme, assertFit) {
   const context = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true })
   const editors = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true })
@@ -599,20 +621,7 @@ export async function verifyAccessAdministration(browser, page, origin, assertTh
     await heading(page, 'Active sessions').waitFor()
     await button(page, 'Retry').click()
     await page.getByText('Current session', { exact: true }).waitFor()
-    const viewport = page.viewportSize()
-    await page.setViewportSize({ width: 390, height: 720 })
-    const revokeAll = button(page, 'Revoke all sessions')
-    await revokeAll.click()
-    const sessionDialog = page.getByRole('dialog', { name: 'Revoke all sessions', exact: true })
-    const cancel = button(sessionDialog, 'Cancel')
-    await cancel.and(page.locator(':focus')).waitFor()
-    const confirmation = await cancel.boundingBox()
-    assert.ok(confirmation && confirmation.y >= 0 && confirmation.y + confirmation.height <= 720)
-    await cancel.press('Escape')
-    await revokeAll.and(page.locator(':focus')).waitFor()
-    await page.setViewportSize(viewport)
-    assert.equal(await button(page, 'Close').count(), 0)
-    assert.equal(await button(page, 'Sign out').count(), 1)
+    await verifySessionRevocationDialog(page)
     await button(page, 'Access').click()
     await button(page, 'Roles').click()
     await proveIndependentDelegationControls(page)

@@ -16,7 +16,7 @@ type scopeFunc func(context.Context, *sql.Tx, Actor, string) (itemScope, error)
 // scope adapter is enabled until authenticated administration access control exists.
 func (s *Service) ListDrafts(ctx context.Context, actor Actor, typeID string, limit, offset int) ([]DraftState, error) {
 	if limit < 1 || limit > identity.MaxDraftPageLimit || offset < 0 || offset > identity.MaxDraftPageOffset {
-		return nil, problem(Validation, "invalid_page")
+		return nil, problem(Validation, invalidPageCode)
 	}
 	if s.scope == nil {
 		return nil, problem(Forbidden, "security_unavailable")
@@ -41,7 +41,7 @@ func draftIDs(ctx context.Context, tx *sql.Tx, typeID string, scope itemScope, l
 	if scope.ItemIDs == nil {
 		scope.ItemIDs = []string{}
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id::text FROM public.content_items WHERE type_id=$1 AND ($2::boolean OR id=ANY($3::uuid[])) ORDER BY id LIMIT $4 OFFSET $5`, typeID, scope.Any, scope.ItemIDs, limit, offset)
+	rows, err := tx.QueryContext(ctx, `SELECT id::text FROM public.content_items WHERE type_id=$1 AND discarded_at IS NULL AND ($2::boolean OR id=ANY($3::uuid[])) ORDER BY id LIMIT $4 OFFSET $5`, typeID, scope.Any, scope.ItemIDs, limit, offset)
 	if err != nil {
 		return nil, err
 	}

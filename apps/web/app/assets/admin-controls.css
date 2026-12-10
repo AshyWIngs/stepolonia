@@ -55,7 +55,7 @@
   input:not([type='checkbox'], [type='radio'], [type='hidden'], [type='file']), select, textarea
 ) {
   --field-indicator: var(--admin-action);
-  border-color: var(--admin-border);
+  border-color: var(--admin-field-border, var(--admin-border));
   background: var(--admin-field-fill);
 }
 

@@ -147,7 +147,7 @@ CREATE TABLE public.role_grants (
                 OR (target_scope = 'type' AND type_id IS NOT null)
             )
             AND object_ceiling IN ('assigned', 'any')
-            AND cardinality(delegate_operations) BETWEEN 1 AND 7
+            AND cardinality(delegate_operations) BETWEEN 1 AND 8
             AND delegate_operations
             <@ ARRAY[
                 'content.items.create',
@@ -156,7 +156,8 @@ CREATE TABLE public.role_grants (
                 'content.items.ready',
                 'content.items.publish',
                 'content.items.unpublish',
-                'content.items.assign'
+                'content.items.assign',
+                'content.items.discard_draft'
             ]::text[]
             AND array_position(delegate_operations, null) IS null
         )
@@ -219,7 +220,8 @@ BEGIN
  IF EXISTS (SELECT 1 FROM public.roles r WHERE r.id=NEW.role_id
  AND r.self_access_type_id IS NOT NULL
  AND (r.self_access_type_id IS DISTINCT FROM NEW.type_id OR NEW.scope<>'content'
-      OR NEW.can_delegate OR NEW.operation='content.items.assign')) THEN
+      OR NEW.can_delegate OR NEW.operation='content.items.assign'
+      OR (NEW.operation='content.items.discard_draft' AND NEW.object_scope<>'assigned'))) THEN
   RAISE EXCEPTION 'grant is outside the bound role policy' USING ERRCODE='23514';
  END IF;
  RETURN NEW;
@@ -292,6 +294,7 @@ INSERT INTO public.permission_operations (key, scope) VALUES
 ('content.items.publish', 'content'),
 ('content.items.unpublish', 'content'),
 ('content.items.assign', 'content'),
+('content.items.discard_draft', 'content'),
 ('content_types.manage', 'installation'),
 ('content_types.initialize_access', 'installation'),
 ('content.permissions.delegate', 'installation'),
@@ -376,7 +379,8 @@ REVOKE ALL ON public.content_item_assignments FROM public;
 GRANT SELECT, INSERT, DELETE ON public.content_item_assignments TO sp_security;
 GRANT SELECT (key, display_name, display_names, enabled)
 ON public.content_types TO sp_security;
-GRANT SELECT (id, type_id, version) ON public.content_items TO sp_security;
+GRANT SELECT (id, type_id, version, discarded_at)
+ON public.content_items TO sp_security;
 GRANT UPDATE (version) ON public.content_items TO sp_security;
 
 -- Every field dependency belongs to a role grant.
@@ -406,7 +410,7 @@ REVOKE SELECT (id, key, display_name, display_names, enabled)
 ON public.content_types FROM sp_security;
 REVOKE SELECT (type_id, field_id, key)
 ON public.content_fields FROM sp_security;
-REVOKE SELECT (id, type_id, version), UPDATE (version)
+REVOKE SELECT (id, type_id, version, discarded_at), UPDATE (version)
 ON public.content_items FROM sp_security;
 DROP TABLE public.content_item_assignments;
 DROP TABLE public.grant_fields;

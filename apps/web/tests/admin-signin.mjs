@@ -8,6 +8,7 @@ import { assertPublishedLocales, verifyCompactNavigation, verifyNestedNavigation
 import { signInAfterAnotherTabRefreshesPreauth } from './admin-preauth.mjs'
 import { verifyCustomCollection, verifyTypeBuilder } from './admin-registry.mjs'
 import { verifyCatalogConflictAfterDirectorySave, verifyLanguageFlagSettings, verifySettingsSave, verifySlugRuleSettings, verifyTextSearchAfterResize } from './admin-settings.mjs'
+import { verifyInstallationThemes } from './admin-theme-settings.mjs'
 import { chooseTheme } from './header-preferences.mjs'
 
 const authPath = '/api/v1/admin/auth/'
@@ -264,6 +265,7 @@ try {
   await verifyTypeBuilder(page)
   await verifyContentWorkflow(page, context, { type: 'article', label: 'Article', namespace: 'articles', slugBase: 'portal-workflow-verification', title: 'Portal workflow verification', checkLayout: true })
   await verifyContentWorkflow(page, context, { type: 'event', label: 'Event', namespace: 'events', slugBase: 'community-workshop', title: 'Community workshop' })
+  await verifyInstallationThemes(browser, page, context)
   await verifyCustomCollection(page, context)
   await verifyEditorialNavigation(page)
   await verifyAccessAdministration(browser, page, origin, assertTheme, assertFit)
